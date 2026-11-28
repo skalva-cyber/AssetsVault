@@ -30,6 +30,14 @@ export interface HouseholdSettings {
   netWorthSnapshots: { quarter: string; value: number }[];
   /** Statement agent state: settings, proposals and hashes of emails already read (see core/statements.ts). */
   statementAgent?: import('./statements').StatementAgentState;
+  /** Simple mode: bigger text and buttons, fewer choices (a display preference, like theme and language). */
+  simple?: boolean;
+  /** Guided first-time setup: the kinds of assets this family said it has, and whether setup was finished. */
+  setup?: { done: boolean; types: string[] };
+  /** Backup reminder: how often (days) and when the last backup file was made. */
+  backup?: { everyDays: number; lastAt?: string };
+  /** Nominee hand-over pack and inactivity check (see core/handover.ts). */
+  handover?: import('./handover').HandoverSettings;
 }
 
 export interface Member {

@@ -10,6 +10,7 @@ import { installQuarterlySchedule } from '../core/quarterly';
 import { VaultService } from '../core/service';
 import { fromBase64, setRandomSource, toBase64 } from '../core/util';
 import { isWeb, kv, makeBlobStore, secure } from './platform';
+import { Lang, LANGUAGES, setDeviceLanguage } from './i18n';
 
 setRandomSource((n) => {
   const out = new Uint8Array(n);
@@ -44,6 +45,15 @@ function appUrl() {
 
 export async function createRuntime(): Promise<Runtime> {
   const devOtps = new Map<string, string>();
+  // Language picked on the home page (or the browser's language) until the family chooses one.
+  try {
+    const saved = (await kv.get('av.deviceLanguage')) as Lang | null;
+    const nav = typeof navigator !== 'undefined' ? String((navigator as any).language ?? '').slice(0, 2) : '';
+    const pick = saved || nav;
+    if (pick && LANGUAGES.some((l) => l.id === pick)) setDeviceLanguage(pick as Lang);
+  } catch {
+    /* keep English */
+  }
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     const backend = new SupabaseBackend(SUPABASE_URL, SUPABASE_ANON_KEY, isWeb ? undefined : AsyncStorage);
     await backend.restore();

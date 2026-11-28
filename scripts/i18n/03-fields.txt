@@ -1,0 +1,152 @@
+Lands | ज़मीन | భూములు | நிலங்கள் | ಜಮೀನುಗಳು | Terrenos | Terrains | Grundstücke | Terrenos | 土地
+Apartments | अपार्टमेंट | అపార్ట్‌మెంట్లు | அடுக்குமாடி வீடுகள் | ಅಪಾರ್ಟ್‌ಮೆಂಟ್‌ಗಳು | Apartamentos | Appartements | Wohnungen | Apartamentos | 公寓
+Houses | मकान | ఇళ్లు | வீடுகள் | ಮನೆಗಳು | Casas | Maisons | Häuser | Casas | 房屋
+Agricultural Lands | कृषि भूमि | వ్యవసాయ భూములు | விவசாய நிலங்கள் | ಕೃಷಿ ಜಮೀನು | Tierras agrícolas | Terres agricoles | Landwirtschaftliche Flächen | Terras agrícolas | 农地
+Stock / Demat Accounts | शेयर / डीमैट खाते | షేర్ / డీమ్యాట్ ఖాతాలు | பங்கு / டீமேட் கணக்குகள் | ಷೇರು / ಡಿಮ್ಯಾಟ್ ಖಾತೆಗಳು | Cuentas de valores | Comptes-titres | Wertpapierdepots | Contas de ações | 证券账户
+Bank Accounts | बैंक खाते | బ్యాంక్ ఖాతాలు | வங்கிக் கணக்குகள் | ಬ್ಯಾಂಕ್ ಖಾತೆಗಳು | Cuentas bancarias | Comptes bancaires | Bankkonten | Contas bancárias | 银行账户
+Loans Given to Individuals | व्यक्तियों को दिए ऋण | వ్యక్తులకు ఇచ్చిన అప్పులు | தனிநபர்களுக்குக் கொடுத்த கடன்கள் | ವ್ಯಕ್ತಿಗಳಿಗೆ ನೀಡಿದ ಸಾಲ | Préstamos a personas | Prêts à des particuliers | Darlehen an Personen | Empréstimos a pessoas | 借给个人的款项
+Loans Given to Companies | कंपनियों को दिए ऋण | కంపెనీలకు ఇచ్చిన అప్పులు | நிறுவனங்களுக்குக் கொடுத்த கடன்கள் | ಕಂಪನಿಗಳಿಗೆ ನೀಡಿದ ಸಾಲ | Préstamos a empresas | Prêts à des entreprises | Darlehen an Firmen | Empréstimos a empresas | 借给公司的款项
+Jewelry | गहने | నగలు | நகைகள் | ಆಭರಣಗಳು | Joyas | Bijoux | Schmuck | Joias | 珠宝
+Diamonds | हीरे | వజ్రాలు | வைரங்கள் | ವಜ್ರಗಳು | Diamantes | Diamants | Diamanten | Diamantes | 钻石
+Antiques | प्राचीन वस्तुएँ | పురాతన వస్తువులు | பழம்பொருட்கள் | ಪ್ರಾಚೀನ ವಸ್ತುಗಳು | Antigüedades | Antiquités | Antiquitäten | Antiguidades | 古董
+Watches | घड़ियाँ | గడియారాలు | கைக்கடிகாரங்கள் | ಕೈಗಡಿಯಾರಗಳು | Relojes | Montres | Uhren | Relógios | 手表
+Bank Lockers | बैंक लॉकर | బ్యాంక్ లాకర్లు | வங்கி லாக்கர்கள் | ಬ್ಯಾಂಕ್ ಲಾಕರ್‌ಗಳು | Cajas de seguridad | Coffres bancaires | Bankschließfächer | Cofres bancários | 银行保险箱
+Cash Balance | नकद राशि | నగదు నిల్వ | ரொக்க இருப்பு | ನಗದು ಬಾಕಿ | Efectivo | Espèces | Bargeld | Dinheiro em espécie | 现金
+Vehicles | वाहन | వాహనాలు | வாகனங்கள் | ವಾಹನಗಳು | Vehículos | Véhicules | Fahrzeuge | Veículos | 车辆
+Term Insurance | टर्म बीमा | టర్మ్ బీమా | டெர்ம் காப்பீடு | ಟರ್ಮ್ ವಿಮೆ | Seguro temporal | Assurance temporaire | Risikolebensversicherung | Seguro temporário | 定期寿险
+Accidental Insurance | दुर्घटना बीमा | ప్రమాద బీమా | விபத்துக் காப்பீடு | ಅಪಘಾತ ವಿಮೆ | Seguro de accidentes | Assurance accident | Unfallversicherung | Seguro de acidentes | 意外险
+Life Insurance | जीवन बीमा | జీవిత బీమా | ஆயுள் காப்பீடு | ಜೀವ ವಿಮೆ | Seguro de vida | Assurance vie | Lebensversicherung | Seguro de vida | 人寿保险
+Details | विवरण | వివరాలు | விவரங்கள் | ವಿವರಗಳು | Detalles | Détails | Details | Detalhes | 详情
+Door / Plot No | मकान / प्लॉट नं. | ఇంటి / ప్లాట్ నం. | கதவு / மனை எண் | ಮನೆ / ನಿವೇಶನ ಸಂಖ್ಯೆ | Número / parcela | N° / lot | Hausnr. / Flurstück | Número / lote | 门牌 / 地块号
+Street | गली / सड़क | వీధి | தெரு | ಬೀದಿ | Calle | Rue | Straße | Rua | 街道
+Village / Town | गाँव / शहर | గ్రామం / పట్టణం | கிராமம் / நகரம் | ಗ್ರಾಮ / ಪಟ್ಟಣ | Localidad | Village / ville | Ort | Localidade | 村 / 镇
+Taluk / Mandal | तहसील / मंडल | తాలూకా / మండలం | வட்டம் / மண்டலம் | ತಾಲೂಕು / ಮಂಡಲ | Municipio | Commune / canton | Gemeinde / Kreis | Município | 县 / 区
+District | ज़िला | జిల్లా | மாவட்டம் | ಜಿಲ್ಲೆ | Provincia / distrito | Département | Bezirk | Distrito | 地区
+State | राज्य | రాష్ట్రం | மாநிலம் | ರಾಜ್ಯ | Estado / región | État / région | Bundesland | Estado | 省 / 州
+PIN code | पिन कोड | పిన్ కోడ్ | அஞ்சல் குறியீடு | ಪಿನ್ ಕೋಡ್ | Código postal | Code postal | Postleitzahl | CEP / código postal | 邮编
+Survey / Plot / Flat number | सर्वे / प्लॉट / फ़्लैट नंबर | సర్వే / ప్లాట్ / ఫ్లాట్ నంబర్ | சர்வே / மனை / வீட்டு எண் | ಸರ್ವೆ / ನಿವೇಶನ / ಫ್ಲ್ಯಾಟ್ ಸಂಖ್ಯೆ | N.º catastral / parcela / piso | N° cadastral / lot / appartement | Flurstück- / Wohnungsnummer | N.º matrícula / lote / apartamento | 地籍 / 地块 / 房号
+Area | क्षेत्रफल | విస్తీర్ణం | பரப்பளவு | ವಿಸ್ತೀರ್ಣ | Superficie | Surface | Fläche | Área | 面积
+Area unit | क्षेत्रफल इकाई | విస్తీర్ణ యూనిట్ | பரப்பளவு அலகு | ವಿಸ್ತೀರ್ಣ ಘಟಕ | Unidad de superficie | Unité de surface | Flächeneinheit | Unidade de área | 面积单位
+acres | एकड़ | ఎకరాలు | ஏக்கர் | ಎಕರೆ | acres | acres | Acres | acres | 英亩
+guntas | गुंठा | గుంటలు | குண்டா | ಗುಂಟೆ | guntas | guntas | Guntas | guntas | 古恩塔
+cents | सेंट | సెంట్లు | சென்ட் | ಸೆಂಟ್ಸ್ | cents | cents | Cents | cents | 分（面积）
+sq ft | वर्ग फ़ुट | చ. అడుగులు | சதுர அடி | ಚದರ ಅಡಿ | pies² | pi² | Quadratfuß | pés² | 平方英尺
+sq yd | वर्ग गज़ | చ. గజాలు | சதுர கெஜம் | ಚದರ ಗಜ | yardas² | yd² | Quadratyard | jardas² | 平方码
+hectares | हेक्टेयर | హెక్టార్లు | ஹெக்டேர் | ಹೆಕ್ಟೇರ್ | hectáreas | hectares | Hektar | hectares | 公顷
+Boundaries (N/S/E/W) | सीमाएँ (उ/द/पू/प) | హద్దులు (ఉ/ద/తూ/ప) | எல்லைகள் (வ/தெ/கி/மே) | ಗಡಿಗಳು (ಉ/ದ/ಪೂ/ಪ) | Linderos (N/S/E/O) | Limites (N/S/E/O) | Grenzen (N/S/O/W) | Confrontações (N/S/L/O) | 四至（北/南/东/西）
+Map pin / link | नक्शा पिन / लिंक | మ్యాప్ పిన్ / లింక్ | வரைபட இணைப்பு | ನಕ್ಷೆ ಪಿನ್ / ಲಿಂಕ್ | Ubicación / enlace | Repère / lien de carte | Kartenpunkt / Link | Localização / link | 地图位置 / 链接
+Registration number | पंजीकरण संख्या | రిజిస్ట్రేషన్ నంబర్ | பதிவு எண் | ನೋಂದಣಿ ಸಂಖ್ಯೆ | Número de registro | Numéro d'enregistrement | Registernummer | Número de registro | 登记号
+Registration date | पंजीकरण तिथि | రిజిస్ట్రేషన్ తేదీ | பதிவுத் தேதி | ನೋಂದಣಿ ದಿನಾಂಕ | Fecha de registro | Date d'enregistrement | Registrierungsdatum | Data de registro | 登记日期
+Sub-registrar office | उप-पंजीयक कार्यालय | సబ్-రిజిస్ట్రార్ కార్యాలయం | சார்பதிவாளர் அலுவலகம் | ಉಪ-ನೋಂದಣಾಧಿಕಾರಿ ಕಚೇರಿ | Registro de la propiedad | Bureau d'enregistrement | Grundbuchamt | Cartório de registro | 登记机关
+Property tax ID | संपत्ति कर आईडी | ఆస్తి పన్ను ID | சொத்து வரி எண் | ಆಸ್ತಿ ತೆರಿಗೆ ID | Referencia del impuesto | Référence taxe foncière | Grundsteuer-Nr. | Inscrição do IPTU | 房产税编号
+Sale deed | बिक्री विलेख | సేల్ డీడ్ | விற்பனைப் பத்திரம் | ಕ್ರಯಪತ್ರ | Escritura de compraventa | Acte de vente | Kaufvertrag | Escritura de compra e venda | 买卖契约
+Title deed | स्वामित्व विलेख | హక్కు పత్రం | உரிமைப் பத்திரம் | ಹಕ್ಕು ಪತ್ರ | Título de propiedad | Titre de propriété | Eigentumsurkunde | Título de propriedade | 产权证
+Patta / Khata | पट्टा / खाता | పట్టా / ఖాతా | பட்டா / கட்டா | ಪಟ್ಟಾ / ಖಾತಾ | Registro catastral | Extrait cadastral | Grundbuchauszug | Registro cadastral | 土地登记
+Chitta / Adangal / 7-12 extract (RTC) | चिट्ठा / अडंगल / 7-12 उद्धरण (RTC) | చిట్టా / అడంగల్ / 7-12 సారం (RTC) | சிட்டா / அடங்கல் / 7-12 சாறு (RTC) | ಚಿಟ್ಟಾ / ಅಡಂಗಲ್ / 7-12 ಉತಾರ (RTC) | Extracto de derechos sobre la tierra | Extrait des droits fonciers | Auszug Landrechte | Extrato de direitos da terra | 土地权利摘录
+Encumbrance certificate | भार प्रमाणपत्र | ఎన్‌కంబరెన్స్ సర్టిఫికెట్ | வில்லங்கச் சான்றிதழ் | ಋಣಭಾರ ಪ್ರಮಾಣಪತ್ರ | Certificado de cargas | Certificat de non-gage | Lastenfreiheitsbescheinigung | Certidão de ônus | 产权负担证明
+Mutation record | दाखिल-खारिज रिकॉर्ड | మ్యుటేషన్ రికార్డు | பெயர் மாற்றப் பதிவு | ಮ್ಯುಟೇಶನ್ ದಾಖಲೆ | Registro de cambio de titular | Mutation de propriété | Umschreibungsnachweis | Registro de transferência | 过户记录
+Land tax receipt | भूमि कर रसीद | భూమి పన్ను రసీదు | நில வரி ரசீது | ಭೂ ತೆರಿಗೆ ರಸೀದಿ | Recibo del impuesto de tierras | Reçu d'impôt foncier | Grundsteuerquittung | Recibo do imposto territorial | 土地税收据
+Survey sketch / FMB | सर्वे नक्शा / FMB | సర్వే స్కెచ్ / FMB | சர்வே வரைபடம் / FMB | ಸರ್ವೆ ನಕ್ಷೆ / FMB | Plano topográfico | Plan cadastral | Lageplan | Planta topográfica | 测绘草图
+Conversion order | भूमि परिवर्तन आदेश | భూ మార్పిడి ఉత్తర్వు | நில மாற்ற உத்தரவு | ಭೂ ಪರಿವರ್ತನೆ ಆದೇಶ | Orden de cambio de uso | Arrêté de changement d'usage | Umwidmungsbescheid | Ordem de mudança de uso | 用途变更批文
+Partition / Settlement / Gift deed | बँटवारा / समझौता / दान विलेख | విభజన / సెటిల్‌మెంట్ / దాన పత్రం | பாகப்பிரிவினை / செட்டில்மென்ட் / தானப் பத்திரம் | ವಿಭಾಗ / ಸೆಟಲ್‌ಮೆಂಟ್ / ದಾನ ಪತ್ರ | Escritura de partición / donación | Acte de partage / donation | Teilungs- / Schenkungsurkunde | Escritura de partilha / doação | 分割 / 赠与契约
+Will | वसीयत | వీలునామా | உயில் | ಉಯಿಲು | Testamento | Testament | Testament | Testamento | 遗嘱
+Power of attorney | मुख़्तारनामा | పవర్ ఆఫ్ అటార్నీ | அதிகாரப் பத்திரம் | ಪವರ್ ಆಫ್ ಅಟಾರ್ನಿ | Poder notarial | Procuration | Vollmacht | Procuração | 授权书
+Photo | फ़ोटो | ఫోటో | புகைப்படம் | ಫೋಟೋ | Foto | Photo | Foto | Foto | 照片
+Other | अन्य | ఇతర | மற்றவை | ಇತರ | Otro | Autre | Sonstiges | Outro | 其他
+Sale agreement | बिक्री अनुबंध | అమ్మకపు ఒప్పందం | விற்பனை ஒப்பந்தம் | ಮಾರಾಟ ಒಪ್ಪಂದ | Contrato de compraventa | Compromis de vente | Kaufvorvertrag | Contrato de compra e venda | 买卖协议
+Allotment letter | आवंटन पत्र | కేటాయింపు లేఖ | ஒதுக்கீட்டுக் கடிதம் | ಹಂಚಿಕೆ ಪತ್ರ | Carta de adjudicación | Lettre d'attribution | Zuteilungsschreiben | Carta de atribuição | 分配函
+Occupancy / Completion certificate | अधिभोग / पूर्णता प्रमाणपत्र | ఆక్యుపెన్సీ / కంప్లీషన్ సర్టిఫికెట్ | குடியிருப்பு / நிறைவுச் சான்றிதழ் | ಸ್ವಾಧೀನ / ಪೂರ್ಣತಾ ಪ್ರಮಾಣಪತ್ರ | Cédula de habitabilidad | Certificat de conformité | Bezugsfertigkeitsbescheinigung | Habite-se | 竣工 / 入住证明
+Approved building plan | स्वीकृत भवन नक्शा | ఆమోదిత భవన ప్లాన్ | அங்கீகரிக்கப்பட்ட கட்டட வரைபடம் | ಅನುಮೋದಿತ ಕಟ್ಟಡ ನಕ್ಷೆ | Licencia de obra | Permis de construire | Baugenehmigung | Planta aprovada | 批准的建筑图
+Property tax receipt | संपत्ति कर रसीद | ఆస్తి పన్ను రసీదు | சொத்து வரி ரசீது | ಆಸ್ತಿ ತೆರಿಗೆ ರಸೀದಿ | Recibo del impuesto de bienes inmuebles | Avis de taxe foncière | Grundsteuerbescheid | Recibo do IPTU | 房产税收据
+Society share certificate | सोसायटी शेयर प्रमाणपत्र | సొసైటీ షేర్ సర్టిఫికెట్ | சங்கப் பங்குச் சான்றிதழ் | ಸೊಸೈಟಿ ಷೇರು ಪ್ರಮಾಣಪತ್ರ | Certificado de la comunidad | Certificat de copropriété | Genossenschaftsanteil | Certificado do condomínio | 业主协会股权证
+Electricity / Water connection | बिजली / पानी कनेक्शन | విద్యుత్ / నీటి కనెక్షన్ | மின் / நீர் இணைப்பு | ವಿದ್ಯುತ್ / ನೀರಿನ ಸಂಪರ್ಕ | Contrato de luz / agua | Contrat électricité / eau | Strom- / Wasseranschluss | Ligação de luz / água | 水电户号
+Home loan closure / NOC | गृह ऋण समाप्ति / NOC | గృహ రుణ ముగింపు / NOC | வீட்டுக் கடன் முடிவு / NOC | ಗೃಹ ಸಾಲ ಮುಕ್ತಾಯ / NOC | Cancelación de hipoteca | Mainlevée d'hypothèque | Löschungsbewilligung | Quitação do financiamento | 房贷结清证明
+Broker | ब्रोकर | బ్రోకర్ | தரகர் | ಬ್ರೋಕರ್ | Bróker | Courtier | Broker | Corretora | 券商
+Client ID | क्लाइंट आईडी | క్లయింట్ ID | வாடிக்கையாளர் எண் | ಕ್ಲೈಂಟ್ ID | ID de cliente | Identifiant client | Kundennummer | ID do cliente | 客户号
+Broker login link | ब्रोकर लॉगिन लिंक | బ్రోకర్ లాగిన్ లింక్ | தரகர் உள்நுழைவு இணைப்பு | ಬ್ರೋಕರ್ ಲಾಗಿನ್ ಲಿಂಕ್ | Enlace de acceso del bróker | Lien de connexion du courtier | Broker-Login-Link | Link de acesso da corretora | 券商登录链接
+Passbook / Statement | पासबुक / स्टेटमेंट | పాస్‌బుక్ / స్టేట్‌మెంట్ | பாஸ்புக் / அறிக்கை | ಪಾಸ್‌ಬುಕ್ / ಸ್ಟೇಟ್‌ಮೆಂಟ್ | Libreta / extracto | Livret / relevé | Sparbuch / Kontoauszug | Caderneta / extrato | 存折 / 对账单
+Cheque leaf | चेक पन्ना | చెక్ లీఫ్ | காசோலைத் தாள் | ಚೆಕ್ ಹಾಳೆ | Cheque | Chèque | Scheck | Folha de cheque | 支票
+Account opening form | खाता खोलने का फ़ॉर्म | ఖాతా తెరిచే ఫారం | கணக்குத் தொடக்கப் படிவம் | ಖಾತೆ ತೆರೆಯುವ ಫಾರ್ಮ್ | Formulario de apertura | Formulaire d'ouverture | Kontoeröffnungsantrag | Ficha de abertura | 开户表
+CML / Holding statement | CML / होल्डिंग स्टेटमेंट | CML / హోల్డింగ్ స్టేట్‌మెంట్ | CML / இருப்பு அறிக்கை | CML / ಹೋಲ್ಡಿಂಗ್ ಸ್ಟೇಟ್‌ಮೆಂಟ್ | Extracto de posiciones | Relevé de portefeuille | Depotauszug | Extrato de custódia | 持仓证明
+Nomination form | नामांकन फ़ॉर्म | నామినేషన్ ఫారం | நியமனப் படிவம் | ನಾಮನಿರ್ದೇಶನ ಫಾರ್ಮ್ | Designación de beneficiario | Désignation de bénéficiaire | Begünstigtenerklärung | Indicação de beneficiário | 受益人指定表
+Bank | बैंक | బ్యాంక్ | வங்கி | ಬ್ಯಾಂಕ್ | Banco | Banque | Bank | Banco | 银行
+Branch | शाखा | శాఖ | கிளை | ಶಾಖೆ | Sucursal | Agence | Filiale | Agência | 支行
+Account type | खाते का प्रकार | ఖాతా రకం | கணக்கு வகை | ಖಾತೆ ಪ್ರಕಾರ | Tipo de cuenta | Type de compte | Kontoart | Tipo de conta | 账户类型
+Savings | बचत | పొదుపు | சேமிப்பு | ಉಳಿತಾಯ | Ahorros | Épargne | Sparkonto | Poupança | 储蓄
+Current | चालू | కరెంట్ | நடப்பு | ಚಾಲ್ತಿ | Corriente | Courant | Girokonto | Corrente | 活期
+Salary | वेतन | జీతం | சம்பளம் | ಸಂಬಳ | Nómina | Salaire | Gehaltskonto | Salário | 工资
+Account no. (last 4 digits only) | खाता संख्या (केवल अंतिम 4 अंक) | ఖాతా నం. (చివరి 4 అంకెలు మాత్రమే) | கணக்கு எண் (கடைசி 4 இலக்கம் மட்டும்) | ಖಾತೆ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಅಂಕಿ ಮಾತ್ರ) | N.º de cuenta (solo los 4 últimos) | N° de compte (4 derniers chiffres) | Kontonr. (nur letzte 4 Ziffern) | N.º da conta (só os 4 últimos) | 账号（仅后 4 位）
+Net banking link | नेट बैंकिंग लिंक | నెట్ బ్యాంకింగ్ లింక్ | இணைய வங்கி இணைப்பு | ನೆಟ್ ಬ್ಯಾಂಕಿಂಗ್ ಲಿಂಕ್ | Enlace de banca online | Lien banque en ligne | Online-Banking-Link | Link do internet banking | 网银链接
+Borrower name | उधार लेने वाले का नाम | అప్పు తీసుకున్నవారి పేరు | கடன் வாங்கியவர் பெயர் | ಸಾಲಗಾರರ ಹೆಸರು | Nombre del prestatario | Nom de l'emprunteur | Name des Schuldners | Nome do devedor | 借款人姓名
+Address | पता | చిరునామా | முகவரி | ವಿಳಾಸ | Dirección | Adresse | Adresse | Endereço | 地址
+Phone | फ़ोन | ఫోన్ | தொலைபேசி | ಫೋನ್ | Teléfono | Téléphone | Telefon | Telefone | 电话
+Amount lent | उधार दी गई राशि | ఇచ్చిన మొత్తం | கொடுத்த தொகை | ನೀಡಿದ ಮೊತ್ತ | Importe prestado | Montant prêté | Darlehensbetrag | Valor emprestado | 借出金额
+Date lent | उधार देने की तिथि | ఇచ్చిన తేదీ | கொடுத்த தேதி | ನೀಡಿದ ದಿನಾಂಕ | Fecha del préstamo | Date du prêt | Darlehensdatum | Data do empréstimo | 借出日期
+Interest rate (% per year) | ब्याज दर (% प्रति वर्ष) | వడ్డీ రేటు (% సంవత్సరానికి) | வட்டி விகிதம் (% ஆண்டுக்கு) | ಬಡ್ಡಿ ದರ (% ವರ್ಷಕ್ಕೆ) | Interés (% anual) | Taux d'intérêt (% par an) | Zinssatz (% pro Jahr) | Juros (% ao ano) | 年利率（%）
+Due date | देय तिथि | గడువు తేదీ | செலுத்த வேண்டிய தேதி | ಬಾಕಿ ದಿನಾಂಕ | Fecha de vencimiento | Échéance | Fälligkeitsdatum | Data de vencimento | 到期日
+Promissory note | प्रॉमिसरी नोट | ప్రామిసరీ నోట్ | கடன் உறுதிச்சீட்டு | ಪ್ರಾಮಿಸರಿ ನೋಟ್ | Pagaré | Reconnaissance de dette | Schuldschein | Nota promissória | 借据
+Loan agreement | ऋण अनुबंध | రుణ ఒప్పందం | கடன் ஒப்பந்தம் | ಸಾಲ ಒಪ್ಪಂದ | Contrato de préstamo | Contrat de prêt | Darlehensvertrag | Contrato de empréstimo | 借款协议
+Cheque / Post-dated cheque | चेक / पोस्ट-डेटेड चेक | చెక్ / పోస్ట్-డేటెడ్ చెక్ | காசோலை / பின்தேதியிட்ட காசோலை | ಚೆಕ್ / ಮುಂದಿನ ದಿನಾಂಕದ ಚೆಕ್ | Cheque / cheque diferido | Chèque / chèque postdaté | Scheck / vordatierter Scheck | Cheque / pré-datado | 支票 / 远期支票
+Acknowledgement | पावती | రసీదు | ஒப்புகைச் சீட்டு | ಸ್ವೀಕೃತಿ | Acuse de recibo | Accusé de réception | Empfangsbestätigung | Comprovante | 收条
+Repayment receipt | वापसी रसीद | తిరిగి చెల్లింపు రసీదు | திருப்பிச் செலுத்திய ரசீது | ಮರುಪಾವತಿ ರಸೀದಿ | Recibo de devolución | Reçu de remboursement | Rückzahlungsbeleg | Recibo de devolução | 还款收据
+Company name | कंपनी का नाम | కంపెనీ పేరు | நிறுவனப் பெயர் | ಕಂಪನಿ ಹೆಸರು | Nombre de la empresa | Nom de l'entreprise | Firmenname | Nome da empresa | 公司名称
+Contact person | संपर्क व्यक्ति | సంప్రదింపు వ్యక్తి | தொடர்பு நபர் | ಸಂಪರ್ಕ ವ್ಯಕ್ತಿ | Persona de contacto | Interlocuteur | Ansprechpartner | Pessoa de contato | 联系人
+Terms | शर्तें | నిబంధనలు | நிபந்தனைகள் | ಷರತ್ತುಗಳು | Condiciones | Conditions | Bedingungen | Condições | 条款
+Type | प्रकार | రకం | வகை | ಪ್ರಕಾರ | Tipo | Type | Art | Tipo | 类型
+Necklace | हार | హారం | நெக்லஸ் | ಹಾರ | Collar | Collier | Halskette | Colar | 项链
+Chain | चेन | గొలుసు | சங்கிலி | ಸರ | Cadena | Chaîne | Kette | Corrente | 链子
+Bangle | कंगन | గాజు | வளையல் | ಬಳೆ | Brazalete | Bracelet jonc | Armreif | Pulseira | 手镯
+Ring | अंगूठी | ఉంగరం | மோதிரம் | ಉಂಗುರ | Anillo | Bague | Ring | Anel | 戒指
+Earrings | झुमके / बालियाँ | చెవిపోగులు | காதணிகள் | ಕಿವಿಯೋಲೆ | Pendientes | Boucles d'oreilles | Ohrringe | Brincos | 耳环
+Coin / Bar | सिक्का / बिस्कुट | నాణెం / బిస్కెట్ | நாணயம் / கட்டி | ನಾಣ್ಯ / ಬಿಸ್ಕತ್ | Moneda / lingote | Pièce / lingot | Münze / Barren | Moeda / barra | 金币 / 金条
+Metal | धातु | లోహం | உலோகம் | ಲೋಹ | Metal | Métal | Metall | Metal | 金属
+Gold | सोना | బంగారం | தங்கம் | ಚಿನ್ನ | Oro | Or | Gold | Ouro | 黄金
+Silver | चाँदी | వెండి | வெள்ளி | ಬೆಳ್ಳಿ | Plata | Argent | Silber | Prata | 白银
+Platinum | प्लैटिनम | ప్లాటినం | பிளாட்டினம் | ಪ್ಲಾಟಿನಂ | Platino | Platine | Platin | Platina | 铂金
+Diamond | हीरा | వజ్రం | வைரம் | ವಜ್ರ | Diamante | Diamant | Diamant | Diamante | 钻石
+Weight (grams) | वज़न (ग्राम) | బరువు (గ్రాములు) | எடை (கிராம்) | ತೂಕ (ಗ್ರಾಂ) | Peso (gramos) | Poids (grammes) | Gewicht (Gramm) | Peso (gramas) | 重量（克）
+Purity | शुद्धता | స్వచ్ఛత | தூய்மை | ಶುದ್ಧತೆ | Pureza | Pureté | Feingehalt | Pureza | 纯度
+Shop (if purchased) | दुकान (यदि ख़रीदा) | దుకాణం (కొన్నట్లయితే) | கடை (வாங்கியிருந்தால்) | ಅಂಗಡಿ (ಖರೀದಿಸಿದ್ದರೆ) | Tienda (si se compró) | Boutique (si acheté) | Geschäft (falls gekauft) | Loja (se comprado) | 店铺（如为购买）
+Bill / Invoice | बिल / चालान | బిల్లు / ఇన్‌వాయిస్ | பில் / விலைப்பட்டியல் | ಬಿಲ್ / ಇನ್‌ವಾಯ್ಸ್ | Factura | Facture | Rechnung | Fatura | 发票
+Hallmark certificate | हॉलमार्क प्रमाणपत्र | హాల్‌మార్క్ సర్టిఫికెట్ | ஹால்மார்க் சான்றிதழ் | ಹಾಲ್‌ಮಾರ್ಕ್ ಪ್ರಮಾಣಪತ್ರ | Certificado de contraste | Certificat de poinçon | Punzierungszertifikat | Certificado de contraste | 纯度证书
+Valuation certificate | मूल्यांकन प्रमाणपत्र | విలువ నిర్ధారణ సర్టిఫికెట్ | மதிப்பீட்டுச் சான்றிதழ் | ಮೌಲ್ಯಮಾಪನ ಪ್ರಮಾಣಪತ್ರ | Certificado de tasación | Certificat d'estimation | Wertgutachten | Certificado de avaliação | 估值证书
+Warranty card | वारंटी कार्ड | వారంటీ కార్డు | உத்தரவாத அட்டை | ವಾರಂಟಿ ಕಾರ್ಡ್ | Tarjeta de garantía | Carte de garantie | Garantiekarte | Cartão de garantia | 保修卡
+Inheritance document | विरासत दस्तावेज़ | వారసత్వ పత్రం | வாரிசுரிமை ஆவணம் | ಉತ್ತರಾಧಿಕಾರ ದಾಖಲೆ | Documento de herencia | Acte de succession | Erbnachweis | Documento de herança | 继承文件
+Item | वस्तु | వస్తువు | பொருள் | ವಸ್ತು | Artículo | Article | Gegenstand | Item | 物品
+Loose stone | खुला पत्थर | విడి రాయి | தனிக் கல் | ಬಿಡಿ ಕಲ್ಲು | Piedra suelta | Pierre sur papier | Loser Stein | Pedra solta | 裸石
+Solitaire ring | सॉलिटेयर अंगूठी | సాలిటైర్ ఉంగరం | சொலிடேர் மோதிரம் | ಸಾಲಿಟೇರ್ ಉಂಗುರ | Solitario | Solitaire | Solitärring | Solitário | 单钻戒指
+Bracelet / Bangle | ब्रेसलेट / कंगन | బ్రేస్‌లెట్ / గాజు | கைச்சங்கிலி / வளையல் | ಬ್ರೇಸ್‌ಲೆಟ್ / ಬಳೆ | Pulsera / brazalete | Bracelet | Armband / Armreif | Pulseira / bracelete | 手链 / 手镯
+Pendant | पेंडेंट | లాకెట్ | பதக்கம் | ಪೆಂಡೆಂಟ್ | Colgante | Pendentif | Anhänger | Pingente | 吊坠
+Nose pin | नथ | ముక్కుపుడక | மூக்குத்தி | ಮೂಗುತಿ | Piercing nasal | Piercing de nez | Nasenstecker | Piercing de nariz | 鼻钉
+Total carat weight (ct) | कुल कैरेट वज़न (ct) | మొత్తం క్యారెట్ బరువు (ct) | மொத்த காரட் எடை (ct) | ಒಟ್ಟು ಕ್ಯಾರೆಟ್ ತೂಕ (ct) | Peso total en quilates (ct) | Poids total en carats (ct) | Gesamtkarat (ct) | Peso total em quilates (ct) | 总克拉重量（ct）
+Number of stones | पत्थरों की संख्या | రాళ్ల సంఖ్య | கற்களின் எண்ணிக்கை | ಕಲ್ಲುಗಳ ಸಂಖ್ಯೆ | Número de piedras | Nombre de pierres | Anzahl Steine | Número de pedras | 石头数量
+Shape | आकार | ఆకారం | வடிவம் | ಆಕಾರ | Forma | Forme | Form | Formato | 形状
+Round | गोल | గుండ్రం | வட்டம் | ದುಂಡು | Redonda | Rond | Rund | Redondo | 圆形
+Oval | अंडाकार | అండాకారం | நீள்வட்டம் | ಅಂಡಾಕಾರ | Oval | Ovale | Oval | Oval | 椭圆形
+Pear | नाशपाती | పియర్ | பேரிக்காய் | ಪಿಯರ್ | Pera | Poire | Tropfen | Gota | 梨形
+Heart | दिल | హృదయం | இதயம் | ಹೃದಯ | Corazón | Cœur | Herz | Coração | 心形
+Cut | कट | కట్ | வெட்டு | ಕಟ್ | Talla | Taille | Schliff | Lapidação | 切工
+Excellent | उत्कृष्ट | అద్భుతం | மிகச் சிறந்தது | ಅತ್ಯುತ್ತಮ | Excelente | Excellent | Exzellent | Excelente | 极好
+Very Good | बहुत अच्छा | చాలా బాగుంది | மிக நன்று | ತುಂಬಾ ಉತ್ತಮ | Muy buena | Très bon | Sehr gut | Muito bom | 很好
+Good | अच्छा | బాగుంది | நன்று | ಉತ್ತಮ | Buena | Bon | Gut | Bom | 好
+Fair | ठीक | పరవాలేదు | பரவாயில்லை | ಸಾಧಾರಣ | Regular | Moyen | Mittel | Regular | 一般
+Colour grade | रंग श्रेणी | రంగు గ్రేడ్ | நிறத் தரம் | ಬಣ್ಣದ ದರ್ಜೆ | Color | Couleur | Farbe | Cor | 颜色等级
+K or lower | K या कम | K లేదా తక్కువ | K அல்லது குறைவு | K ಅಥವಾ ಕಡಿಮೆ | K o inferior | K ou moins | K oder niedriger | K ou inferior | K 或更低
+Fancy colour | फ़ैंसी रंग | ఫ్యాన్సీ రంగు | ஃபேன்சி நிறம் | ಫ್ಯಾನ್ಸಿ ಬಣ್ಣ | Color fantasía | Couleur fantaisie | Fancy-Farbe | Cor fantasia | 彩钻
+Clarity | स्पष्टता | స్పష్టత | தெளிவு | ಸ್ಪಷ್ಟತೆ | Pureza | Pureté | Reinheit | Pureza | 净度
+I1 or lower | I1 या कम | I1 లేదా తక్కువ | I1 அல்லது குறைவு | I1 ಅಥವಾ ಕಡಿಮೆ | I1 o inferior | I1 ou moins | I1 oder niedriger | I1 ou inferior | I1 或更低
+Natural or lab-grown | प्राकृतिक या लैब-निर्मित | సహజమైనదా లేదా ల్యాబ్‌లో తయారైనదా | இயற்கையா அல்லது ஆய்வக வைரமா | ನೈಸರ್ಗಿಕವೇ ಅಥವಾ ಲ್ಯಾಬ್‌ನಲ್ಲಿ ತಯಾರಿಸಿದ್ದೇ | Natural o de laboratorio | Naturel ou de synthèse | Natürlich oder im Labor gezüchtet | Natural ou de laboratório | 天然或培育
+Natural | प्राकृतिक | సహజం | இயற்கை | ನೈಸರ್ಗಿಕ | Natural | Naturel | Natürlich | Natural | 天然
+Lab-grown | लैब-निर्मित | ల్యాబ్‌లో తయారైనది | ஆய்வக வைரம் | ಲ್ಯಾಬ್ ತಯಾರಿತ | De laboratorio | De synthèse | Laborgezüchtet | De laboratório | 培育钻石
+Certified by | प्रमाणित करने वाला | ధృవీకరించినది | சான்றளித்தவர் | ಪ್ರಮಾಣೀಕರಿಸಿದವರು | Certificado por | Certifié par | Zertifiziert von | Certificado por | 认证机构
+Not certified | प्रमाणित नहीं | ధృవీకరించలేదు | சான்றளிக்கப்படவில்லை | ಪ್ರಮಾಣೀಕರಿಸಿಲ್ಲ | Sin certificar | Non certifié | Nicht zertifiziert | Não certificado | 未认证
+Certificate number | प्रमाणपत्र संख्या | సర్టిఫికెట్ నంబర్ | சான்றிதழ் எண் | ಪ್ರಮಾಣಪತ್ರ ಸಂಖ್ಯೆ | Número de certificado | Numéro de certificat | Zertifikatsnummer | Número do certificado | 证书编号
+Set in (metal) | किस धातु में जड़ा | ఏ లోహంలో పొదిగారు | பதித்த உலோகம் | ಯಾವ ಲೋಹದಲ್ಲಿ ಕೂರಿಸಲಾಗಿದೆ | Engastado en | Serti sur | Gefasst in | Cravado em | 镶嵌金属
+White gold | सफ़ेद सोना | తెల్ల బంగారం | வெள்ளைத் தங்கம் | ಬಿಳಿ ಚಿನ್ನ | Oro blanco | Or blanc | Weißgold | Ouro branco | 白金（K白）
+Not set | जड़ा नहीं | పొదగలేదు | பதிக்கப்படவில்லை | ಕೂರಿಸಿಲ್ಲ | Sin engastar | Non serti | Ungefasst | Não cravado | 未镶嵌
+Diamond grading certificate (GIA / IGI / HRD) | हीरा ग्रेडिंग प्रमाणपत्र (GIA / IGI / HRD) | వజ్ర గ్రేడింగ్ సర్టిఫికెట్ (GIA / IGI / HRD) | வைரத் தரச் சான்றிதழ் (GIA / IGI / HRD) | ವಜ್ರ ಗ್ರೇಡಿಂಗ್ ಪ್ರಮಾಣಪತ್ರ (GIA / IGI / HRD) | Certificado de diamante (GIA / IGI / HRD) | Certificat de diamant (GIA / IGI / HRD) | Diamantzertifikat (GIA / IGI / HRD) | Certificado de diamante (GIA / IGI / HRD) | 钻石分级证书（GIA / IGI / HRD）
+Insurance | बीमा | బీమా | காப்பீடு | ವಿಮೆ | Seguro | Assurance | Versicherung | Seguro | 保险
+Princess | प्रिंसेस | ప్రిన్సెస్ | பிரின்சஸ் | ಪ್ರಿನ್ಸೆಸ್ | Princesa | Princesse | Princess | Princesa | 公主方
+Emerald | एमरल्ड | ఎమరాల్డ్ | எமரால்டு | ಎಮರಾಲ್ಡ್ | Esmeralda | Émeraude | Smaragd | Esmeralda | 祖母绿形
+Cushion | कुशन | కుషన్ | குஷன் | ಕುಶನ್ | Cojín | Coussin | Kissen | Almofada | 枕形
+Marquise | मार्की | మార్కీస్ | மார்கீஸ் | ಮಾರ್ಕ್ವೀಸ್ | Marquesa | Marquise | Marquise | Marquesa | 马眼形

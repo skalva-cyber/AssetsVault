@@ -1,11 +1,11 @@
 // Large, elderly-friendly building blocks (min 52px touch targets, 17px+ text).
-import { t } from '../lib/i18n';
+import { t, tr } from '../lib/i18n';
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleProp, Switch, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleProp, Switch, Text, TextInput, TextProps, TextStyle, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDate, formatMoney, parseDate } from '../core/util';
-import { FONT, SERIF, useTheme } from '../lib/theme';
+import { FONT, SERIF, SIMPLE, useTheme } from '../lib/theme';
 import { setWebConfirm } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
 
@@ -18,7 +18,7 @@ export function Screen({ title, children, scroll = true, right, testID }: { titl
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} onTouchStart={touch} testID={testID}>
-      <Stack.Screen options={{ title, headerRight: right ? () => right : undefined }} />
+      <Stack.Screen options={{ title: tr(title), headerRight: right ? () => right : undefined }} />
       <HomeBar />
       {scroll ? <ScrollView keyboardShouldPersistTaps="handled">{body}</ScrollView> : body}
     </View>
@@ -41,8 +41,24 @@ export function Card({ children, style, onPress, testID }: { children: React.Rea
   );
 }
 
-export function T({ children, style, sub, size, bold, color, numberOfLines, testID }: { children: React.ReactNode; style?: StyleProp<TextStyle>; sub?: boolean; size?: number; bold?: boolean; color?: string; numberOfLines?: number; testID?: string }) {
+/** Translates plain text children (a string, or strings and numbers joined) into the chosen language. */
+export function trChildren(children: React.ReactNode): React.ReactNode {
+  if (typeof children === 'string') return tr(children);
+  if (Array.isArray(children)) {
+    if (children.every((x) => typeof x === 'string' || typeof x === 'number' || x == null || x === false)) return tr(children.filter((x) => x != null && x !== false).join(''));
+    return children.map((x) => (typeof x === 'string' ? tr(x) : x));
+  }
+  return children;
+}
+
+/** A plain Text whose words are translated into the chosen language. */
+export function TrText(props: TextProps) {
+  return <Text {...props}>{trChildren(props.children)}</Text>;
+}
+
+export function T({ children, style, sub, size, bold, color, numberOfLines, testID, raw }: { children: React.ReactNode; style?: StyleProp<TextStyle>; sub?: boolean; size?: number; bold?: boolean; color?: string; numberOfLines?: number; testID?: string; raw?: boolean }) {
   const c = useTheme();
+  if (!raw) children = trChildren(children);
   return (
     <Text numberOfLines={numberOfLines} testID={testID} style={[{ color: color ?? (sub ? c.sub : c.text), fontSize: size ?? (sub ? FONT.small : FONT.body), fontWeight: bold ? '700' : '400' }, style]}>
       {children}
@@ -58,13 +74,14 @@ export function H({ children, testID }: { children: React.ReactNode; testID?: st
   );
 }
 
-export function Btn({ label, onPress, kind = 'primary', icon, disabled, busy, testID, small }: { label: string; onPress: () => void | Promise<void>; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; icon?: string; disabled?: boolean; busy?: boolean; testID?: string; small?: boolean }) {
+export function Btn({ label, onPress, kind = 'primary', icon, disabled, busy, testID, small }: { label: string; onPress: () => unknown; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; icon?: string; disabled?: boolean; busy?: boolean; testID?: string; small?: boolean }) {
   const c = useTheme();
   const [running, setRunning] = React.useState(false);
   const { showToast } = useVault();
   const bg = kind === 'primary' ? c.primary : kind === 'danger' ? c.danger : kind === 'secondary' ? c.chip : 'transparent';
   const fg = kind === 'primary' ? c.primaryText : kind === 'danger' ? '#fff' : c.primary;
   const isBusy = busy || running;
+  label = tr(label);
   return (
     <Pressable
       accessibilityRole="button"
@@ -81,7 +98,7 @@ export function Btn({ label, onPress, kind = 'primary', icon, disabled, busy, te
           setRunning(false);
         }
       }}
-      style={({ pressed }) => ({ minHeight: small ? 42 : 52, paddingHorizontal: small ? 14 : 18, borderRadius: 12, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.45 : pressed ? 0.8 : 1, borderWidth: kind === 'ghost' ? 1 : 0, borderColor: c.border })}
+      style={({ pressed }) => ({ minHeight: small ? (SIMPLE.on ? 50 : 42) : SIMPLE.on ? 62 : 52, paddingHorizontal: small ? 14 : 18, borderRadius: 12, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.45 : pressed ? 0.8 : 1, borderWidth: kind === 'ghost' ? 1 : 0, borderColor: c.border })}
     >
       {isBusy ? <ActivityIndicator color={fg} /> : icon ? <Text style={{ fontSize: small ? 16 : 20 }}>{icon}</Text> : null}
       <Text style={{ color: fg, fontSize: small ? FONT.small + 1 : FONT.body, fontWeight: '700' }}>{label}</Text>
@@ -95,9 +112,10 @@ export function Row({ children, style, wrap }: { children: React.ReactNode; styl
 
 export function Field({ label, value, onChange, placeholder, multiline, keyboard, secure, testID, hint, autoFocus }: { label: string; value?: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean; keyboard?: 'default' | 'numeric' | 'email-address' | 'phone-pad' | 'url'; secure?: boolean; testID?: string; hint?: string; autoFocus?: boolean }) {
   const c = useTheme();
+  label = tr(label);
   return (
     <View style={{ gap: 6 }}>
-      <T sub bold>
+      <T sub bold raw>
         {label}
       </T>
       <TextInput
@@ -105,7 +123,7 @@ export function Field({ label, value, onChange, placeholder, multiline, keyboard
         accessibilityLabel={label}
         value={value ?? ''}
         onChangeText={onChange}
-        placeholder={placeholder}
+        placeholder={placeholder ? tr(placeholder) : placeholder}
         placeholderTextColor={c.sub}
         multiline={multiline}
         autoFocus={autoFocus}
@@ -168,7 +186,7 @@ export function Chips<T extends string>({ label, options, value, onChange, testI
               onPress={() => onChange(o.id)}
               style={{ paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 22, backgroundColor: active ? c.chipActive : c.chip }}
             >
-              <Text style={{ color: active ? c.primaryText : c.text, fontSize: FONT.body - 1, fontWeight: active ? '700' : '500' }}>{o.label}</Text>
+              <Text style={{ color: active ? c.primaryText : c.text, fontSize: FONT.body - 1, fontWeight: active ? '700' : '500' }}>{tr(o.label)}</Text>
             </Pressable>
           );
         })}
@@ -199,7 +217,7 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neut
   const color = tone === 'warn' ? c.warn : tone === 'danger' ? c.danger : tone === 'ok' ? c.ok : c.sub;
   return (
     <View style={{ borderRadius: 8, borderWidth: 1, borderColor: color, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' }}>
-      <Text style={{ color, fontSize: FONT.small - 1, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ color, fontSize: FONT.small - 1, fontWeight: '700' }}>{tr(label)}</Text>
     </View>
   );
 }
@@ -266,7 +284,7 @@ export function Toast() {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', bottom: 30, left: 16, right: 16, alignItems: 'center' }}>
       <View testID="toast" style={{ backgroundColor: c.text, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 12, maxWidth: 600 }}>
-        <Text style={{ color: c.bg, fontSize: FONT.body }}>{toast}</Text>
+        <Text style={{ color: c.bg, fontSize: FONT.body }}>{tr(toast)}</Text>
       </View>
     </View>
   );
@@ -289,14 +307,14 @@ export function ConfirmHost() {
     <Modal transparent visible animationType="fade" onRequestClose={() => done(false)}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
         <View accessibilityRole="alert" testID="confirm-dialog" style={{ backgroundColor: c.card, borderRadius: 16, padding: 20, gap: 12, width: '100%', maxWidth: 440 }}>
-          <Text style={{ color: c.text, fontSize: FONT.h2, fontWeight: '700' }}>{req.title}</Text>
-          <Text style={{ color: c.sub, fontSize: FONT.body }}>{req.message}</Text>
+          <Text style={{ color: c.text, fontSize: FONT.h2, fontWeight: '700' }}>{tr(req.title)}</Text>
+          <Text style={{ color: c.sub, fontSize: FONT.body }}>{tr(req.message)}</Text>
           <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <Pressable testID="confirm-cancel" accessibilityRole="button" onPress={() => done(false)} style={{ minHeight: 48, paddingHorizontal: 18, borderRadius: 12, justifyContent: 'center', borderWidth: 1, borderColor: c.border }}>
-              <Text style={{ color: c.primary, fontSize: FONT.body, fontWeight: '700' }}>Cancel</Text>
+              <Text style={{ color: c.primary, fontSize: FONT.body, fontWeight: '700' }}>{tr('Cancel')}</Text>
             </Pressable>
             <Pressable testID="confirm-ok" accessibilityRole="button" onPress={() => done(true)} style={{ minHeight: 48, paddingHorizontal: 18, borderRadius: 12, justifyContent: 'center', backgroundColor: c.primary }}>
-              <Text style={{ color: c.primaryText, fontSize: FONT.body, fontWeight: '700' }}>{req.ok}</Text>
+              <Text style={{ color: c.primaryText, fontSize: FONT.body, fontWeight: '700' }}>{tr(req.ok)}</Text>
             </Pressable>
           </View>
         </View>

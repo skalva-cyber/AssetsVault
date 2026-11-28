@@ -1,7 +1,7 @@
 // End-to-end tests of the real app (exported web build) in Chromium, driven like a user would.
 // Usage: npm run build:web && node e2e/run.mjs   (needs poppler-utils, unzip and python3-openpyxl for file checks)
 import { execFileSync, spawn } from 'child_process';
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { createRequire } from 'module';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -542,6 +542,108 @@ await check('Head of household transfers all of a member\'s assets to another me
   assert(money(await id('family-total').innerText()) === family, 'family total changed');
   await id('tab-Arjun').click();
   assert(money(await vis(page.getByTestId('member-total')).innerText()) === 0, 'Arjun still owns assets');
+});
+
+await check('Quick add: one typed sentence fills the asset form (category, owner, value, weight)', async () => {
+  await nav('/asset/new');
+  await id('quick-line').fill('Gold chain 40 grams 22 carat worth 3 lakh for Lakshmi');
+  await id('quick-go').click();
+  await id('prefill-note').waitFor();
+  assert((await id('asset-value').inputValue()) === '300000', 'value not filled');
+  assert(/gold chain/i.test(await id('asset-title').inputValue()), 'title not filled');
+  await id('save-asset').click();
+  await page.getByText('Lakshmi 100%').first().waitFor({ timeout: 15000 });
+});
+
+await check('Snap / upload a document: a vehicle RC PDF pre-fills the form and is attached on save', async () => {
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  const pg = doc.addPage([420, 300]);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  ['FORM 23', 'CERTIFICATE OF REGISTRATION', 'Regn. No: TS 09 EK 4321', 'Date of Reg: 14/02/2019', "Maker's Name: HONDA CITY VX", 'Owner: Priya'].forEach((t, i) => pg.drawText(t, { x: 30, y: 260 - i * 22, size: 12, font }));
+  const bytes = Buffer.from(await doc.save());
+  await nav('/asset/new');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id('quick-upload').click()]);
+  await chooser.setFiles({ name: 'rc-city.pdf', mimeType: 'application/pdf', buffer: bytes });
+  await id('prefill-note').waitFor({ timeout: 20000 });
+  await page.getByText('rc-city.pdf', { exact: false }).first().waitFor();
+  await id('save-asset').click();
+  await page.getByText(/Documents \(1\)/).first().waitFor({ timeout: 20000 });
+  await page.getByText('TS09EK4321').first().waitFor();
+});
+
+await check('Guided setup: add a member, tick asset kinds, and see "Still to add" on the Family tab', async () => {
+  await nav('/setup');
+  await id('setup-name').fill('Anita');
+  await id('setup-relation-Sister').click();
+  await id('setup-email').fill('anita@example.com');
+  await id('setup-add-member').click();
+  await page.getByText('✓ Anita (Sister)').waitFor();
+  await id('setup-next-1').click();
+  await id('setup-type-antique').click();
+  await id('setup-next-2').click();
+  await id('setup-finish').click();
+  await id('family-total').waitFor({ timeout: 20000 });
+  await id('todo-antique').waitFor();
+  await id('tab-Anita').waitFor();
+});
+
+await check('Simple mode: bigger buttons, "Say it", "Snap a document" and "Ask family for help"', async () => {
+  await nav('/settings');
+  await id('simple-mode').click();
+  await home();
+  for (const t of ['simple-say', 'simple-snap', 'ask-help']) await id(t).waitFor();
+  assert((await id('go-reminders').count()) === 0, 'extra shortcuts still shown');
+  const h = await id('add-asset').evaluate((e) => e.getBoundingClientRect().height);
+  assert(h >= 60, `button height ${h}`);
+  await nav('/settings');
+  await id('simple-mode').click();
+  await home();
+  await id('go-reminders').waitFor();
+});
+
+await check('Nominee hand-over: nominee saved, sealed pack opens only with the passphrase', async () => {
+  await nav('/handover');
+  await id('nominee-name').fill('Mr. Rao (family lawyer)');
+  await id('nominee-email').fill('rao@example.com');
+  await id('nominee-add').click();
+  await page.getByText('rao@example.com', { exact: false }).first().waitFor();
+  await id('inactive-days-90').click();
+  await id('where-kept').fill('Pen drive in the blue almirah; originals in SBI locker 214');
+  await id('handover-save').click();
+  await id('pack-pass').fill('blue almirah 214');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), id('pack-make').click()]);
+  const p = join(tmp, dl.suggestedFilename());
+  await dl.saveAs(p);
+  const html = readFileSync(p, 'utf8');
+  assert(html.includes('id="sealed"') && !html.includes('Paddy field'), 'pack is not sealed');
+  const viewer = await ctx.newPage();
+  await viewer.goto('file://' + p);
+  await viewer.fill('#pw', 'wrong passphrase');
+  await viewer.click('button');
+  await viewer.getByText(/did not open/).first().waitFor({ timeout: 20000 });
+  await viewer.fill('#pw', 'blue almirah 214');
+  await viewer.click('button');
+  await viewer.getByText('Paddy field, Tenali').first().waitFor({ timeout: 30000 });
+  await viewer.close();
+});
+
+await check('Full translations: home page, Family tab, forms and settings in Hindi and Spanish', async () => {
+  for (const [lang, add, land, simple] of [['hi', 'संपत्ति जोड़ें', 'ज़मीन', 'सरल मोड'], ['es', 'Añadir bien', 'Terrenos', 'Modo sencillo']]) {
+    await nav('/settings');
+    await id(`language-${lang}`).click();
+    await page.getByText(simple, { exact: false }).first().waitFor();
+    await home();
+    await page.getByText(add, { exact: false }).first().waitFor();
+    await nav('/asset/new');
+    await page.getByText(land, { exact: true }).first().waitFor();
+    await nav('/asset/new?categoryId=bank');
+    const left = await page.evaluate(() => [...(globalThis.__avMissing ?? [])]);
+    assert(left.length < 25, `untranslated on bank form: ${left.slice(0, 8).join(' | ')}`);
+  }
+  await nav('/settings');
+  await id('language-en').click();
+  await page.getByText('Simple mode', { exact: false }).first().waitFor();
 });
 
 await check('No uncaught page errors', async () => {

@@ -15,8 +15,9 @@ export default function Exports() {
   const stamp = istDateString(svc.now());
   const name = (ext: string) => `AssetsVault-${member === 'all' ? 'Family' : svc.memberName(member)}${cat === 'all' ? '' : '-' + svc.category(cat)?.label}-${stamp}.${ext}`.replace(/[\s/]+/g, '_');
   const share = async (bytes: Uint8Array | string, file: string, mime: string) => {
-    if (!(await confirmAsync('Export decrypted data?', 'The exported file is not protected by the vault. Keep it somewhere safe.', 'Export'))) return;
+    if (!(await confirmAsync('Export decrypted data?', 'The exported file is not protected by the vault. Keep it somewhere safe.', 'Export'))) return false;
     await saveOrShare(bytes, file, mime);
+    return true;
   };
   return (
     <Screen title="Export & import">
@@ -46,7 +47,9 @@ export default function Exports() {
             icon="💾"
             label="Export backup incl. documents"
             testID="export-json"
-            onPress={async () => share(await exportJsonBackup(svc, { passphrase: pass || undefined, includeFiles: true }), `AssetsVault-backup-${stamp}${pass ? '.encrypted' : ''}.json`, 'application/json')}
+            onPress={async () => {
+              if (await share(await exportJsonBackup(svc, { passphrase: pass || undefined, includeFiles: true }), `AssetsVault-backup-${stamp}${pass ? '.encrypted' : ''}.json`, 'application/json')) await svc.markBackedUp();
+            }}
           />
           <Btn
             kind="secondary"

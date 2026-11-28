@@ -25,7 +25,7 @@ const ROWS: Record<Lang, string[]> = {
   kn: ['ಕುಟುಂಬ', 'ಒಟ್ಟು ಆಸ್ತಿ', 'ಏಕೀಕೃತ', 'ಆಸ್ತಿ ಸೇರಿಸಿ', 'ದಾಖಲೆಗಳು', 'ದಾಖಲೆಗಳ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ', 'ಜ್ಞಾಪನೆಗಳು', 'ರಫ್ತು / ಆಮದು', 'ತ್ರೈಮಾಸಿಕ ವರದಿಗಳು', 'ಸ್ಟೇಟ್‌ಮೆಂಟ್ ಏಜೆಂಟ್',
     'ಇತ್ತೀಚೆಗೆ ಅಳಿಸಿದವು', 'ಚಟುವಟಿಕೆ ಲಾಗ್', 'ಹುಡುಕಿ', 'ಸೆಟ್ಟಿಂಗ್‌ಗಳು', 'ಮುಖ್ಯ ಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ', 'ಲಾಗ್ ಔಟ್', 'ಸೈನ್ ಇನ್:', 'ಸದಸ್ಯರ ಪ್ರಕಾರ', 'ವರ್ಗದ ಪ್ರಕಾರ', 'ಮುಂಬರುವವು',
     'ಆಸ್ತಿಗಳು', 'ಪ್ರದರ್ಶನ', 'ಭಾಷೆ', 'ಥೀಮ್', 'ಇಮೇಲ್‌ಗಳನ್ನು ಈಗ ಪರಿಶೀಲಿಸಿ', 'ಕುಟುಂಬದ ಕರೆನ್ಸಿ'],
-  es: ['Familia', 'Patrimonio neto', 'consolidado', 'Añadir activo', 'Documentos', 'Lista de documentos', 'Recordatorios', 'Exportar / Importar', 'Informes trimestrales', 'Agente de extractos',
+  es: ['Familia', 'Patrimonio neto', 'consolidado', 'Añadir bien', 'Documentos', 'Lista de documentos', 'Recordatorios', 'Exportar / Importar', 'Informes trimestrales', 'Agente de extractos',
     'Eliminados recientemente', 'Registro de actividad', 'Buscar', 'Ajustes', 'Volver a la página principal', 'Cerrar sesión', 'Sesión iniciada como', 'Por miembro', 'Por categoría', 'Próximamente',
     'activos', 'Pantalla', 'Idioma', 'Tema', 'Revisar correos ahora', 'Moneda de la familia'],
   fr: ['Famille', 'Patrimoine net', 'consolidé', 'Ajouter un bien', 'Documents', 'Liste des documents', 'Rappels', 'Exporter / Importer', 'Rapports trimestriels', 'Agent des relevés',
@@ -42,10 +42,15 @@ const ROWS: Record<Lang, string[]> = {
     '项资产', '显示', '语言', '主题', '立即检查邮件', '家庭货币'],
 };
 
-let current: () => Lang = () => 'en';
+let deviceLang: Lang | undefined;
+let current: () => Lang = () => deviceLang ?? 'en';
 /** The vault service registers where the family's chosen language lives. */
 export function useLanguageFrom(fn: () => Lang | undefined) {
-  current = () => fn() ?? 'en';
+  current = () => fn() ?? deviceLang ?? 'en';
+}
+/** Language picked on this device before signing in (home page). */
+export function setDeviceLanguage(l: Lang | undefined) {
+  deviceLang = l;
 }
 export function currentLanguage(): Lang {
   return current();
@@ -63,3 +68,91 @@ export const LANGUAGES: { id: Lang; label: string }[] = [
 
 /** For tests: every language has every text. */
 export const I18N_TABLE = { KEYS, ROWS };
+
+// ---------------------------------------------------------------------------------------------
+// Every other text in the app: looked up by its English wording in PHRASES (src/lib/phrases.ts).
+// Wording with {placeholders} also matches texts that contain names, numbers or amounts.
+import { PHRASES } from './phrases';
+
+const ORDER: Lang[] = ['hi', 'te', 'ta', 'kn', 'es', 'fr', 'de', 'pt', 'zh'];
+type Pattern = { re: RegExp; names: string[]; out: string[] };
+let exact: Partial<Record<Lang, Map<string, string>>> = {};
+let patterns: Pattern[] | undefined;
+/** Texts shown in a non-English language that have no translation yet (used by the coverage test). */
+export const MISSING = new Set<string>();
+(globalThis as any).__avMissing = MISSING;
+
+function table(lang: Lang) {
+  let m = exact[lang];
+  if (!m) {
+    const i = ORDER.indexOf(lang);
+    m = new Map(PHRASES.map((row) => [row[0], row[i + 1]]));
+    exact[lang] = m;
+  }
+  return m;
+}
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function allPatterns() {
+  if (!patterns)
+    patterns = PHRASES.filter((r) => /\{\w+\}/.test(r[0])).map((r) => {
+      const names: string[] = [];
+      const src = r[0].split(/(\{\w+\})/).map((part) => {
+        const m = part.match(/^\{(\w+)\}$/);
+        if (m) {
+          names.push(m[1]);
+          return '(.+?)';
+        }
+        return esc(part);
+      });
+      return { re: new RegExp(`^${src.join('')}$`, 's'), names, out: r.slice(1) };
+    });
+  return patterns;
+}
+// Leading icons/emoji and trailing marks (" *", ":") are kept as they are.
+const EDGE = /^([^\p{L}\p{N}"“(]*)(.*?)(\s*[*:：]?\s*)$/su;
+
+const cache: Partial<Record<Lang, Map<string, string>>> = {};
+/** Translates one piece of UI text into the current language (English text is returned unchanged). */
+export function tr(text: string, lang: Lang = current()): string {
+  if (lang === 'en' || !text || typeof text !== 'string') return text;
+  const c = (cache[lang] ??= new Map());
+  const done = c.get(text);
+  if (done != null) return done;
+  const out = translate(text, lang);
+  if (c.size > 5000) c.clear();
+  c.set(text, out);
+  return out;
+}
+
+function translate(text: string, lang: Lang): string {
+  const m = text.match(EDGE);
+  if (!m || !m[2]) return text;
+  const [, pre, core, post] = m;
+  const hit = table(lang).get(core);
+  if (hit) return pre + hit + post;
+  const i = ORDER.indexOf(lang);
+  for (const p of allPatterns()) {
+    const mm = core.match(p.re);
+    if (!mm) continue;
+    let out = p.out[i];
+    p.names.forEach((n, k) => {
+      const v = mm[k + 1];
+      // Filled-in values are translated too when they are app words (e.g. "Missing: {list}").
+      out = out.split(`{${n}}`).join(v.length < core.length ? tr(v, lang) : v);
+    });
+    return pre + out + post;
+  }
+  if (/[A-Za-z]{2,}/.test(core)) MISSING.add(core);
+  return text;
+}
+
+/** Translates a wording with {placeholders} and fills them in: trf('{n} documents saved', { n: 3 }). */
+export function trf(template: string, vars: Record<string, string | number>, lang: Lang = current()): string {
+  const i = ORDER.indexOf(lang);
+  const row = lang === 'en' ? undefined : PHRASES.find((r) => r[0] === template);
+  const base = row ? row[i + 1] : template;
+  return base.replace(/\{(\w+)\}/g, (_, k) => {
+    const v = vars[k];
+    return v == null ? '' : typeof v === 'string' ? tr(v, lang) : String(v);
+  });
+}

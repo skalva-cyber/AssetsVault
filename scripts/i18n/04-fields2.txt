@@ -1,0 +1,114 @@
+Furniture | फ़र्नीचर | ఫర్నిచర్ | மரச்சாமான்கள் | ಪೀಠೋಪಕರಣ | Muebles | Meubles | Möbel | Móveis | 家具
+Painting / Artwork | चित्र / कलाकृति | చిత్రం / కళాఖండం | ஓவியம் / கலைப்படைப்பு | ಚಿತ್ರ / ಕಲಾಕೃತಿ | Pintura / obra de arte | Tableau / œuvre d'art | Gemälde / Kunstwerk | Pintura / obra de arte | 绘画 / 艺术品
+Sculpture / Idol | मूर्ति / प्रतिमा | శిల్పం / విగ్రహం | சிற்பம் / சிலை | ಶಿಲ್ಪ / ವಿಗ್ರಹ | Escultura / imagen | Sculpture / statue | Skulptur / Figur | Escultura / imagem | 雕塑 / 神像
+Coins / Banknotes | सिक्के / नोट | నాణేలు / నోట్లు | நாணயங்கள் / பணத்தாள்கள் | ನಾಣ್ಯಗಳು / ನೋಟುಗಳು | Monedas / billetes | Pièces / billets | Münzen / Banknoten | Moedas / cédulas | 钱币 / 纸币
+Stamps | डाक टिकट | స్టాంపులు | தபால்தலைகள் | ಅಂಚೆಚೀಟಿಗಳು | Sellos | Timbres | Briefmarken | Selos | 邮票
+Clock | दीवार घड़ी | గోడ గడియారం | கடிகாரம் | ಗಡಿಯಾರ | Reloj de pared | Horloge | Uhr | Relógio de parede | 座钟
+Silverware / Brassware | चाँदी / पीतल के बर्तन | వెండి / ఇత్తడి పాత్రలు | வெள்ளி / பித்தளைப் பாத்திரங்கள் | ಬೆಳ್ಳಿ / ಹಿತ್ತಾಳೆ ಪಾತ್ರೆ | Platería / latón | Argenterie / cuivres | Silber- / Messinggeschirr | Prataria / latão | 银器 / 铜器
+Ceramics / Porcelain | मिट्टी / चीनी मिट्टी के बर्तन | సిరామిక్ / పింగాణీ | பீங்கான் | ಸೆರಾಮಿಕ್ / ಪಿಂಗಾಣಿ | Cerámica / porcelana | Céramique / porcelaine | Keramik / Porzellan | Cerâmica / porcelana | 陶瓷 / 瓷器
+Textile / Carpet | वस्त्र / कालीन | వస్త్రం / తివాచీ | துணி / கம்பளம் | ಜವಳಿ / ರತ್ನಗಂಬಳಿ | Textil / alfombra | Textile / tapis | Textil / Teppich | Têxtil / tapete | 织物 / 地毯
+Manuscript / Book | पांडुलिपि / पुस्तक | తాళపత్రం / పుస్తకం | ஓலைச்சுவடி / நூல் | ಹಸ್ತಪ್ರತಿ / ಪುಸ್ತಕ | Manuscrito / libro | Manuscrit / livre | Handschrift / Buch | Manuscrito / livro | 手稿 / 书籍
+Jewellery (antique) | पुराने गहने | పాత నగలు | பழங்கால நகைகள் | ಹಳೆಯ ಆಭರಣ | Joyas antiguas | Bijoux anciens | Antiker Schmuck | Joias antigas | 古董首饰
+Age or period (e.g. c. 1890, Mughal era) | काल (जैसे लगभग 1890, मुग़ल काल) | కాలం (ఉదా. సుమారు 1890, మొఘల్ కాలం) | காலம் (எ.கா. சுமார் 1890, முகலாயர் காலம்) | ಕಾಲ (ಉದಾ. ಸುಮಾರು 1890, ಮೊಘಲ್ ಕಾಲ) | Época (p. ej. h. 1890, siglo XIX) | Époque (ex. vers 1890, XIXᵉ siècle) | Epoche (z. B. um 1890, Gründerzeit) | Época (ex.: c. 1890, século XIX) | 年代（如约 1890 年、清代）
+Origin / maker | मूल / निर्माता | మూలం / తయారీదారు | தோற்றம் / செய்தவர் | ಮೂಲ / ತಯಾರಕ | Origen / autor | Origine / auteur | Herkunft / Hersteller | Origem / autor | 产地 / 制作者
+Material | सामग्री | పదార్థం | பொருள் | ವಸ್ತು | Material | Matériau | Material | Material | 材质
+Condition | स्थिति | స్థితి | நிலை | ಸ್ಥಿತಿ | Estado | État | Zustand | Estado | 品相
+Needs restoration | मरम्मत चाहिए | మరమ్మత్తు అవసరం | சீரமைப்புத் தேவை | ದುರಸ್ತಿ ಬೇಕು | Necesita restauración | À restaurer | Restaurierungsbedürftig | Precisa de restauro | 需修复
+Appraised by | मूल्यांकनकर्ता | విలువ కట్టినవారు | மதிப்பீடு செய்தவர் | ಮೌಲ್ಯಮಾಪಕರು | Tasado por | Expertisé par | Begutachtet von | Avaliado por | 鉴定人
+Antiquity registration number (if any) | पुरावशेष पंजीकरण संख्या (यदि हो) | పురాతన వస్తువు రిజిస్ట్రేషన్ నంబర్ (ఉంటే) | பழம்பொருள் பதிவு எண் (இருந்தால்) | ಪ್ರಾಚೀನ ವಸ್ತು ನೋಂದಣಿ ಸಂಖ್ಯೆ (ಇದ್ದರೆ) | N.º de registro de patrimonio (si hay) | N° d'inventaire patrimonial (le cas échéant) | Denkmal-Registernr. (falls vorhanden) | N.º de registro patrimonial (se houver) | 文物登记号（如有）
+Kept at | कहाँ रखा है | ఎక్కడ ఉంచారు | வைக்கப்பட்ட இடம் | ಎಲ್ಲಿ ಇಡಲಾಗಿದೆ | Guardado en | Conservé à | Aufbewahrt in | Guardado em | 存放地点
+Appraisal / valuation certificate | मूल्यांकन प्रमाणपत्र | విలువ నిర్ధారణ పత్రం | மதிப்பீட்டுச் சான்றிதழ் | ಮೌಲ್ಯಮಾಪನ ಪ್ರಮಾಣಪತ್ರ | Certificado de tasación | Certificat d'expertise | Wertgutachten | Laudo de avaliação | 鉴定 / 估值证书
+Provenance / ownership history | उत्पत्ति / स्वामित्व इतिहास | మూలం / యాజమాన్య చరిత్ర | தோற்றம் / உரிமை வரலாறு | ಮೂಲ / ಒಡೆತನದ ಇತಿಹಾಸ | Procedencia / historial | Provenance / historique | Provenienz / Eigentumsgeschichte | Proveniência / histórico | 来源 / 流传记录
+Antiquity registration certificate | पुरावशेष पंजीकरण प्रमाणपत्र | పురాతన వస్తువు రిజిస్ట్రేషన్ సర్టిఫికెట్ | பழம்பொருள் பதிவுச் சான்றிதழ் | ಪ್ರಾಚೀನ ವಸ್ತು ನೋಂದಣಿ ಪ್ರಮಾಣಪತ್ರ | Certificado de registro de patrimonio | Certificat d'inventaire | Denkmal-Registrierung | Certificado de registro patrimonial | 文物登记证书
+Brand | ब्रांड | బ్రాండ్ | பிராண்ட் | ಬ್ರ್ಯಾಂಡ್ | Marca | Marque | Marke | Marca | 品牌
+Model | मॉडल | మోడల్ | மாடல் | ಮಾದರಿ | Modelo | Modèle | Modell | Modelo | 型号
+Serial number | सीरियल नंबर | సీరియల్ నంబర్ | வரிசை எண் | ಸರಣಿ ಸಂಖ್ಯೆ | Número de serie | Numéro de série | Seriennummer | Número de série | 序列号
+Branch address | शाखा का पता | శాఖ చిరునామా | கிளை முகவரி | ಶಾಖೆಯ ವಿಳಾಸ | Dirección de la sucursal | Adresse de l'agence | Filialadresse | Endereço da agência | 支行地址
+Locker number | लॉकर नंबर | లాకర్ నంబర్ | லாக்கர் எண் | ಲಾಕರ್ ಸಂಖ್ಯೆ | Número de caja | Numéro de coffre | Schließfachnummer | Número do cofre | 保险箱编号
+Key holder | चाबी किसके पास | తాళం ఎవరి వద్ద | சாவி வைத்திருப்பவர் | ಕೀಲಿ ಯಾರ ಬಳಿ | Titular de la llave | Détenteur de la clé | Schlüsselinhaber | Portador da chave | 钥匙保管人
+Annual rent | वार्षिक किराया | వార్షిక అద్దె | ஆண்டு வாடகை | ವಾರ್ಷಿಕ ಬಾಡಿಗೆ | Alquiler anual | Loyer annuel | Jahresmiete | Aluguel anual | 年租金
+Rent renewal date | किराया नवीनीकरण तिथि | అద్దె పునరుద్ధరణ తేదీ | வாடகை புதுப்பிப்புத் தேதி | ಬಾಡಿಗೆ ನವೀಕರಣ ದಿನಾಂಕ | Renovación del alquiler | Date de renouvellement | Mietverlängerung | Renovação do aluguel | 租金续期日
+Locker agreement | लॉकर अनुबंध | లాకర్ ఒప్పందం | லாக்கர் ஒப்பந்தம் | ಲಾಕರ್ ಒಪ್ಪಂದ | Contrato de la caja | Contrat de coffre | Schließfachvertrag | Contrato do cofre | 保险箱协议
+Rent receipt | किराया रसीद | అద్దె రసీదు | வாடகை ரசீது | ಬಾಡಿಗೆ ರಸೀದಿ | Recibo de alquiler | Quittance de loyer | Mietquittung | Recibo de aluguel | 租金收据
+Contents list | सामग्री सूची | వస్తువుల జాబితా | உள்ளடக்கப் பட்டியல் | ವಸ್ತುಗಳ ಪಟ್ಟಿ | Lista de contenido | Liste du contenu | Inhaltsliste | Lista de conteúdo | 物品清单
+Location / description | स्थान / विवरण | స్థలం / వివరణ | இடம் / விவரம் | ಸ್ಥಳ / ವಿವರಣೆ | Ubicación / descripción | Emplacement / description | Ort / Beschreibung | Local / descrição | 位置 / 说明
+Last counted on | अंतिम गिनती | చివరిగా లెక్కించిన తేదీ | கடைசியாக எண்ணிய தேதி | ಕೊನೆಯ ಎಣಿಕೆ | Último recuento | Dernier comptage | Zuletzt gezählt am | Última contagem | 最近清点日期
+Car | कार | కారు | கார் | ಕಾರು | Coche | Voiture | Auto | Carro | 汽车
+Two-wheeler | दोपहिया | ద్విచక్ర వాహనం | இருசக்கர வாகனம் | ದ್ವಿಚಕ್ರ ವಾಹನ | Moto | Deux-roues | Zweirad | Moto | 两轮车
+Tractor | ट्रैक्टर | ట్రాక్టర్ | டிராக்டர் | ಟ್ರ್ಯಾಕ್ಟರ್ | Tractor | Tracteur | Traktor | Trator | 拖拉机
+Truck | ट्रक | ట్రక్ | லாரி | ಲಾರಿ | Camión | Camion | Lkw | Caminhão | 卡车
+Make / Model | कंपनी / मॉडल | తయారీ / మోడల్ | நிறுவனம் / மாடல் | ತಯಾರಿಕೆ / ಮಾದರಿ | Marca / modelo | Marque / modèle | Marke / Modell | Marca / modelo | 品牌 / 型号
+Insurance expiry | बीमा समाप्ति | బీమా గడువు | காப்பீடு காலாவதி | ವಿಮೆ ಅವಧಿ ಮುಕ್ತಾಯ | Vencimiento del seguro | Échéance de l'assurance | Versicherung läuft ab | Vencimento do seguro | 保险到期
+PUC expiry | PUC समाप्ति | PUC గడువు | PUC காலாவதி | PUC ಅವಧಿ ಮುಕ್ತಾಯ | Vencimiento de la inspección | Échéance du contrôle | Abgasprüfung fällig | Vencimento da inspeção | 尾气检测到期
+Insurance policy | बीमा पॉलिसी | బీమా పాలసీ | காப்பீட்டுப் பாலிசி | ವಿಮಾ ಪಾಲಿಸಿ | Póliza de seguro | Police d'assurance | Versicherungspolice | Apólice de seguro | 保险单
+Invoice | चालान | ఇన్‌వాయిస్ | விலைப்பட்டியல் | ಇನ್‌ವಾಯ್ಸ್ | Factura | Facture | Rechnung | Fatura | 发票
+Loan NOC | ऋण NOC | రుణ NOC | கடன் NOC | ಸಾಲ NOC | Carta de pago del préstamo | Mainlevée du prêt | Darlehensfreigabe | Quitação do empréstimo | 贷款结清证明
+Permit | परमिट | పర్మిట్ | அனுமதி | ಪರ್ಮಿಟ್ | Permiso | Permis | Genehmigung | Licença | 许可证
+Insurer | बीमा कंपनी | బీమా సంస్థ | காப்பீட்டு நிறுவனம் | ವಿಮಾ ಸಂಸ್ಥೆ | Aseguradora | Assureur | Versicherer | Seguradora | 保险公司
+Policy number | पॉलिसी नंबर | పాలసీ నంబర్ | பாலிசி எண் | ಪಾಲಿಸಿ ಸಂಖ್ಯೆ | Número de póliza | Numéro de police | Policennummer | Número da apólice | 保单号
+Insured member | बीमित सदस्य | బీమా ఉన్న సభ్యుడు | காப்பீடு செய்யப்பட்டவர் | ವಿಮಾದಾರ ಸದಸ್ಯ | Miembro asegurado | Membre assuré | Versichertes Mitglied | Membro segurado | 被保险成员
+Member name | सदस्य का नाम | సభ్యుని పేరు | உறுப்பினர் பெயர் | ಸದಸ್ಯರ ಹೆಸರು | Nombre del miembro | Nom du membre | Name des Mitglieds | Nome do membro | 成员姓名
+Sum assured | बीमा राशि | హామీ మొత్తం | காப்பீட்டுத் தொகை | ವಿಮಾ ಮೊತ್ತ | Capital asegurado | Capital assuré | Versicherungssumme | Capital segurado | 保额
+Premium | प्रीमियम | ప్రీమియం | பிரீமியம் | ಪ್ರೀಮಿಯಂ | Prima | Prime | Prämie | Prêmio | 保费
+Premium frequency | प्रीमियम आवृत्ति | ప్రీమియం వ్యవధి | பிரீமியம் இடைவெளி | ಪ್ರೀಮಿಯಂ ಅವಧಿ | Frecuencia de la prima | Fréquence de la prime | Zahlungsweise | Frequência do prêmio | 缴费频率
+Monthly | मासिक | నెలవారీ | மாதந்தோறும் | ಮಾಸಿಕ | Mensual | Mensuelle | Monatlich | Mensal | 每月
+Quarterly | तिमाही | త్రైమాసిక | காலாண்டு | ತ್ರೈಮಾಸಿಕ | Trimestral | Trimestrielle | Vierteljährlich | Trimestral | 每季度
+Half-yearly | छमाही | అర్ధ వార్షిక | அரையாண்டு | ಅರ್ಧ ವಾರ್ಷಿಕ | Semestral | Semestrielle | Halbjährlich | Semestral | 每半年
+Yearly | वार्षिक | వార్షిక | ஆண்டுதோறும் | ವಾರ್ಷಿಕ | Anual | Annuelle | Jährlich | Anual | 每年
+Single | एकमुश्त | ఒకేసారి | ஒரே தவணை | ಒಂದೇ ಬಾರಿ | Única | Unique | Einmalig | Única | 一次性
+Next premium due | अगला प्रीमियम | తదుపరి ప్రీమియం గడువు | அடுத்த பிரீமியம் | ಮುಂದಿನ ಪ್ರೀಮಿಯಂ ಬಾಕಿ | Próxima prima | Prochaine prime | Nächste Prämie fällig | Próximo prêmio | 下次缴费日
+Start date | आरंभ तिथि | ప్రారంభ తేదీ | தொடக்கத் தேதி | ಪ್ರಾರಂಭ ದಿನಾಂಕ | Fecha de inicio | Date de début | Beginn | Data de início | 开始日期
+Maturity / End date | परिपक्वता / समाप्ति तिथि | మెచ్యూరిటీ / ముగింపు తేదీ | முதிர்வு / முடிவுத் தேதி | ಮೆಚ್ಯೂರಿಟಿ / ಮುಕ್ತಾಯ ದಿನಾಂಕ | Vencimiento / fin | Échéance / fin | Ablauf / Ende | Vencimento / fim | 到期 / 结束日期
+Policy document | पॉलिसी दस्तावेज़ | పాలసీ పత్రం | பாலிசி ஆவணம் | ಪಾಲಿಸಿ ದಾಖಲೆ | Documento de la póliza | Contrat d'assurance | Policendokument | Documento da apólice | 保单文件
+Premium receipt | प्रीमियम रसीद | ప్రీమియం రసీదు | பிரீமியம் ரசீது | ಪ್ರೀಮಿಯಂ ರಸೀದಿ | Recibo de la prima | Reçu de prime | Prämienquittung | Recibo do prêmio | 保费收据
+Nominee form | नामिती फ़ॉर्म | నామినీ ఫారం | நியமனதாரர் படிவம் | ನಾಮಿನಿ ಫಾರ್ಮ್ | Formulario de beneficiario | Formulaire de bénéficiaire | Begünstigtenformular | Formulário de beneficiário | 受益人表
+Owner(s) | मालिक | యజమాని(లు) | உரிமையாளர்(கள்) | ಮಾಲೀಕ(ರು) | Propietario(s) | Propriétaire(s) | Eigentümer | Proprietário(s) | 所有人
+Split equally | बराबर बाँटें | సమానంగా విభజించండి | சமமாகப் பிரி | ಸಮಾನವಾಗಿ ಹಂಚಿ | Repartir a partes iguales | Répartir à parts égales | Gleich aufteilen | Dividir por igual | 平均分配
+Total: {n}% (must be 100%) | कुल: {n}% (100% होना चाहिए) | మొత్తం: {n}% (100% ఉండాలి) | மொத்தம்: {n}% (100% இருக்க வேண்டும்) | ಒಟ್ಟು: {n}% (100% ಇರಬೇಕು) | Total: {n}% (debe ser 100%) | Total : {n} % (doit faire 100 %) | Summe: {n} % (muss 100 % sein) | Total: {n}% (deve ser 100%) | 合计：{n}%（须为 100%）
+Current value (estimate) | वर्तमान मूल्य (अनुमान) | ప్రస్తుత విలువ (అంచనా) | தற்போதைய மதிப்பு (மதிப்பீடு) | ಪ್ರಸ್ತುತ ಮೌಲ್ಯ (ಅಂದಾಜು) | Valor actual (estimado) | Valeur actuelle (estimation) | Aktueller Wert (geschätzt) | Valor atual (estimado) | 当前价值（估计）
+Currency | मुद्रा | కరెన్సీ | நாணயம் | ಕರೆನ್ಸಿ | Moneda | Devise | Währung | Moeda | 货币
+Acquisition & nominee | अधिग्रहण और नामिती | సంపాదన & నామినీ | வாங்கியது & நியமனதாரர் | ಸ್ವಾಧೀನ & ನಾಮಿನಿ | Adquisición y beneficiario | Acquisition et bénéficiaire | Erwerb & Begünstigter | Aquisição e beneficiário | 取得方式与受益人
+How was it acquired? | यह कैसे मिली? | ఇది ఎలా వచ్చింది? | இது எப்படிக் கிடைத்தது? | ಇದು ಹೇಗೆ ಬಂತು? | ¿Cómo se adquirió? | Comment a-t-il été acquis ? | Wie wurde es erworben? | Como foi adquirido? | 如何取得？
+Purchased | ख़रीदा | కొన్నది | வாங்கியது | ಖರೀದಿಸಿದ್ದು | Comprado | Acheté | Gekauft | Comprado | 购买
+Inherited | विरासत में मिला | వారసత్వంగా వచ్చినది | பரம்பரையாகக் கிடைத்தது | ಪಿತ್ರಾರ್ಜಿತ | Heredado | Hérité | Geerbt | Herdado | 继承
+Gifted | उपहार में मिला | బహుమతిగా వచ్చినది | பரிசாகக் கிடைத்தது | ಉಡುಗೊರೆ | Regalado | Reçu en cadeau | Geschenkt | Recebido de presente | 赠与
+Inherited from {name} | {name} से विरासत में | {name} నుండి వారసత్వం | {name}-இடமிருந்து பரம்பரையாக | {name} ಅವರಿಂದ ಪಿತ್ರಾರ್ಜಿತ | Heredado de {name} | Hérité de {name} | Geerbt von {name} | Herdado de {name} | 继承自{name}
+Gifted from {name} | {name} से उपहार | {name} నుండి బహుమతి | {name}-இடமிருந்து பரிசு | {name} ಅವರಿಂದ ಉಡುಗೊರೆ | Regalado por {name} | Offert par {name} | Geschenk von {name} | Presente de {name} | {name}赠与
+Acquisition date | अधिग्रहण तिथि | సంపాదించిన తేదీ | வாங்கிய தேதி | ಸ್ವಾಧೀನ ದಿನಾಂಕ | Fecha de adquisición | Date d'acquisition | Erwerbsdatum | Data de aquisição | 取得日期
+Acquisition value | अधिग्रहण मूल्य | సంపాదించిన విలువ | வாங்கிய மதிப்பு | ಸ್ವಾಧೀನ ಮೌಲ್ಯ | Valor de adquisición | Valeur d'acquisition | Erwerbswert | Valor de aquisição | 取得价值
+Acquired on | प्राप्ति तिथि | పొందిన తేదీ | பெற்ற தேதி | ಪಡೆದ ದಿನಾಂಕ | Adquirido el | Acquis le | Erworben am | Adquirido em | 取得于
+Nominee | नामिती | నామినీ | நியமனதாரர் | ನಾಮಿನಿ | Beneficiario | Bénéficiaire | Begünstigter | Beneficiário | 受益人
+No nominee | कोई नामिती नहीं | నామినీ లేరు | நியமனதாரர் இல்லை | ನಾಮಿನಿ ಇಲ್ಲ | Sin beneficiario | Aucun bénéficiaire | Kein Begünstigter | Sem beneficiário | 无受益人
+Nominee: {name} | नामिती: {name} | నామినీ: {name} | நியமனதாரர்: {name} | ನಾಮಿನಿ: {name} | Beneficiario: {name} | Bénéficiaire : {name} | Begünstigter: {name} | Beneficiário: {name} | 受益人：{name}
+Links (one per line) | लिंक (हर पंक्ति में एक) | లింక్‌లు (ఒక్కో లైన్‌లో ఒకటి) | இணைப்புகள் (வரிக்கு ஒன்று) | ಲಿಂಕ್‌ಗಳು (ಸಾಲಿಗೆ ಒಂದು) | Enlaces (uno por línea) | Liens (un par ligne) | Links (einer pro Zeile) | Links (um por linha) | 链接（每行一个）
+Tags (comma separated) | टैग (अल्पविराम से अलग) | ట్యాగ్‌లు (కామాతో వేరు) | குறிச்சொற்கள் (காற்புள்ளியால் பிரித்து) | ಟ್ಯಾಗ್‌ಗಳು (ಅಲ್ಪವಿರಾಮದಿಂದ) | Etiquetas (separadas por comas) | Étiquettes (séparées par des virgules) | Schlagwörter (durch Komma getrennt) | Etiquetas (separadas por vírgula) | 标签（逗号分隔）
+Notes | टिप्पणियाँ | గమనికలు | குறிப்புகள் | ಟಿಪ್ಪಣಿಗಳು | Notas | Notes | Notizen | Notas | 备注
+Save asset | संपत्ति सहेजें | ఆస్తిని సేవ్ చేయండి | சொத்தைச் சேமி | ಆಸ್ತಿ ಉಳಿಸಿ | Guardar bien | Enregistrer le bien | Vermögenswert speichern | Salvar bem | 保存资产
+Save changes | बदलाव सहेजें | మార్పులు సేవ్ చేయండి | மாற்றங்களைச் சேமி | ಬದಲಾವಣೆ ಉಳಿಸಿ | Guardar cambios | Enregistrer | Änderungen speichern | Salvar alterações | 保存更改
+Save | सहेजें | సేవ్ చేయండి | சேமி | ಉಳಿಸಿ | Guardar | Enregistrer | Speichern | Salvar | 保存
+Edit asset | संपत्ति संपादित करें | ఆస్తిని సవరించండి | சொத்தைத் திருத்து | ಆಸ್ತಿ ತಿದ್ದಿ | Editar bien | Modifier le bien | Vermögenswert bearbeiten | Editar bem | 编辑资产
+Asset added. Now attach its documents. | संपत्ति जुड़ गई। अब उसके दस्तावेज़ जोड़ें। | ఆస్తి జోడించబడింది. ఇప్పుడు దాని పత్రాలు జతచేయండి. | சொத்து சேர்க்கப்பட்டது. இப்போது அதன் ஆவணங்களை இணையுங்கள். | ಆಸ್ತಿ ಸೇರಿಸಲಾಗಿದೆ. ಈಗ ಅದರ ದಾಖಲೆ ಲಗತ್ತಿಸಿ. | Bien añadido. Ahora adjunte sus documentos. | Bien ajouté. Joignez maintenant ses documents. | Hinzugefügt. Jetzt die Dokumente anhängen. | Bem adicionado. Agora anexe os documentos. | 资产已添加。现在请附上文件。
+Asset added with its document. Family members will be emailed. | दस्तावेज़ सहित संपत्ति जुड़ गई। परिवार को ईमेल जाएगा। | పత్రంతో సహా ఆస్తి జోడించబడింది. కుటుంబానికి ఈమెయిల్ వెళ్తుంది. | ஆவணத்துடன் சொத்து சேர்க்கப்பட்டது. குடும்பத்திற்கு மின்னஞ்சல் செல்லும். | ದಾಖಲೆಯೊಂದಿಗೆ ಆಸ್ತಿ ಸೇರಿಸಲಾಗಿದೆ. ಕುಟುಂಬಕ್ಕೆ ಇಮೇಲ್ ಹೋಗುತ್ತದೆ. | Bien añadido con su documento. Se avisará a la familia. | Bien ajouté avec son document. La famille sera prévenue. | Mit Dokument hinzugefügt. Die Familie wird benachrichtigt. | Bem adicionado com o documento. A família receberá e-mail. | 资产及文件已添加。将通知家人。
+Saved. Family members will be emailed. | सहेजा गया। परिवार को ईमेल जाएगा। | సేవ్ అయింది. కుటుంబానికి ఈమెయిల్ వెళ్తుంది. | சேமிக்கப்பட்டது. குடும்பத்திற்கு மின்னஞ்சல் செல்லும். | ಉಳಿಸಲಾಗಿದೆ. ಕುಟುಂಬಕ್ಕೆ ಇಮೇಲ್ ಹೋಗುತ್ತದೆ. | Guardado. Se avisará a la familia. | Enregistré. La famille sera prévenue. | Gespeichert. Die Familie wird benachrichtigt. | Salvo. A família receberá e-mail. | 已保存。将通知家人。
+Saved | सहेजा गया | సేవ్ అయింది | சேமிக்கப்பட்டது | ಉಳಿಸಲಾಗಿದೆ | Guardado | Enregistré | Gespeichert | Salvo | 已保存
+Only the last 4 digits are stored. Never enter full account numbers, passwords or OTPs. | केवल अंतिम 4 अंक रखे जाते हैं। पूरा खाता नंबर, पासवर्ड या OTP कभी न डालें। | చివరి 4 అంకెలు మాత్రమే నిల్వ అవుతాయి. పూర్తి ఖాతా నంబర్, పాస్‌వర్డ్ లేదా OTP ఎప్పుడూ ఇవ్వకండి. | கடைசி 4 இலக்கங்கள் மட்டுமே சேமிக்கப்படும். முழுக் கணக்கு எண், கடவுச்சொல், OTP ஒருபோதும் உள்ளிட வேண்டாம். | ಕೊನೆಯ 4 ಅಂಕಿ ಮಾತ್ರ ಸಂಗ್ರಹವಾಗುತ್ತದೆ. ಪೂರ್ಣ ಖಾತೆ ಸಂಖ್ಯೆ, ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ OTP ಎಂದಿಗೂ ನಮೂದಿಸಬೇಡಿ. | Solo se guardan los 4 últimos dígitos. Nunca escriba números completos, contraseñas ni códigos OTP. | Seuls les 4 derniers chiffres sont conservés. Ne saisissez jamais de numéro complet, mot de passe ou code. | Nur die letzten 4 Ziffern werden gespeichert. Nie vollständige Nummern, Passwörter oder TANs eingeben. | Só os 4 últimos dígitos são guardados. Nunca digite números completos, senhas ou códigos. | 只保存后 4 位。切勿输入完整账号、密码或验证码。
+Fixed / recurring deposits | सावधि / आवर्ती जमा | ఫిక్స్‌డ్ / రికరింగ్ డిపాజిట్లు | நிலை / தொடர் வைப்புகள் | ನಿಶ್ಚಿತ / ಆವರ್ತ ಠೇವಣಿ | Depósitos a plazo | Dépôts à terme | Festgeld / Sparpläne | Depósitos a prazo | 定期 / 零存整取
+Add FD / RD | FD / RD जोड़ें | FD / RD జోడించండి | FD / RD சேர் | FD / RD ಸೇರಿಸಿ | Añadir depósito | Ajouter un dépôt | Festgeld hinzufügen | Adicionar depósito | 添加定期存款
+Repayments | वापसी | తిరిగి చెల్లింపులు | திருப்பிச் செலுத்தியவை | ಮರುಪಾವತಿಗಳು | Devoluciones | Remboursements | Rückzahlungen | Devoluções | 还款记录
+Add repayment | वापसी जोड़ें | తిరిగి చెల్లింపు జోడించండి | திருப்பிச் செலுத்தியதைச் சேர் | ಮರುಪಾವತಿ ಸೇರಿಸಿ | Añadir devolución | Ajouter un remboursement | Rückzahlung hinzufügen | Adicionar devolução | 添加还款
+Repayment amount | वापसी राशि | తిరిగి చెల్లించిన మొత్తం | திருப்பிச் செலுத்திய தொகை | ಮರುಪಾವತಿ ಮೊತ್ತ | Importe devuelto | Montant remboursé | Rückzahlungsbetrag | Valor devolvido | 还款金额
+Outstanding (auto) | बकाया (स्वतः) | బకాయి (ఆటో) | நிலுவை (தானியங்கி) | ಬಾಕಿ (ಸ್ವಯಂ) | Pendiente (automático) | Restant dû (auto) | Offen (automatisch) | Saldo devedor (automático) | 未还（自动）
+Outstanding is calculated automatically: amount lent minus repayments. | बकाया स्वतः गिना जाता है: दी गई राशि घटा वापसी। | బకాయి ఆటోమేటిక్‌గా లెక్కిస్తారు: ఇచ్చిన మొత్తం మైనస్ తిరిగి చెల్లింపులు. | நிலுவை தானாகக் கணக்கிடப்படும்: கொடுத்த தொகை கழித்தல் திருப்பிச் செலுத்தியது. | ಬಾಕಿ ಸ್ವಯಂ ಲೆಕ್ಕ: ನೀಡಿದ ಮೊತ್ತ ಕಳೆದು ಮರುಪಾವತಿ. | El pendiente se calcula solo: importe prestado menos devoluciones. | Le restant dû est calculé : montant prêté moins remboursements. | Offen wird automatisch berechnet: Darlehen minus Rückzahlungen. | O saldo é calculado: valor emprestado menos devoluções. | 未还金额自动计算：借出金额减去还款。
+Interest accrued to date (simple) | अब तक का ब्याज (साधारण) | ఇప్పటివరకు వడ్డీ (సాధారణ) | இதுவரை வட்டி (தனிவட்டி) | ಇಲ್ಲಿಯವರೆಗಿನ ಬಡ್ಡಿ (ಸರಳ) | Interés acumulado (simple) | Intérêts courus (simples) | Aufgelaufene Zinsen (einfach) | Juros acumulados (simples) | 至今利息（单利）
+Locker contents | लॉकर में क्या है | లాకర్‌లో ఉన్నవి | லாக்கர் உள்ளடக்கம் | ಲಾಕರ್‌ನಲ್ಲಿರುವುದು | Contenido de la caja | Contenu du coffre | Schließfachinhalt | Conteúdo do cofre | 保险箱内物品
+Contents (linked jewellery & watches) | सामग्री (जुड़े गहने और घड़ियाँ) | వస్తువులు (లింక్ చేసిన నగలు & గడియారాలు) | உள்ளடக்கம் (இணைத்த நகைகள் & கடிகாரங்கள்) | ವಸ್ತುಗಳು (ಲಿಂಕ್ ಮಾಡಿದ ಆಭರಣ & ಗಡಿಯಾರ) | Contenido (joyas y relojes vinculados) | Contenu (bijoux et montres liés) | Inhalt (verknüpfter Schmuck & Uhren) | Conteúdo (joias e relógios ligados) | 内容（关联的珠宝和手表）
+Value history | मूल्य इतिहास | విలువ చరిత్ర | மதிப்பு வரலாறு | ಮೌಲ್ಯ ಇತಿಹಾಸ | Historial de valor | Historique de valeur | Wertverlauf | Histórico de valor | 价值变化
+History | इतिहास | చరిత్ర | வரலாறு | ಇತಿಹಾಸ | Historial | Historique | Verlauf | Histórico | 历史
+Edit details | विवरण संपादित करें | వివరాలు సవరించండి | விவரங்களைத் திருத்து | ವಿವರ ತಿದ್ದಿ | Editar datos | Modifier les détails | Details bearbeiten | Editar detalhes | 编辑详情
+Edit / reassign | संपादित करें / बदलें | సవరించండి / మార్చండి | திருத்து / மாற்று | ತಿದ್ದಿ / ಬದಲಿಸಿ | Editar / reasignar | Modifier / réattribuer | Bearbeiten / zuweisen | Editar / reatribuir | 编辑 / 重新分配
+Edit | संपादित करें | సవరించండి | திருத்து | ತಿದ್ದಿ | Editar | Modifier | Bearbeiten | Editar | 编辑
+Delete | हटाएँ | తొలగించండి | நீக்கு | ಅಳಿಸಿ | Eliminar | Supprimer | Löschen | Excluir | 删除
+Delete asset? | संपत्ति हटाएँ? | ఆస్తిని తొలగించాలా? | சொத்தை நீக்கவா? | ಆಸ್ತಿ ಅಳಿಸಬೇಕೆ? | ¿Eliminar el bien? | Supprimer le bien ? | Vermögenswert löschen? | Excluir o bem? | 删除资产？
+Moved to Recently Deleted | हाल ही में हटाए गए में भेजा | ఇటీవల తొలగించినవాటికి తరలించబడింది | சமீபத்தில் நீக்கியவைக்கு நகர்த்தப்பட்டது | ಇತ್ತೀಚೆಗೆ ಅಳಿಸಿದವಕ್ಕೆ ಸರಿಸಲಾಗಿದೆ | Movido a Eliminados recientemente | Déplacé dans Récemment supprimés | In „Zuletzt gelöscht“ verschoben | Movido para Excluídos recentemente | 已移到“最近删除”
+A second admin must approve this delete. They have been emailed. | इसे हटाने के लिए दूसरे एडमिन की मंज़ूरी चाहिए। उन्हें ईमेल भेजा गया। | ఈ తొలగింపుకు రెండవ అడ్మిన్ ఆమోదం కావాలి. వారికి ఈమెయిల్ పంపాం. | இந்த நீக்கத்திற்கு இரண்டாம் நிர்வாகி ஒப்புதல் தேவை. அவர்களுக்கு மின்னஞ்சல் அனுப்பப்பட்டது. | ಈ ಅಳಿಸುವಿಕೆಗೆ ಎರಡನೇ ಅಡ್ಮಿನ್ ಅನುಮೋದನೆ ಬೇಕು. ಅವರಿಗೆ ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಿದೆ. | Otro administrador debe aprobar este borrado. Se le ha enviado un correo. | Un second admin doit approuver cette suppression. Il a été prévenu. | Ein zweiter Admin muss das Löschen freigeben. Er wurde benachrichtigt. | Outro administrador deve aprovar esta exclusão. Ele recebeu e-mail. | 此删除需第二位管理员批准，已发邮件通知。
+Created by {name} on {date} · updated by {name2} on {date2} | {date} को {name} ने बनाया · {date2} को {name2} ने अपडेट किया | {date}న {name} సృష్టించారు · {date2}న {name2} నవీకరించారు | {date} அன்று {name} உருவாக்கினார் · {date2} அன்று {name2} புதுப்பித்தார் | {date} ರಂದು {name} ರಚಿಸಿದರು · {date2} ರಂದು {name2} ನವೀಕರಿಸಿದರು | Creado por {name} el {date} · actualizado por {name2} el {date2} | Créé par {name} le {date} · modifié par {name2} le {date2} | Erstellt von {name} am {date} · geändert von {name2} am {date2} | Criado por {name} em {date} · atualizado por {name2} em {date2} | {name}于{date}创建 · {name2}于{date2}更新

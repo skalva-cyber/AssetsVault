@@ -25,11 +25,21 @@ export function useTheme(): Palette {
   const sys = useColorScheme();
   const { svc } = useVault();
   const pref = svc.household?.settings.theme ?? 'system';
+  applySimpleMode(!!svc.household?.settings.simple);
   const mode = pref === 'system' ? sys ?? 'light' : pref;
   return mode === 'dark' ? dark : light;
 }
 
 export const FONT = { body: 17, small: 14, title: 24, h2: 20, big: 30 };
+const NORMAL = { ...FONT };
+const LARGE = { body: 21, small: 17, title: 28, h2: 24, big: 36 };
+/** Simple mode: larger text and taller buttons everywhere (read at render time). */
+export const SIMPLE = { on: false };
+export function applySimpleMode(on: boolean) {
+  if (SIMPLE.on === on) return;
+  SIMPLE.on = on;
+  Object.assign(FONT, on ? LARGE : NORMAL);
+}
 
 /** Display serif for headings (matches the home page design; uses fonts every device already has). */
 export const SERIF = Platform.select({ web: 'Georgia, "Iowan Old Style", "Times New Roman", serif', ios: 'Georgia', android: 'serif', default: 'serif' });

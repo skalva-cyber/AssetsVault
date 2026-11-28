@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Btn, Card, Chips, Field, H, Row, Screen, T, useGo } from '../components/ui';
+import { Btn, Card, Chips, Field, H, Row, Screen, T, Toggle, useGo } from '../components/ui';
 import { CURRENCIES, currencySymbol, formatDateTime, formatMoney } from '../core/util';
 import { LANGUAGES, t } from '../lib/i18n';
 import { confirmAsync } from '../lib/platform';
@@ -64,6 +64,7 @@ export default function Settings() {
         <H>{t('display')}</H>
         <Chips label={t('theme')} options={[{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={s.theme} onChange={(v) => svc.setLocalPreference({ theme: v as any })} testID="theme" />
         <Chips label={t('language')} options={LANGUAGES} value={s.language} onChange={(v) => svc.setLocalPreference({ language: v as any })} testID="language" />
+        <Toggle label="Simple mode: bigger text and buttons, fewer choices" value={!!s.simple} onChange={(v) => svc.setLocalPreference({ simple: v })} testID="simple-mode" />
         <T sub>Dates are shown as DD-MM-YYYY. Amounts are shown in the family currency, e.g. {formatMoney(1234567)}.</T>
       </Card>
       {isAdmin ? (
@@ -71,6 +72,15 @@ export default function Settings() {
           <H>Household</H>
           <Btn kind="secondary" icon="👤" label="Add family member" onPress={() => go('/member/edit')} />
           <Btn kind="secondary" icon="🧩" label="Custom categories" onPress={() => go('/categories')} />
+          <Btn kind="secondary" icon="🧭" label="Guided setup" onPress={() => go('/setup')} testID="go-setup" />
+          <Btn kind="secondary" icon="🤝" label="Nominee hand-over" onPress={() => go('/handover')} testID="go-handover" />
+          <Chips
+            label="Remind me to back up every"
+            options={[{ id: '0', label: 'Off' }, { id: '30', label: 'Month' }, { id: '90', label: '3 months' }]}
+            value={String(svc.backupStatus().everyDays)}
+            onChange={(v) => svc.setBackupEvery(Number(v))}
+            testID="backup-every"
+          />
           <Chips
             label={t('currency')}
             options={CURRENCIES.map((x) => ({ id: x, label: `${currencySymbol(x)} ${x}`.replace(/^(\S+) \1$/, '$1') }))}

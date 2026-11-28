@@ -262,6 +262,7 @@ export class VaultService {
     if (me.role === 'minor') throw new AccessDenied('Minors are managed by their parents and cannot sign in');
     this.me = me;
     this.resumePendingNotifications();
+    await this.touchActive().catch(() => {});
     this.changed();
     return h;
   }
@@ -354,11 +355,88 @@ export class VaultService {
   }
 
   /** Personal display preferences (theme/language) any member may change on their device. */
-  async setLocalPreference(patch: Pick<Partial<HouseholdSettings>, 'theme' | 'language'>) {
+  async setLocalPreference(patch: Pick<Partial<HouseholdSettings>, 'theme' | 'language' | 'simple'>) {
     this.requireOpen();
     this.household = { ...this.household!, settings: { ...this.household!.settings, ...patch } };
     if (this.me!.role === 'admin') await this.backend.updateHousehold(this.household);
     this.changed();
+  }
+
+  // ======================= Guided setup, backups, hand-over =======================
+
+  /** Saves the guided first-time setup (which kinds of assets the family has). */
+  async saveSetup(types: string[], done: boolean) {
+    await this.updateSettings({ setup: { types, done } });
+  }
+
+  /** Asset kinds chosen in setup that have no asset yet (shown as "still to add" on the Family tab). */
+  setupTodo(): string[] {
+    const types = this.household?.settings.setup?.types ?? [];
+    const have = new Set(this.liveAssets().map((a) => a.categoryId));
+    return types.filter((t) => !have.has(t) && this.category(t));
+  }
+
+  backupStatus(): { everyDays: number; lastAt?: string; daysSince: number | null; due: boolean } {
+    const b = this.household?.settings.backup ?? { everyDays: 30 };
+    const since = b.lastAt ? Math.floor((this.now().getTime() - new Date(b.lastAt).getTime()) / 86_400_000) : null;
+    const created = this.household ? Math.floor((this.now().getTime() - new Date(this.household.createdAt).getTime()) / 86_400_000) : 0;
+    const due = b.everyDays > 0 && this.liveAssets().length > 0 && (since == null ? created >= 7 : since >= b.everyDays);
+    return { everyDays: b.everyDays, lastAt: b.lastAt, daysSince: since, due };
+  }
+
+  async setBackupEvery(days: number) {
+    await this.updateSettings({ backup: { ...(this.household!.settings.backup ?? { everyDays: 30 }), everyDays: days } });
+  }
+
+  /** Called after a backup file was made. */
+  async markBackedUp() {
+    if (this.me?.role !== 'admin') return;
+    await this.updateSettings({ backup: { ...(this.household!.settings.backup ?? { everyDays: 30 }), lastAt: this.nowIso() } });
+  }
+
+  async setHandover(patch: Partial<import('./handover').HandoverSettings>) {
+    this.requireAdmin();
+    const cur = this.household!.settings.handover ?? { nominees: [], inactiveDays: 90 };
+    const next = { ...cur, ...patch, lastActiveAt: cur.lastActiveAt ?? this.nowIso() };
+    for (const n of next.nominees) if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(n.email)) throw new Error(`Check the email address for ${n.name || 'the nominee'}`);
+    await this.updateSettings({ handover: next });
+  }
+
+  /**
+   * The inactivity rule (core/handover.ts). The server runs this daily for every family
+   * (supabase/functions/inactivity-check): it warns the admins 14 days before, then emails the nominees.
+   * It never runs when an admin opens the app, because opening the app is the sign that all is well.
+   */
+  async runInactivityCheck() {
+    const h = this.household;
+    if (!h?.settings.handover) return { kind: 'none' as const };
+    const { inactivityStep, nomineeEmail, adminWarningEmail } = await import('./handover');
+    const hs = { ...h.settings.handover };
+    const step = inactivityStep(hs, this.now());
+    if (step.kind === 'notify') {
+      const admins = this.activeMembers.filter((m) => m.role === 'admin');
+      await this.queueEmail({ kind: 'reminder', to: hs.nominees.map((n) => n.email), ...nomineeEmail(h.name, admins.map((m) => m.name).join(', '), hs, step.daysIdle) });
+      hs.notifiedAt = this.nowIso();
+    } else if (step.kind === 'warn') {
+      await this.queueEmail({ kind: 'reminder', to: this.activeMembers.filter((m) => m.role === 'admin' && m.email).map((m) => m.email!), ...adminWarningEmail(h.name, hs, step.daysLeft) });
+      hs.warnedAt = this.nowIso();
+    }
+    if (step.kind !== 'none') {
+      this.household = { ...h, settings: { ...h.settings, handover: hs } };
+      await this.backend.updateHousehold(this.household);
+      this.changed();
+    }
+    return step;
+  }
+
+  /** An admin opened the vault: restart the inactivity clock (saved at most every 6 hours). */
+  async touchActive() {
+    const h = this.household;
+    const hs = h?.settings.handover;
+    if (!h || !hs || this.me?.role !== 'admin') return;
+    if (hs.lastActiveAt && this.now().getTime() - new Date(hs.lastActiveAt).getTime() < 6 * 3600_000) return;
+    this.household = { ...h, settings: { ...h.settings, handover: { ...hs, lastActiveAt: this.nowIso() } } };
+    await this.backend.updateHousehold(this.household);
   }
 
   // ======================= Categories =======================

@@ -1,3 +1,6 @@
+import { SmartFill } from '../core/smartfill';
+import { tr, trf } from '../lib/i18n';
+import { PickedFile } from '../lib/platform';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
@@ -59,7 +62,7 @@ export function CategoryGrid({ onPick, categories }: { onPick: (c: CategoryDef) 
               <Text style={{ fontSize: 26, lineHeight: 32, textAlign: 'center' }}>{cat.icon}</Text>
             </View>
             <Text numberOfLines={2} style={{ color: c.text, fontSize: 15, fontWeight: '700', textAlign: 'center', lineHeight: 19, height: 38 }}>
-              {cat.label}
+              {tr(cat.label)}
             </Text>
           </Pressable>
         </View>
@@ -68,14 +71,14 @@ export function CategoryGrid({ onPick, categories }: { onPick: (c: CategoryDef) 
   );
 }
 
-export function AssetForm({ category, initial, defaultOwner }: { category: CategoryDef; initial?: Asset; defaultOwner?: string }) {
+export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile }: { category: CategoryDef; initial?: Asset; defaultOwner?: string; prefill?: SmartFill; sourceFile?: PickedFile }) {
   const { svc, showToast } = useVault();
   const router = useRouter();
   const members = svc.activeMembers;
-  const [title, setTitle] = useState(initial?.title ?? '');
-  const [owners, setOwners] = useState<Owner[]>(initial?.owners ?? [{ memberId: defaultOwner ?? svc.me!.id, percent: 100 }]);
+  const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '');
+  const [owners, setOwners] = useState<Owner[]>(initial?.owners ?? [{ memberId: prefill?.ownerId ?? defaultOwner ?? svc.me!.id, percent: 100 }]);
   const [joint, setJoint] = useState((initial?.owners.length ?? 1) > 1);
-  const [value, setValue] = useState(initial ? String(initial.currentValue) : '');
+  const [value, setValue] = useState(initial ? String(initial.currentValue) : prefill?.currentValue != null ? String(prefill.currentValue) : '');
   const [currency, setCurrency] = useState(initial?.currency ?? currentBaseCurrency());
   const [acqType, setAcqType] = useState(initial?.acquisitionType);
   const [acqFrom, setAcqFrom] = useState(initial?.acquiredFrom ?? '');
@@ -85,7 +88,7 @@ export function AssetForm({ category, initial, defaultOwner }: { category: Categ
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [tags, setTags] = useState(initial?.tags.join(', ') ?? '');
   const [links, setLinks] = useState(initial?.links.join('\n') ?? '');
-  const [fields, setFields] = useState<Record<string, any>>({ ...(initial?.fields ?? {}) });
+  const [fields, setFields] = useState<Record<string, any>>({ ...(initial?.fields ?? prefillFields(category, prefill)) });
   const [subItems, setSubItems] = useState(initial?.subItems ?? []);
   const [linked, setLinked] = useState<string[]>(initial?.linkedAssetIds ?? []);
   const isLoan = category.id.startsWith('loan_');
@@ -123,7 +126,11 @@ export function AssetForm({ category, initial, defaultOwner }: { category: Categ
       router.back();
     } else {
       const a = await svc.addAsset(input);
-      showToast('Asset added. Now attach its documents.');
+      if (sourceFile) {
+        const docType = prefill?.docType && category.docTypes.includes(prefill.docType) ? prefill.docType : category.docTypes[0];
+        await svc.addDocument({ parentType: 'asset', parentId: a.id, docType, title: docType, docNumber: prefill?.docNumber, issueDate: prefill?.issueDate, expiryDate: prefill?.expiryDate, fileName: sourceFile.name, mimeType: sourceFile.mimeType, bytes: sourceFile.bytes });
+        showToast('Asset added with its document. Family members will be emailed.');
+      } else showToast('Asset added. Now attach its documents.');
       router.replace({ pathname: '/asset/[id]', params: { id: a.id } });
     }
   };
@@ -132,6 +139,13 @@ export function AssetForm({ category, initial, defaultOwner }: { category: Categ
 
   return (
     <>
+      {prefill?.found.length || sourceFile ? (
+        <Card testID="prefill-note">
+          <T bold>✨ We filled in what we could understand. Please check every field before saving.</T>
+          {prefill?.found.length ? <T sub>{prefill.found.join(' · ')}</T> : null}
+          {sourceFile ? <T sub>{trf('The document “{file}” will be attached when you save.', { file: sourceFile.name })}</T> : null}
+        </Card>
+      ) : null}
       <Card>
         <H>
           {category.icon} {category.label}
@@ -226,4 +240,17 @@ export function AssetForm({ category, initial, defaultOwner }: { category: Categ
       <Btn label={initial ? 'Save changes' : 'Save asset'} onPress={save} testID="save-asset" />
     </>
   );
+}
+
+/** Keeps only the values that fit this category's fields (dropdowns must match one of their options). */
+function prefillFields(category: CategoryDef, f?: SmartFill): Record<string, any> {
+  const out: Record<string, any> = {};
+  if (!f) return out;
+  for (const def of category.fields) {
+    const v = f.fields[def.key];
+    if (v == null || v === '') continue;
+    if (def.type === 'dropdown' && def.options && !def.options.includes(String(v))) continue;
+    out[def.key] = v;
+  }
+  return out;
 }

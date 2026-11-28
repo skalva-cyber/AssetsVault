@@ -5,7 +5,9 @@ import { seedDemo } from '../core/seed';
 import { Household } from '../core/types';
 import { FONT, SERIF, useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
-import { Btn, Card, Field, H, Row, T } from './ui';
+import { Btn, Card, Field, H, Row, T, TrText } from './ui';
+import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage } from '../lib/i18n';
+import { kv } from '../lib/platform';
 import * as IMG from './landingImages';
 import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
 
@@ -236,10 +238,11 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
   const serif = { fontFamily: SERIF, color: c.text, fontWeight: '700' as const };
   const tag = (label: string) => (
     <View key={label} style={{ backgroundColor: c.tag, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
-      <Text style={{ color: c.tagText, fontSize: FONT.small }}>{label}</Text>
+      <TrText style={{ color: c.tagText, fontSize: FONT.small }}>{label}</TrText>
     </View>
   );
   const install = useInstallPrompt();
+  const [lang, setLang] = useState<Lang>(currentLanguage());
   const ids = new Set(BUILTIN_CATEGORIES.map((x) => x.id));
   const count = BUILTIN_CATEGORIES.length;
   return (
@@ -249,40 +252,42 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
         <Row style={{ justifyContent: 'space-between', paddingTop: 18 }}>
           <Row style={{ gap: 10 }}>
             <Logo size={38} />
-            <Text style={[serif, { fontSize: 21 }]}>AssetsVault</Text>
+            <TrText style={[serif, { fontSize: 21 }]}>AssetsVault</TrText>
           </Row>
           <Pressable testID="landing-signin" accessibilityRole="button" onPress={onStart} style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 20, minHeight: 44, justifyContent: 'center' }}>
-            <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>Sign in</Text>
+            <TrText style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>Sign in</TrText>
           </Pressable>
         </Row>
+
+        <LanguagePicker lang={lang} onChange={setLang} />
 
         {/* Hero */}
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 28, alignItems: wide ? 'center' : 'stretch', paddingTop: wide ? 24 : 4 }}>
           <View style={{ flex: wide ? 1 : undefined, gap: 18 }}>
             <View style={{ alignSelf: 'flex-start', backgroundColor: '#F0C98A', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
-              <Text style={{ color: '#3A2A10', fontSize: FONT.small, fontWeight: '600' }}>Private family vault</Text>
+              <TrText style={{ color: '#3A2A10', fontSize: FONT.small, fontWeight: '600' }}>Private family vault</TrText>
             </View>
-            <Text accessibilityRole="header" style={[serif, { fontSize: headline, lineHeight: headline * 1.08 }]}>Every asset your family owns. Every paper that proves it.</Text>
-            <Text style={{ color: c.sub, fontSize: FONT.body + 1, lineHeight: 27 }}>
+            <TrText accessibilityRole="header" style={[serif, { fontSize: headline, lineHeight: headline * 1.08 }]}>Every asset your family owns. Every paper that proves it.</TrText>
+            <TrText style={{ color: c.sub, fontSize: FONT.body + 1, lineHeight: 27 }}>
               Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves.
-            </Text>
+            </TrText>
             <Row wrap style={{ gap: 12 }}>
               <Pressable testID="landing-create" accessibilityRole="button" onPress={onStart} style={{ backgroundColor: '#164A32', borderRadius: 12, paddingHorizontal: 24, minHeight: 52, justifyContent: 'center' }}>
-                <Text style={{ color: '#FFFFFF', fontSize: FONT.body, fontWeight: '700' }}>Create your family vault</Text>
+                <TrText style={{ color: '#FFFFFF', fontSize: FONT.body, fontWeight: '700' }}>Create your family vault</TrText>
               </Pressable>
               {onDemo ? (
                 <Pressable testID="demo-button" accessibilityRole="button" onPress={() => void onDemo()} style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 20, minHeight: 52, justifyContent: 'center' }}>
-                  <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>Try the demo family</Text>
+                  <TrText style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>Try the demo family</TrText>
                 </Pressable>
               ) : null}
               {install ? (
                 <Pressable testID="install-app" accessibilityRole="button" onPress={() => void install()} style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 20, minHeight: 52, justifyContent: 'center' }}>
-                  <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>⬇️ Install the app</Text>
+                  <TrText style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>⬇️ Install the app</TrText>
                 </Pressable>
               ) : null}
             </Row>
-            {!install && isIos() && !isInstalled() ? <Text style={{ color: c.sub, fontSize: FONT.small }}>To install on iPhone: tap Share, then "Add to Home Screen".</Text> : null}
-            {onDemo ? <Text style={{ color: c.sub, fontSize: FONT.small }}>Your data is stored only on this device. Nothing is sent to a server.</Text> : null}
+            {!install && isIos() && !isInstalled() ? <TrText style={{ color: c.sub, fontSize: FONT.small }}>To install on iPhone: tap Share, then "Add to Home Screen".</TrText> : null}
+            {onDemo ? <TrText style={{ color: c.sub, fontSize: FONT.small }}>Your data is stored only on this device. Nothing is sent to a server.</TrText> : null}
           </View>
           <View style={{ flex: wide ? 1 : undefined, paddingBottom: 40 }}>
             <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: c.heroBg }}>
@@ -291,35 +296,35 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
             {/* Joint-ownership card */}
             <View style={{ position: 'absolute', right: wide ? -12 : 12, bottom: 0, width: 250, maxWidth: '86%', backgroundColor: c.card, borderRadius: 16, padding: 14, gap: 8, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '700' }}>Ancestral land</Text>
-                <Text style={{ color: c.accent, fontSize: FONT.body, fontWeight: '700' }}>₹48,00,000</Text>
+                <TrText style={{ color: c.text, fontSize: FONT.body, fontWeight: '700' }}>Ancestral land</TrText>
+                <TrText style={{ color: c.accent, fontSize: FONT.body, fontWeight: '700' }}>₹48,00,000</TrText>
               </Row>
               <View style={{ flexDirection: 'row', height: 7, borderRadius: 4, overflow: 'hidden' }}>
                 <View style={{ flex: 1, backgroundColor: '#164A32' }} />
                 <View style={{ flex: 1, backgroundColor: '#C08A2E' }} />
               </View>
               <Row style={{ justifyContent: 'space-between' }}>
-                <Text style={{ color: c.sub, fontSize: 13 }}>Ravi 50%</Text>
-                <Text style={{ color: c.sub, fontSize: 13 }}>Lakshmi 50%</Text>
+                <TrText style={{ color: c.sub, fontSize: 13 }}>Ravi 50%</TrText>
+                <TrText style={{ color: c.sub, fontSize: 13 }}>Lakshmi 50%</TrText>
               </Row>
-              <Text style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>✓ Sale deed & EC on file</Text>
+              <TrText style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>✓ Sale deed & EC on file</TrText>
             </View>
           </View>
         </View>
 
         {/* Categories */}
         <View style={{ gap: 8, paddingTop: 12 }}>
-          <Text accessibilityRole="header" style={[serif, { fontSize: wide ? 34 : 28 }]}>{count} kinds of assets, one vault</Text>
-          <Text style={{ color: c.sub, fontSize: FONT.body }}>Each category knows which papers matter, so AssetsVault can flag what's missing. You can add your own categories too.</Text>
+          <TrText accessibilityRole="header" style={[serif, { fontSize: wide ? 34 : 28 }]}>{count} kinds of assets, one vault</TrText>
+          <TrText style={{ color: c.sub, fontSize: FONT.body }}>Each category knows which papers matter, so AssetsVault can flag what's missing. You can add your own categories too.</TrText>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
           {GROUPS.map((g) => (
             <View key={g.title} testID={`landing-group-${g.title.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: wide ? 420 : 300, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
               <Image source={{ uri: g.image }} accessibilityLabel={`${g.title} illustration`} style={{ width: '100%', aspectRatio: 436 / 329, backgroundColor: c.heroBg }} resizeMode="cover" />
               <View style={{ padding: 18, gap: 10 }}>
-                <Text style={[serif, { fontSize: 21 }]}>{g.title}</Text>
+                <TrText style={[serif, { fontSize: 21 }]}>{g.title}</TrText>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{g.ids.filter((i) => ids.has(i)).map((i) => tag(catLabel(i)))}</View>
-                <Text style={{ color: c.sub, fontSize: FONT.small }}>📄 {g.docs}</Text>
+                <TrText style={{ color: c.sub, fontSize: FONT.small }}>📄 {g.docs}</TrText>
               </View>
             </View>
           ))}
@@ -333,14 +338,41 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
             ['📊', 'Family net worth', 'One consolidated view, joint assets counted once.'],
           ].map(([i, t, d]) => (
             <View key={t} style={{ flexGrow: 1, flexBasis: 240, backgroundColor: c.card, borderRadius: 18, borderWidth: 1, borderColor: c.border, padding: 20, gap: 8 }}>
-              <Text style={{ fontSize: 24 }}>{i}</Text>
-              <Text style={[serif, { fontSize: 19 }]}>{t}</Text>
-              <Text style={{ color: c.sub, fontSize: FONT.body - 1, lineHeight: 23 }}>{d}</Text>
+              <TrText style={{ fontSize: 24 }}>{i}</TrText>
+              <TrText style={[serif, { fontSize: 19 }]}>{t}</TrText>
+              <TrText style={{ color: c.sub, fontSize: FONT.body - 1, lineHeight: 23 }}>{d}</TrText>
             </View>
           ))}
         </View>
-        <Text style={{ color: c.sub, fontSize: FONT.small, textAlign: 'center' }}>Tracking only. No trading, payments or money movement. Emails go to every family member whenever something changes.</Text>
+        <TrText style={{ color: c.sub, fontSize: FONT.small, textAlign: 'center' }}>Tracking only. No trading, payments or money movement. Emails go to every family member whenever something changes.</TrText>
       </View>
     </ScrollView>
   );
 }
+
+/** Language choice before signing in; remembered on this device. */
+function LanguagePicker({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => void }) {
+  const c = useTheme();
+  const setLang = onChange;
+  return (
+    <View testID="landing-language" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <Text style={{ color: c.sub, fontSize: FONT.small, alignSelf: 'center' }}>🌐</Text>
+      {LANGUAGES.map((l) => (
+        <Pressable
+          key={l.id}
+          testID={`landing-lang-${l.id}`}
+          accessibilityRole="button"
+          onPress={() => {
+            setDeviceLanguage(l.id);
+            setLang(l.id);
+            void kv.set(DEVICE_LANG_KEY, l.id);
+          }}
+          style={{ borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: lang === l.id ? c.primary : c.border, backgroundColor: lang === l.id ? c.primary : 'transparent' }}
+        >
+          <Text style={{ fontSize: FONT.small, color: lang === l.id ? c.primaryText : c.text }}>{l.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+export const DEVICE_LANG_KEY = 'av.deviceLanguage';

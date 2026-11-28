@@ -1,14 +1,14 @@
 // Home: one tab per family member plus the consolidated "Family" tab. Swipe or tap to switch.
 import { Stack } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Badge, Bars, Btn, Card, H, HomeBar, Money, onGoHome, Row, T, useGo } from '../components/ui';
 import { seedDemo } from '../core/seed';
 import { kindLabel } from '../core/service';
 import { confirmAsync } from '../lib/platform';
 import { Member } from '../core/types';
 import { daysBetween, formatDate, formatMoney, istDateString, mask } from '../core/util';
-import { t } from '../lib/i18n';
+import { t, tr, trf } from '../lib/i18n';
 import { FONT, useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
 
@@ -62,13 +62,13 @@ export default function Home() {
             const active = x.id === tab;
             return (
               <Pressable key={x.id} testID={`tab-${x.label.replace(/[^A-Za-z]/g, '')}`} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => setTab(x.id)} style={{ paddingHorizontal: 18, minHeight: 46, justifyContent: 'center', borderRadius: 23, backgroundColor: active ? c.chipActive : c.chip }}>
-                <Text style={{ fontSize: FONT.body, fontWeight: '700', color: active ? c.primaryText : c.text }}>{x.label}</Text>
+                <Text style={{ fontSize: FONT.body, fontWeight: '700', color: active ? c.primaryText : c.text }}>{tr(x.label)}</Text>
               </Pressable>
             );
           })}
           {isAdmin ? (
             <Pressable testID="add-member-tab" onPress={() => go('/member/edit')} style={{ paddingHorizontal: 18, minHeight: 46, justifyContent: 'center', borderRadius: 23, borderWidth: 1, borderColor: c.border }}>
-              <Text style={{ fontSize: FONT.body, fontWeight: '700', color: c.primary }}>+ Member</Text>
+              <Text style={{ fontSize: FONT.body, fontWeight: '700', color: c.primary }}>+ {tr('Member')}</Text>
             </Pressable>
           ) : null}
         </ScrollView>
@@ -122,6 +122,7 @@ function FamilyTab() {
   const reminders = svc.reminders(60).slice(0, 4);
   const approvals = svc.pendingApprovals();
   const failed = svc.me?.role === 'admin' ? svc.failedEmails() : [];
+  const simple = !!svc.household?.settings.simple;
   return (
     <>
       <Card testID="family-networth">
@@ -143,7 +144,15 @@ function FamilyTab() {
           <T bold color="#B3261E">✉️ {failed.length} email(s) failed after 3 retries. Tap to review.</T>
         </Card>
       ) : null}
+      <EasyStart />
       <Btn icon="➕" label={t('addAsset', lang)} onPress={() => go('/asset/new')} testID="add-asset" />
+      {simple ? (
+        <>
+          <Btn kind="secondary" icon="🎤" label="Say it" onPress={() => go('/asset/new')} testID="simple-say" />
+          <Btn kind="secondary" icon="📷" label="Snap a document" onPress={() => go('/asset/new')} testID="simple-snap" />
+          <AskForHelp />
+        </>
+      ) : null}
       {cons.assetCount === 0 && svc.me?.role === 'admin' ? <SampleDataCard /> : null}
       <Card>
         <H>{t('byMember', lang)}</H>
@@ -166,8 +175,69 @@ function FamilyTab() {
           ))}
         </Card>
       ) : null}
-      <Shortcuts />
+      {simple ? null : <Shortcuts />}
     </>
+  );
+}
+
+/** Setup card for new families, "still to add" reminders and the backup reminder. */
+function EasyStart() {
+  const { svc } = useVault();
+  const go = useGo();
+  const isAdmin = svc.me?.role === 'admin';
+  const setup = svc.household?.settings.setup;
+  const todo = svc.setupTodo();
+  const backup = svc.backupStatus();
+  return (
+    <>
+      {isAdmin && !setup?.done && svc.liveAssets().length < 3 ? (
+        <Card testID="start-setup" onPress={() => go('/setup')}>
+          <T bold>🧭 Set up your family in 3 easy steps</T>
+          <T sub>Add family members, tick what you own, then add the first asset by voice, typing or a photo of its document.</T>
+          <Btn label="Start setup" onPress={() => go('/setup')} testID="start-setup-btn" />
+        </Card>
+      ) : null}
+      {todo.length ? (
+        <Card testID="still-to-add">
+          <T bold>📝 Still to add</T>
+          <Row wrap>
+            {todo.map((id) => {
+              const c = svc.category(id)!;
+              return <Btn key={id} small kind="secondary" icon={c.icon} label={c.label} onPress={() => go(`/asset/new?categoryId=${id}`)} testID={`todo-${id}`} />;
+            })}
+          </Row>
+        </Card>
+      ) : null}
+      {isAdmin && backup.due ? (
+        <Card testID="backup-due" onPress={() => go('/exports')}>
+          <T bold>💾 {backup.daysSince == null ? tr('Time to make your first backup') : trf('Last backup was {n} days ago', { n: String(backup.daysSince) })}</T>
+          <T sub>Save an encrypted backup file to Google Drive, OneDrive or a pen drive, so nothing is lost if this phone or laptop is.</T>
+          <Btn small label="Back up now" onPress={() => go('/exports')} testID="backup-now" />
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+/** Simple mode: opens an email to the other adults asking for help. */
+function AskForHelp() {
+  const { svc } = useVault();
+  const helpers = svc.activeMembers.filter((m) => m.id !== svc.me?.id && m.role !== 'minor' && m.email);
+  if (!helpers.length) return null;
+  const subject = tr('Please help me with AssetsVault');
+  const body = trf('Hi, could you help me add or update our family assets in AssetsVault? – {name}', { name: svc.me?.name ?? '' });
+  const href = `mailto:${helpers.map((m) => m.email).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return (
+    <Btn
+      kind="secondary"
+      icon="🙋"
+      label="Ask family for help"
+      testID="ask-help"
+      onPress={() => {
+        if (typeof window !== 'undefined' && (window as any).open) (window as any).open(href, '_self');
+        else Linking.openURL(href);
+      }}
+    />
   );
 }
 
