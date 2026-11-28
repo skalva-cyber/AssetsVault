@@ -22,8 +22,8 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
 | `desktop/` | Desktop app (Electron) and the Windows setup script `installer.nsi` |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
-| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 20-slide deck with phone screenshots, including the statement agent |
-| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 22-slide deck for the desktop version, including the statement agent |
+| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 23-slide deck with phone screenshots: any family, transfers, Antiques, languages and currency, the Windows app, and the statement agent |
+| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 25-slide deck for the desktop version, incl. the Windows installer, transfers, languages and the statement agent |
 | `media/AssetsVault-walkthrough.mp4` | 4 min 50 s narrated demo (voice + captions): what the app is, where it runs (web, phone, Windows installer), every feature incl. Antiques, transfers, 10 languages and the family's own currency, then the statement agent and a concluding statement |
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
