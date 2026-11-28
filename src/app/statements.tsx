@@ -4,7 +4,8 @@ import { View } from 'react-native';
 import { Badge, Btn, Card, Chips, Empty, Field, H, Row, Screen, T, Toggle } from '../components/ui';
 import { demoMailSource, textAttachment } from '../core/statementDemo';
 import { agentState, applyProposal, ignoreProposal, manualMessage, MailSource, runStatementAgent, setAutoApply, StatementProposal } from '../core/statements';
-import { formatDate, formatDateTime, formatMoney } from '../core/util';
+import { currencySymbol, formatDate, formatDateTime, formatMoney } from '../core/util';
+import { t } from '../lib/i18n';
 import { connectGmail, disconnectGmail, gmailConfigured, gmailConnection, gmailSource } from '../lib/gmail';
 import { pickDocuments } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
@@ -57,7 +58,7 @@ export default function Statements() {
   const done = st.proposals.filter((p) => !['review', 'unmatched', 'unreadable'].includes(p.status));
 
   return (
-    <Screen title="Statement agent">
+    <Screen title={t('statementAgent')}>
       <Card testID="statement-agent">
         <H>🤖 Reads your statement emails, updates closing balances</H>
         <T sub>
@@ -94,7 +95,7 @@ export default function Statements() {
         {isAdmin ? (
           <>
             <Toggle label="Update balances automatically when the bank and account number both match" value={st.autoApply} onChange={(v) => void setAutoApply(svc, v)} testID="auto-apply" />
-            {mailbox() ? <Btn icon="🔎" label={busy ? 'Checking emails…' : 'Check emails now'} busy={busy} onPress={() => run(mailbox()!)} testID="run-statement-agent" /> : null}
+            {mailbox() ? <Btn icon="🔎" label={busy ? 'Checking emails…' : t('checkEmails')} busy={busy} onPress={() => run(mailbox()!)} testID="run-statement-agent" /> : null}
           </>
         ) : (
           <T sub>Only a family admin can run the statement agent.</T>
@@ -165,7 +166,7 @@ function ProposalCard({ p, canAct }: { p: StatementProposal; canAct: boolean }) 
           {p.status === 'unmatched' || p.status === 'unreadable' ? (
             accounts.length ? <Chips label="Which account is this?" options={accounts.map((a) => ({ id: a.id, label: a.title }))} value={assetId} onChange={setAssetId} /> : <T sub>No {kind === 'bank' ? 'bank' : 'demat'} accounts in the vault yet. Add the account first.</T>
           ) : null}
-          {p.status === 'unreadable' ? <Field label="Closing balance from the statement (₹)" value={amount} onChange={setAmount} keyboard="numeric" testID={`stm-amount-${p.id}`} /> : null}
+          {p.status === 'unreadable' ? <Field label={`Closing balance from the statement (${currencySymbol()})`} value={amount} onChange={setAmount} keyboard="numeric" testID={`stm-amount-${p.id}`} /> : null}
           <Row wrap>
             <Btn
               small
@@ -173,7 +174,7 @@ function ProposalCard({ p, canAct }: { p: StatementProposal; canAct: boolean }) 
               label={asset ? `Update ${asset.title}` : 'Update balance'}
               disabled={!asset || (p.status === 'unreadable' && !amount.trim())}
               testID={`stm-apply-${p.id}`}
-              onPress={() => act(() => applyProposal(svc, p.id, assetId, p.status === 'unreadable' ? Number(amount.replace(/[₹,\s]/g, '')) : undefined), 'Balance updated. The family will be emailed.')}
+              onPress={() => act(() => applyProposal(svc, p.id, assetId, p.status === 'unreadable' ? Number(amount.replace(/[^\d.-]/g, '')) : undefined), 'Balance updated. The family will be emailed.')}
             />
             <Btn small kind="ghost" label="Ignore" testID={`stm-ignore-${p.id}`} onPress={() => act(() => ignoreProposal(svc, p.id), 'Ignored')} />
           </Row>

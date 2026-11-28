@@ -1,4 +1,5 @@
 // Large, elderly-friendly building blocks (min 52px touch targets, 17px+ text).
+import { t } from '../lib/i18n';
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleProp, Switch, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
@@ -185,7 +186,7 @@ export function Toggle({ label, value, onChange, testID, disabled }: { label: st
   );
 }
 
-export function Money({ value, currency = 'INR', size, bold, testID }: { value: number; currency?: string; size?: number; bold?: boolean; testID?: string }) {
+export function Money({ value, currency, size, bold, testID }: { value: number; currency?: string; size?: number; bold?: boolean; testID?: string }) {
   return (
     <T size={size} bold={bold} testID={testID}>
       {formatMoney(value, currency)}
@@ -330,31 +331,31 @@ export function HomeBar({ home = false }: { home?: boolean }) {
     <View style={{ backgroundColor: c.card, borderBottomWidth: 1, borderColor: c.border, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {home ? (
         <Text numberOfLines={1} style={{ flex: 1, color: c.sub, fontSize: FONT.small }}>
-          Signed in as {svc.me?.name} ({svc.me?.email})
+          {t('signedInAs')} {svc.me?.name} ({svc.me?.email})
         </Text>
       ) : (
         <View style={{ flex: 1, alignItems: 'flex-start' }}>
           <Pressable
             testID="go-main-page"
             accessibilityRole="button"
-            accessibilityLabel="Go back to main page"
+            accessibilityLabel={t('goMain')}
             onPress={() => goHome(r)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 23, backgroundColor: c.primary, opacity: pressed ? 0.8 : 1 })}
           >
             <Text style={{ fontSize: 18 }}>🏠</Text>
-            <Text style={{ color: c.primaryText, fontSize: 16, fontWeight: '700' }}>Go back to main page</Text>
+            <Text style={{ color: c.primaryText, fontSize: 16, fontWeight: '700' }}>{t('goMain')}</Text>
           </Pressable>
         </View>
       )}
       <Pressable
         testID="log-out"
         accessibilityRole="button"
-        accessibilityLabel="Log out"
+        accessibilityLabel={t('logOut')}
         onPress={() => void signOut()}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 46, paddingHorizontal: 14, borderRadius: 23, borderWidth: 1.5, borderColor: c.danger, backgroundColor: c.card, opacity: pressed ? 0.8 : 1 })}
       >
         <Text style={{ fontSize: 16 }}>🚪</Text>
-        <Text style={{ color: c.danger, fontSize: 16, fontWeight: '700' }}>Log out</Text>
+        <Text style={{ color: c.danger, fontSize: 16, fontWeight: '700' }}>{t('logOut')}</Text>
       </Pressable>
     </View>
   );

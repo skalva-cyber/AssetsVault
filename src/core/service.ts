@@ -35,7 +35,9 @@ import {
   randomBytes,
   toBase64,
   uid,
+  useBaseCurrencyFrom,
 } from './util';
+import { useLanguageFrom } from '../lib/i18n';
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const BIN_RETENTION_DAYS = 30;
@@ -164,6 +166,7 @@ export class VaultService {
     this.appUrl = cfg.appUrl ?? 'assetsvault://';
     this.kdfIterations = cfg.kdfIterations ?? KDF_ITERATIONS;
     this.onChange = cfg.onChange;
+    if (cfg.backend) this.makeCurrent();
   }
 
   get rev() {
@@ -171,7 +174,14 @@ export class VaultService {
   }
 
   /** Tell the screens something changed (also used by the statement agent). */
+  /** Amounts and labels follow this family's currency and language (the service in use registers itself). */
+  makeCurrent() {
+    useBaseCurrencyFrom(() => this.household?.settings.baseCurrency);
+    useLanguageFrom(() => this.household?.settings.language);
+  }
+
   changed() {
+    if (this.household) this.makeCurrent();
     this.version++;
     this.onChange?.();
   }
@@ -326,6 +336,21 @@ export class VaultService {
     this.household = { ...this.household!, settings: { ...this.household!.settings, ...patch } };
     await this.backend.updateHousehold(this.household);
     this.changed();
+  }
+
+  /** Change the family's currency. Exchange rates are re-based so every asset keeps its value. */
+  async setBaseCurrency(code: string) {
+    this.requireAdmin();
+    const st = this.household!.settings;
+    if (code === st.baseCurrency) return;
+    const old = { ...st.fxRates, [st.baseCurrency]: 1 };
+    const pivot = old[code];
+    if (!pivot) throw new Error(`Add an exchange rate for ${code} first`);
+    const fxRates: Record<string, number> = {};
+    for (const [c, r] of Object.entries(old)) fxRates[c] = r / pivot;
+    fxRates[code] = 1;
+    const t = st.secondAdminThreshold;
+    await this.updateSettings({ baseCurrency: code, fxRates, secondAdminThreshold: t == null ? t : Math.round(t / pivot) });
   }
 
   /** Personal display preferences (theme/language) any member may change on their device. */
@@ -611,6 +636,27 @@ export class VaultService {
 
   reassignAsset(id: string, owners: Owner[]) {
     return this.updateAsset(id, { owners });
+  }
+
+  /**
+   * Head of household: hand assets from one member to another in one step, without re-entering anything.
+   * The asset keeps its details, documents and history; the receiving member takes over the giver's share.
+   * All assets of `fromMemberId` are moved unless `assetIds` limits it. Returns how many were moved.
+   */
+  async transferAssets(fromMemberId: string, toMemberId: string, assetIds?: string[]): Promise<number> {
+    this.requireAdmin();
+    if (fromMemberId === toMemberId) throw new Error('Pick a different member to transfer to');
+    if (!this.activeMembers.some((m) => m.id === toMemberId)) throw new Error('That member is not in the household');
+    const list = this.liveAssets().filter((a) => a.owners.some((o) => o.memberId === fromMemberId) && (!assetIds || assetIds.includes(a.id)));
+    for (const a of list) {
+      const merged = new Map<string, number>();
+      for (const o of a.owners) {
+        const id = o.memberId === fromMemberId ? toMemberId : o.memberId;
+        merged.set(id, (merged.get(id) ?? 0) + o.percent);
+      }
+      await this.updateAsset(a.id, { owners: [...merged].map(([memberId, percent]) => ({ memberId, percent })) });
+    }
+    return list.length;
   }
 
   async addRepayment(assetId: string, r: { date: string; amount: number; note?: string }) {

@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { DocumentList } from '../../components/DocumentList';
-import { Badge, Btn, Card, DateField, Empty, Field, H, Row, Screen, T, Toggle, useGo } from '../../components/ui';
+import { Badge, Btn, Card, Chips, DateField, Empty, Field, H, Row, Screen, T, Toggle, useGo } from '../../components/ui';
 import { IDENTITY_RECOMMENDED } from '../../core/categories';
 import { kindLabel } from '../../core/service';
 import { IdentityKind } from '../../core/types';
@@ -78,6 +78,7 @@ function IdentityCard({ memberId, kind, canEdit }: { memberId: string; kind: Ide
 
 export default function MemberScreen() {
   const { svc, showToast } = useVault();
+  const [moveAllTo, setMoveAllTo] = useState<string | undefined>();
   const { id } = useLocalSearchParams<{ id: string }>();
   const go = useGo();
   const router = useRouter();
@@ -87,6 +88,7 @@ export default function MemberScreen() {
   const isAdmin = me.role === 'admin';
   const canEdit = isAdmin || me.id === m.id || !!m.guardianIds?.includes(me.id);
   const others = svc.activeMembers.filter((x) => x.id !== m.id);
+  const owned = svc.liveAssets().filter((a) => a.owners.some((o) => o.memberId === m.id)).length;
   return (
     <Screen title={m.name}>
       <Card>
@@ -132,6 +134,27 @@ export default function MemberScreen() {
           {others.filter((o) => o.role !== 'minor').map((o) => (
             <Toggle key={o.id} label={o.name} value={!!m.guardianIds?.includes(o.id)} onChange={(v) => void svc.updateMember(m.id, { guardianIds: v ? [...(m.guardianIds ?? []), o.id] : (m.guardianIds ?? []).filter((x) => x !== o.id) })} />
           ))}
+        </Card>
+      ) : null}
+      {isAdmin && owned > 0 && others.length ? (
+        <Card testID="transfer-all-card">
+          <H>Transfer {m.name}'s assets</H>
+          <T sub>Moves all {owned} of {m.name}'s assets (with their documents and history) to another member in one step, e.g. on marriage, moving abroad or succession. Joint owners keep their share.</T>
+          <Chips options={others.map((o) => ({ id: o.id, label: o.name }))} value={moveAllTo} onChange={setMoveAllTo} testID="transfer-all-to" />
+          <Btn
+            kind="secondary"
+            icon="➡️"
+            label={moveAllTo ? `Transfer all to ${svc.memberName(moveAllTo)}` : 'Pick who receives them'}
+            disabled={!moveAllTo}
+            testID="transfer-all"
+            onPress={async () => {
+              if (!moveAllTo) return;
+              if (!(await confirmAsync('Transfer all assets?', `All ${owned} of ${m.name}'s assets will move to ${svc.memberName(moveAllTo)}.`, 'Transfer'))) return;
+              const n = await svc.transferAssets(m.id, moveAllTo);
+              showToast(`${n} assets transferred to ${svc.memberName(moveAllTo)}. The family will be emailed.`);
+              setMoveAllTo(undefined);
+            }}
+          />
         </Card>
       ) : null}
       <Btn kind="ghost" icon="🕘" label="Activity" onPress={() => go('/activity', { memberId: m.id })} />

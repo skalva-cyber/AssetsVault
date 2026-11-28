@@ -1,7 +1,10 @@
 # AssetsVault – Personal Finance Manager (Hacktheon)
 
-A secure family vault to **track and document** every asset of a household, with full copies of all
-related documents. Tracking only: no trading, payments or money movement. No medical data.
+A secure family vault for **any family, anywhere in the world** to **track and document** every asset of a household, with full copies of all
+related documents. **10 languages** and **15 currencies**. Tracking only: no trading, payments or money movement. No medical data.
+
+Runs on the web (https://assetsvault.vercel.app, also on any phone), installs on a phone's home screen, and installs on a **Windows laptop as its own app** from a setup file:
+**[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/latest/download/AssetsVault-Setup-1.0.0.exe)** (see [Desktop app](#desktop-app-windows-installer)).
 
 Built with **Expo (React Native + TypeScript)** for Android, iOS and web, and **Supabase**
 (Postgres + Row Level Security, Auth, Storage, Edge Functions, cron) for the cloud.
@@ -17,10 +20,11 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/rebuild-prompt.md` | One prompt that recreates the whole app with a coding assistant |
 | `docs/lovable-prompts.md` | Four prompts to rebuild the app in Lovable |
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
+| `desktop/` | Desktop app (Electron) and the Windows setup script `installer.nsi` |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
 | `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 20-slide deck with phone screenshots, including the statement agent |
 | `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 22-slide deck for the desktop version, including the statement agent |
-| `media/AssetsVault-walkthrough.mp4` | 3 min 57 s narrated demo (voice + captions): what the app is, every feature, laptop / web / phone, then the statement agent |
+| `media/AssetsVault-walkthrough.mp4` | 4 min 50 s narrated demo (voice + captions): what the app is, where it runs (web, phone, Windows installer), every feature incl. Antiques, transfers, 10 languages and the family's own currency, then the statement agent and a concluding statement |
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
@@ -40,9 +44,11 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 
 ### Features
 - **Tabs**: one per family member + "Family (consolidated)". Adding a member creates their tab at once. Swipe or tap to switch.
-- **17 built-in categories** (lands, apartments, houses, agricultural lands, demat, bank, loans to individuals / companies, jewellery, **diamonds** (carat, cut, colour, clarity, GIA / IGI certificate), watches, lockers, cash, vehicles, term / accidental / life insurance) + **custom categories with custom fields**. Categories are configuration (`src/core/categories.ts`).
+- **18 built-in categories** (lands, apartments, houses, agricultural lands, demat, bank, loans to individuals / companies, jewellery, **diamonds** (carat, cut, colour, clarity, GIA / IGI certificate), **antiques** (item, period, origin, condition, appraisal and provenance papers), watches, lockers, cash, vehicles, term / accidental / life insurance) + **custom categories with custom fields**. Categories are configuration (`src/core/categories.ts`).
 - **Document vault on every asset and identity record**: unlimited PDFs / images / camera scans (crop), multi-page scan → one PDF, document type per category, number, issue / expiry dates, notes. 25 MB per file. **Encrypted on the device with AES-256-GCM** before upload; the server only stores ciphertext; downloads go through 60-second signed URLs. "Missing documents" badges and a Document Checklist screen.
 - **Joint ownership** with % (must total 100%); joint assets counted once in the family total. Reassign between members.
+- **Transfers by the head of household**: on any asset, "Transfer to another member" hands the whole asset (details, documents and history) to someone else in one tap. On a member's page, "Transfer all of X's assets" moves everything that member owns at once (e.g. after a marriage, a move abroad or a succession); joint owners keep their share. Nothing is retyped, and every member is emailed.
+- **Any family, any language, any currency**: labels in English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português and 中文 (each member picks their own in Settings). The family picks its own **base currency** (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR); all totals convert at the family's own rates, with Indian digit grouping only for rupees.
 - **Driving licence and passport** per member (+ copies), masked numbers, expiry reminders emailed at 6, 3 and 1 month.
 - **Emails**: every add / update / delete of an asset, document, identity or member emails **all members** (minors via their guardians). One person's edits are grouped: an email goes out once that person has made **no further edits for 45 seconds** (so always within 1 minute of the last change), and a batch never waits more than 10 minutes. Emails never contain full account / ID numbers or document images. Failed sends retry 3 times, then show to admins. Delete alerts and the quarterly summary cannot be turned off.
 - **Quarterly summary** on 1 Jan / Apr / Jul / Oct at 09:00 IST: assets and documents added / deleted last quarter, grouped by member and category, with values, who did it, family net worth and change since last quarter, **PDF attached**, past reports kept in the app. **Sent only when something was added or deleted that quarter**; a quiet quarter is saved in the app as "No changes this quarter" but nobody is emailed. Can be run manually (Reports > Run now).
@@ -54,7 +60,7 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 - **Sample data**: "Try the demo family" on the home page, or **Load sample data** inside an empty vault.
 - **Installable & offline**: the web build is a Progressive Web App (manifest + service worker, `scripts/make-pwa.mjs`). On a phone or PC, open the site in Chrome / Edge and choose **Install** (iPhone: Share > Add to Home Screen). In offline mode all data stays in that device's browser storage.
 - **Exports**: PDF statement, Excel (one sheet per category), CSV, encrypted JSON backup (with documents), ZIP of all documents as `Member/Category/Asset/…`; per member, per category or whole family. **Imports**: JSON restore and Excel template.
-- Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), global search incl. document titles / numbers, nominee readiness checklist, value history, INR formatting, DD-MM-YYYY, multi-currency, light / dark, English + Hindi / Telugu / Tamil / Kannada labels, large touch targets.
+- Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), global search incl. document titles / numbers, nominee readiness checklist, value history, DD-MM-YYYY, multi-currency, light / dark, large touch targets. Works on phones down to 360 px wide with no sideways scrolling (checked in the browser tests).
 
 ## Statement agent
 
@@ -86,7 +92,7 @@ npm start            # then scan the QR code with Expo Go (Android / iOS)
 
 With no cloud keys the app runs in **offline demo mode**: data stays on the device and every email
 (sign-in codes, change alerts, quarterly reports with PDF) is delivered to the in-app **Dev Mailbox** (📬 icon).
-Tap **"Try the demo family"** to load Ravi, Lakshmi and their 5 children with assets in every category and sample documents.
+Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5 children) with assets in every category and sample documents.
 
 ### Go live with Supabase + Resend
 1. Create a Supabase project. Run `supabase/migrations/*.sql` (SQL editor or `supabase db push`). Enable `pg_cron` and `pg_net`, then set
@@ -101,6 +107,15 @@ Tap **"Try the demo family"** to load Ravi, Lakshmi and their 5 children with as
    ```
 5. Build phones apps with EAS: `npx eas build -p android` / `-p ios`.
 
+## Desktop app (Windows installer)
+
+Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/latest/download/AssetsVault-Setup-1.0.0.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
+
+- The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info > Run anyway**.
+- The app is the same web build packaged with Electron (`desktop/`), served from inside the app (no internet needed in offline mode). Each laptop keeps its own data unless cloud mode (Supabase) is configured.
+- "Continue with Google" needs a web address, so in the desktop app use the emailed 6-digit code (Gmail addresses work that way too).
+- Build it yourself on Windows, macOS or Linux (needs Node and NSIS's `makensis`): `cd desktop && npm install && ./build-installer.sh`. A Mac `.dmg` or Linux AppImage: `npm run dist:mac` / `npm run dist:linux`.
+
 ## Publish on the web (GitHub + Vercel)
 
 `vercel.json` is included: Vercel runs `npm ci` and `npm run build:web` and serves `dist/` (all app routes fall back to `index.html`).
@@ -111,9 +126,9 @@ Tap **"Try the demo family"** to load Ravi, Lakshmi and their 5 children with as
 ## Tests
 
 ```bash
-npm test             # 114 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 122 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
-npm run build:web && npm run e2e   # 27 end-to-end checks in Chromium against the real web build
+npm run build:web && npm run e2e   # 30 end-to-end checks in Chromium against the real web build (incl. a 360 px phone check, languages, currency and transfers)
 ```
 
 ## Known limits

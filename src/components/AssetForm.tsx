@@ -3,12 +3,11 @@ import React, { useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { AssetInput } from '../core/service';
 import { Asset, CategoryDef, FieldDef, Owner } from '../core/types';
-import { uid } from '../core/util';
+import { uid, CURRENCIES, currentBaseCurrency } from '../core/util';
 import { useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
 import { Btn, Card, Chips, DateField, Field, H, Row, T, Toggle } from './ui';
 
-const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'];
 
 export function FieldInput({ f, value, onChange }: { f: FieldDef; value: any; onChange: (v: any) => void }) {
   const tid = `field-${f.key}`;
@@ -77,7 +76,7 @@ export function AssetForm({ category, initial, defaultOwner }: { category: Categ
   const [owners, setOwners] = useState<Owner[]>(initial?.owners ?? [{ memberId: defaultOwner ?? svc.me!.id, percent: 100 }]);
   const [joint, setJoint] = useState((initial?.owners.length ?? 1) > 1);
   const [value, setValue] = useState(initial ? String(initial.currentValue) : '');
-  const [currency, setCurrency] = useState(initial?.currency ?? 'INR');
+  const [currency, setCurrency] = useState(initial?.currency ?? currentBaseCurrency());
   const [acqType, setAcqType] = useState(initial?.acquisitionType);
   const [acqFrom, setAcqFrom] = useState(initial?.acquiredFrom ?? '');
   const [acqValue, setAcqValue] = useState(initial?.acquisitionValue != null ? String(initial.acquisitionValue) : '');

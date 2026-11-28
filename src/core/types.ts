@@ -24,7 +24,7 @@ export interface HouseholdSettings {
   fxRates: Record<string, number>; // 1 unit of currency = x baseCurrency
   /** Deleting an asset above this value (base currency) or any member needs a second admin. null = off */
   secondAdminThreshold: number | null;
-  language: 'en' | 'hi' | 'te' | 'ta' | 'kn';
+  language: import('../lib/i18n').Lang;
   theme: 'system' | 'light' | 'dark';
   lastQuarterlyRun?: string; // e.g. "2026-Q3"
   netWorthSnapshots: { quarter: string; value: number }[];

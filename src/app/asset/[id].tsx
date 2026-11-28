@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { DocumentList } from '../../components/DocumentList';
-import { Badge, Btn, Card, DateField, Empty, Field, H, Money, Row, Screen, Spark, T, useGo } from '../../components/ui';
+import { Badge, Btn, Card, Chips, DateField, Empty, Field, H, Money, Row, Screen, Spark, T, useGo } from '../../components/ui';
 import { loanInterestAccrued } from '../../core/service';
 import { formatDate, formatDateTime, formatMoney, istDateString, mask } from '../../core/util';
 import { confirmAsync } from '../../lib/platform';
@@ -14,6 +14,7 @@ export default function AssetDetail() {
   const go = useGo();
   const router = useRouter();
   const a = svc.asset(id);
+  const [moveTo, setMoveTo] = useState<string | undefined>();
   const [rep, setRep] = useState({ amount: '', date: istDateString(svc.now()) as string | undefined });
   if (!a || !svc.canViewAsset(a)) return <Screen title="Asset"><Empty text="This asset is not available." /></Screen>;
   const cat = svc.category(a.categoryId)!;
@@ -35,7 +36,7 @@ export default function AssetDetail() {
         </T>
         <T size={22} bold testID="asset-heading">{a.title}</T>
         <Money value={a.currentValue} currency={a.currency} size={28} bold testID="asset-value-display" />
-        {a.currency !== 'INR' ? <T sub>≈ {formatMoney(svc.valueInBase(a))}</T> : null}
+        {a.currency !== svc.household?.settings.baseCurrency ? <T sub>≈ {formatMoney(svc.valueInBase(a))}</T> : null}
         <Row wrap>
           {a.owners.map((o) => (
             <Badge key={o.memberId} label={`${svc.memberName(o.memberId)} ${o.percent}%`} />
@@ -146,6 +147,27 @@ export default function AssetDetail() {
         </T>
       </Card>
 
+      {canEdit && svc.me?.role === 'admin' ? (
+        <Card testID="transfer-card">
+          <H>Transfer to another member</H>
+          <T sub>The whole asset moves with its details, documents and history. Nothing needs to be typed again, and every member is emailed.</T>
+          <Chips options={svc.activeMembers.filter((m) => !(a.owners.length === 1 && a.owners[0].memberId === m.id)).map((m) => ({ id: m.id, label: m.name }))} value={moveTo} onChange={setMoveTo} testID="transfer-to" />
+          <Btn
+            kind="secondary"
+            icon="➡️"
+            label={moveTo ? `Transfer to ${svc.memberName(moveTo)}` : 'Pick who receives it'}
+            disabled={!moveTo}
+            testID="transfer-asset"
+            onPress={async () => {
+              if (!moveTo) return;
+              if (!(await confirmAsync('Transfer asset?', `"${a.title}" will belong to ${svc.memberName(moveTo)} (100%).`, 'Transfer'))) return;
+              await svc.updateAsset(a.id, { owners: [{ memberId: moveTo, percent: 100 }] });
+              showToast(`Transferred to ${svc.memberName(moveTo)}. The family will be emailed.`);
+              setMoveTo(undefined);
+            }}
+          />
+        </Card>
+      ) : null}
       {canEdit ? (
         <Row wrap>
           <View style={{ flexGrow: 1 }}>

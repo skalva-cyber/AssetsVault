@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Btn, Card, Chips, Field, H, Row, Screen, T, useGo } from '../components/ui';
-import { formatDateTime } from '../core/util';
-import { LANGUAGES } from '../lib/i18n';
+import { CURRENCIES, currencySymbol, formatDateTime, formatMoney } from '../core/util';
+import { LANGUAGES, t } from '../lib/i18n';
 import { confirmAsync } from '../lib/platform';
 import { wipeLocalData } from '../lib/runtime';
 import { useVault } from '../lib/VaultContext';
@@ -12,11 +12,18 @@ export default function Settings() {
   const s = svc.household!.settings;
   const isAdmin = svc.me?.role === 'admin';
   const [threshold, setThreshold] = useState(s.secondAdminThreshold != null ? String(s.secondAdminThreshold) : '');
-  const [usd, setUsd] = useState(String(s.fxRates.USD ?? ''));
+  // Exchange rates for the currencies this family's assets are held in (1 unit = x family currency).
+  const used = [...new Set(['USD', 'INR', ...svc.assets.map((a) => a.currency)])].filter((c) => c && c !== s.baseCurrency).slice(0, 6);
+  const [rates, setRates] = useState<Record<string, string>>(Object.fromEntries(used.map((c) => [c, s.fxRates[c] != null ? String(+s.fxRates[c].toPrecision(6)) : ''])));
+  useEffect(() => {
+    setRates(Object.fromEntries(used.map((c) => [c, s.fxRates[c] != null ? String(+s.fxRates[c].toPrecision(6)) : ''])));
+    setThreshold(s.secondAdminThreshold != null ? String(s.secondAdminThreshold) : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.baseCurrency]);
   const approvals = svc.pendingApprovals();
   const failed = svc.failedEmails();
   return (
-    <Screen title="Settings">
+    <Screen title={t('settings')}>
       <Card>
         <H>Signed in</H>
         <T>{svc.me?.name} · {svc.me?.email} · {svc.me?.role === 'admin' ? 'Admin' : 'Adult'}</T>
@@ -54,22 +61,38 @@ export default function Settings() {
         </Card>
       ) : null}
       <Card>
-        <H>Display</H>
-        <Chips label="Theme" options={[{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={s.theme} onChange={(v) => svc.setLocalPreference({ theme: v as any })} testID="theme" />
-        <Chips label="Language" options={LANGUAGES} value={s.language} onChange={(v) => svc.setLocalPreference({ language: v as any })} />
-        <T sub>Dates are shown as DD-MM-YYYY, amounts in Indian format (₹1,23,456).</T>
+        <H>{t('display')}</H>
+        <Chips label={t('theme')} options={[{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={s.theme} onChange={(v) => svc.setLocalPreference({ theme: v as any })} testID="theme" />
+        <Chips label={t('language')} options={LANGUAGES} value={s.language} onChange={(v) => svc.setLocalPreference({ language: v as any })} testID="language" />
+        <T sub>Dates are shown as DD-MM-YYYY. Amounts are shown in the family currency, e.g. {formatMoney(1234567)}.</T>
       </Card>
       {isAdmin ? (
         <Card>
           <H>Household</H>
           <Btn kind="secondary" icon="👤" label="Add family member" onPress={() => go('/member/edit')} />
           <Btn kind="secondary" icon="🧩" label="Custom categories" onPress={() => go('/categories')} />
-          <Field label="Second admin must approve deleting assets worth more than (₹, blank = off)" value={threshold} onChange={(v) => setThreshold(v.replace(/\D/g, ''))} keyboard="numeric" testID="threshold" />
-          <Field label="USD rate (₹ per $)" value={usd} onChange={(v) => setUsd(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" />
+          <Chips
+            label={t('currency')}
+            options={CURRENCIES.map((x) => ({ id: x, label: `${currencySymbol(x)} ${x}`.replace(/^(\S+) \1$/, '$1') }))}
+            value={s.baseCurrency}
+            testID="base-currency"
+            onChange={async (v) => {
+              try {
+                await svc.setBaseCurrency(v);
+                showToast(`Family currency is now ${v}. Totals are converted at your exchange rates.`);
+              } catch (e: any) {
+                showToast(e?.message ?? String(e));
+              }
+            }}
+          />
+          <Field label={`Second admin must approve deleting assets worth more than (${currencySymbol()}, blank = off)`} value={threshold} onChange={(v) => setThreshold(v.replace(/\D/g, ''))} keyboard="numeric" testID="threshold" />
+          {used.map((c) => (
+            <Field key={c} label={`${c} rate (${currencySymbol()} per 1 ${c})`} value={rates[c] ?? ''} onChange={(v) => setRates({ ...rates, [c]: v.replace(/[^0-9.]/g, '') })} keyboard="numeric" testID={`rate-${c}`} />
+          ))}
           <Btn
             label="Save household settings"
             onPress={async () => {
-              await svc.updateSettings({ secondAdminThreshold: threshold ? Number(threshold) : null, fxRates: { ...s.fxRates, USD: Number(usd || s.fxRates.USD) } });
+              await svc.updateSettings({ secondAdminThreshold: threshold ? Number(threshold) : null, fxRates: { ...s.fxRates, ...Object.fromEntries(Object.entries(rates).filter(([, v]) => Number(v) > 0).map(([c, v]) => [c, Number(v)])) } });
               showToast('Saved');
             }}
           />
@@ -94,7 +117,7 @@ export default function Settings() {
           }}
         />
       </Card>
-      <Btn kind="ghost" label="Log out" onPress={signOut} testID="sign-out" />
+      <Btn kind="ghost" label={t('logOut')} onPress={signOut} testID="sign-out" />
     </Screen>
   );
 }

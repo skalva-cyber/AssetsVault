@@ -14,7 +14,7 @@ Paste the four prompts into Lovable one at a time, in order. Wait for each to fi
 ## Prompt 1: app, rules, look and home page
 
 ```text
-Build "AssetsVault", a private web app (mobile-first, works on phones and desktops) where an Indian family records every asset it owns, with copies of every document that proves ownership. Use React + TypeScript + Tailwind + shadcn/ui, React Router, and Supabase (I will connect it in the next step). Indian conventions: INR with Indian digit grouping (₹3,07,37,000), dates DD-MM-YYYY, times in IST.
+Build "AssetsVault", a private web app (mobile-first, works on phones and desktops) where any family, anywhere in the world, records every asset it owns, with copies of every document that proves ownership. Use React + TypeScript + Tailwind + shadcn/ui, React Router, and Supabase (I will connect it in the next step). Default conventions (sample family is Indian): INR with Indian digit grouping (₹3,07,37,000), dates DD-MM-YYYY, times in IST; each family can pick its own base currency (15 currencies) and each member one of 10 languages (English, Hindi, Telugu, Tamil, Kannada, Spanish, French, German, Portuguese, Chinese). Include an Antiques category, and let admins transfer one asset, or all of a member's assets, to another member in one step.
 
 FIXED RULES (never break):
 - Tracking only. No trading, payments, transfers or money movement of any kind.
@@ -33,7 +33,7 @@ DESIGN SYSTEM (match the attached screenshots):
 HOME PAGE (public, before sign-in), exactly like the screenshots:
 1. Top bar: logo + "AssetsVault" on the left, "Sign in" outline button on the right.
 2. Hero (two columns on desktop, stacked on phones): a gold pill "Private family vault"; big serif headline "Every asset your family owns. Every paper that proves it."; text "Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves."; buttons "Create your family vault" (green) and "Try the demo family" (outline). On the right, the land illustration in a rounded card, with a floating white card: "Ancestral land" and "₹48,00,000" in gold, a two-colour bar (green 50% / gold 50%) labelled "Ravi 50%" and "Lakshmi 50%", and "✓ Sale deed & EC on file".
-3. Heading "17 kinds of assets, one vault" and "Each category knows which papers matter, so AssetsVault can flag what's missing."
+3. Heading "18 kinds of assets, one vault" and "Each category knows which papers matter, so AssetsVault can flag what's missing."
 4. Four image cards in a 2x2 grid (one column on phones), each with an illustration, a serif title, category chips and a line of key papers:
    - Real Estate & Land: Lands, Agricultural Lands, Apartments, Houses. Papers: Sale deed · Encumbrance · Patta
    - Valuables & Heirlooms: Jewelry, Diamonds, Watches, Bank Lockers, Cash. Papers: Hallmark · Diamond certificate · Invoice · Locker agreement

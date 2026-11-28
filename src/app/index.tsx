@@ -95,13 +95,13 @@ function Shortcuts() {
   const { svc } = useVault();
   const lang = svc.household?.settings.language ?? 'en';
   const items: [string, string, string][] = [
-    ['📋', `${t('documents', lang)} checklist`, '/checklist'],
+    ['📋', t('docChecklist', lang), '/checklist'],
     ['⏰', t('reminders', lang), '/reminders'],
-    ['📤', 'Export / Import', '/exports'],
-    ['📊', 'Quarterly reports', '/reports'],
-    ['🤖', 'Statement agent', '/statements'],
-    ['🗑️', 'Recently deleted', '/bin'],
-    ['🕘', 'Activity log', '/activity'],
+    ['📤', t('exportImport', lang), '/exports'],
+    ['📊', t('quarterly', lang), '/reports'],
+    ['🤖', t('statementAgent', lang), '/statements'],
+    ['🗑️', t('recentlyDeleted', lang), '/bin'],
+    ['🕘', t('activityLog', lang), '/activity'],
   ];
   return (
     <Row wrap>
@@ -126,7 +126,7 @@ function FamilyTab() {
     <>
       <Card testID="family-networth">
         <T sub bold>
-          {t('netWorth', lang)} – {t('family', lang)} (consolidated)
+          {t('netWorth', lang)} – {t('family', lang)} ({t('consolidated', lang)})
         </T>
         <Money value={cons.total} size={FONT.big} bold testID="family-total" />
         <T sub>
@@ -146,16 +146,16 @@ function FamilyTab() {
       <Btn icon="➕" label={t('addAsset', lang)} onPress={() => go('/asset/new')} testID="add-asset" />
       {cons.assetCount === 0 && svc.me?.role === 'admin' ? <SampleDataCard /> : null}
       <Card>
-        <H>By member</H>
+        <H>{t('byMember', lang)}</H>
         <Bars rows={cons.byMember.map((b) => ({ label: `${b.member.name} (${b.member.relation})`, value: b.value }))} />
       </Card>
       <Card>
-        <H>By category</H>
+        <H>{t('byCategory', lang)}</H>
         {cons.byCategory.length ? <Bars rows={cons.byCategory.map((b) => ({ label: `${b.category.icon} ${b.category.label}`, value: b.value }))} /> : <T sub>No assets yet. Tap “Add asset”.</T>}
       </Card>
       {reminders.length ? (
         <Card onPress={() => go('/reminders')}>
-          <H>Coming up</H>
+          <H>{t('comingUp', lang)}</H>
           {reminders.map((r) => (
             <Row key={r.id} style={{ justifyContent: 'space-between' }}>
               <T style={{ flex: 1 }} numberOfLines={1}>
@@ -272,7 +272,7 @@ function SampleDataCard() {
   return (
     <Card testID="sample-data-card">
       <H>Want to explore first?</H>
-      <T sub>Load sample data: a spouse and 5 children, assets in all 17 categories and sample documents. You can delete it all later from each member's tab.</T>
+      <T sub>Load sample data: a spouse and 5 children, assets across the main categories and sample documents. You can delete it all later from each member's tab.</T>
       <Btn
         kind="secondary"
         icon="🧪"

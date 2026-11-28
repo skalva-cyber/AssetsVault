@@ -12,7 +12,7 @@ Copy everything under "The build prompt" into a coding assistant (for example Cl
 
 ## The build prompt
 
-Build **AssetsVault**, a private mobile and web app where a family records every asset it owns, with copies of every document that proves ownership. It is for an Indian household: INR with Indian digit grouping (₹3,02,87,000), dates as DD-MM-YYYY, times in IST.
+Build **AssetsVault**, a private mobile, web and desktop app where any family, anywhere in the world, records every asset it owns, with copies of every document that proves ownership. The sample family is Indian, so INR with Indian digit grouping (₹3,07,37,000), dates as DD-MM-YYYY and times in IST are the defaults, but each family picks its own base currency (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR; international grouping for non-rupee currencies; totals convert at the family's own rates and switching currency rebases the rates without changing any value) and each member picks one of 10 languages for the labels (English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português, 中文).
 
 ### 1. Fixed rules (never break these)
 
@@ -40,7 +40,7 @@ Build **AssetsVault**, a private mobile and web app where a family records every
 - Family tab: consolidated net worth (joint assets counted once, split by ownership %, insurance cover shown but not counted), bars by member and by category, upcoming reminders, and shortcut buttons: Documents checklist, Reminders, Export / Import, Quarterly reports, Recently deleted, Activity log.
 - Member tab: member total, licence and passport cards (masked number, expiry badge, "copies saved" / "copies missing"), assets grouped by category with a docs-count badge and a "Missing: …" badge, and that member's activity.
 
-### 4. Asset categories (17 built in, plus custom)
+### 4. Asset categories (18 built in, plus custom)
 
 Categories are configuration in `src/core/categories.ts`. Each has fields, document types and "recommended documents" that drive the missing-documents badge. Fields can carry a reminder (a date field that creates a reminder).
 
@@ -54,6 +54,7 @@ Categories are configuration in `src/core/categories.ts`. Each has fields, docum
 | Loans | Loans Given to Companies | Company, contact person, phone, principal, interest %, due date, terms | Loan agreement |
 | Valuables | Jewelry | Type, metal, weight (g), purity, shop | Photo, Bill / Invoice |
 | Valuables | Diamonds | Item (loose stone, solitaire ring…), total carat, number of stones, shape, cut, colour (D–K), clarity (FL–I1), natural or lab-grown, certified by (GIA / IGI / HRD / SGL), certificate no. (sensitive), set in, shop | Diamond grading certificate (GIA / IGI / HRD), Bill / Invoice |
+| Valuables | Antiques | Item (furniture, painting / artwork, sculpture / idol, coins / banknotes, stamps, silverware / brassware, ceramics / porcelain, textile / carpet, manuscript / book, jewellery (antique), other), period or age, origin / maker, material, condition, appraised by, antiquity registration no. (sensitive), where kept | Photo, Appraisal / valuation certificate (also: provenance / ownership history, antiquity registration certificate, bill, insurance, inheritance document) |
 | Valuables | Watches | Brand, model, serial (sensitive), shop | Photo, Warranty card |
 | Valuables | Bank Lockers | Bank, branch, locker no., key holder, rent, renewal date (reminder); links to the jewellery stored inside | Locker agreement |
 | Other | Vehicles | Type, make / model, registration no., insurance and PUC expiry (reminders) | RC, Insurance policy |
@@ -98,8 +99,8 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 
 1. Top bar: round green logo (white square outline with a gold dot), "AssetsVault" in serif, and a "Sign in" button on the right.
 2. Hero, side by side on wide screens and stacked on phones: a "Private family vault" pill; the headline "Every asset your family owns. Every paper that proves it."; the line "Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves."; buttons "Create your family vault", "Try the demo family" (offline mode only) and "Install the app" (when the browser offers it). On the right, the land illustration with a floating card: "Ancestral land ₹48,00,000", a two-colour bar "Ravi 50% / Lakshmi 50%", "✓ Sale deed & EC on file".
-3. "17 kinds of assets, one vault" (count taken from the category list), with the line "Each category knows which papers matter, so AssetsVault can flag what's missing."
-4. Four image cards in a 2 × 2 grid, each with category chips and its key papers: Real Estate & Land (Lands, Agricultural Lands, Apartments, Houses; Sale deed · Encumbrance · Patta); Valuables & Heirlooms (Jewelry, Diamonds, Watches, Bank Lockers, Cash; Hallmark · Diamond certificate · Invoice · Locker agreement); Banking & Investments (Bank Accounts, Stock / Demat, Loans to Individuals, Loans to Companies; Passbook · CML · Promissory note); Mobility & Protection (Vehicles, Term, Life, Accidental Insurance; RC · Policy document · PUC). Use the illustrations from the design, embedded as data so they work offline.
+3. "18 kinds of assets, one vault" (count taken from the category list), with the line "Each category knows which papers matter, so AssetsVault can flag what's missing."
+4. Four image cards in a 2 × 2 grid, each with category chips and its key papers: Real Estate & Land (Lands, Agricultural Lands, Apartments, Houses; Sale deed · Encumbrance · Patta); Valuables & Heirlooms (Jewelry, Diamonds, Antiques, Watches, Bank Lockers, Cash; Hallmark · Diamond certificate · Invoice · Locker agreement); Banking & Investments (Bank Accounts, Stock / Demat, Loans to Individuals, Loans to Companies; Passbook · CML · Promissory note); Mobility & Protection (Vehicles, Term, Life, Accidental Insurance; RC · Policy document · PUC). Use the illustrations from the design, embedded as data so they work offline.
 5. Three feature tiles: "A tab for each member", "Document vault", "Family net worth".
 
 ### 10. Navigation on every signed-in page
@@ -124,7 +125,8 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 - Recently deleted bin (30 days, restore; admins can purge). Optional second-admin approval for deleting assets above a value threshold or deleting a member.
 - Full activity log per member and for the family. Reassign an asset to another member.
 - Reminders screen (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry). Global search across assets, documents and document numbers, excluding sensitive fields.
-- Settings: base currency and FX rates, approval threshold, language labels (English, Hindi, Telugu, Tamil, Kannada), light / dark / system theme, a security summary, privacy note (DPDP Act 2023), export my data, delete local data, log out.
+- Transfers (head of household / admins only): on every asset a "Transfer to another member" card (member chips, confirm) gives the whole asset to that member at 100%, keeping details, documents and history; on every member page "Transfer all of X's assets" moves everything that member owns to another member in one step (`transferAssets(from, to, assetIds?)`: the receiver takes over the giver's share, merged if they were already joint owners). Each transfer is logged and emailed to all members like any update.
+- Settings: family base currency (chips) and FX rates for every currency in use, approval threshold in the base currency, language (10 languages, per member), light / dark / system theme, a security summary, privacy note (DPDP Act 2023), export my data, delete local data, log out.
 - Security: screenshots blocked on Android, app-switcher blur on iOS, only the last 4 digits of bank accounts stored, IDs masked.
 
 ### 13. Exports and imports
@@ -137,20 +139,26 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 - After `expo export --platform web`, run a script that adds `manifest.webmanifest` (name, standalone, theme #164A32, 192 / 512 / maskable icons), a service worker that pre-caches every built file and serves the app shell for any page offline, and `404.html` for deep links. Support a base path from `experiments.baseUrl`.
 - Show "Install the app" when the browser fires `beforeinstallprompt`, and an iPhone hint (Share > Add to Home Screen). In offline mode all data stays in that device's browser storage.
 
-### 15. Supabase
+### 15. Desktop app (Windows installer)
+
+- `desktop/`: an Electron wrapper that serves the exported web build from a privileged `app://` scheme (index.html fallback for deep links), single instance, external links open in the browser.
+- A Windows setup file built with NSIS (`installer.nsi`, built natively with `makensis`, no Wine needed): welcome, licence, choose folder, install per user (no admin rights), desktop and Start-menu shortcuts, "Open AssetsVault now" on the finish page, an uninstaller listed in Settings > Apps. Publish it as a GitHub Release asset.
+- Note: Google sign-in needs a web origin, so the desktop app uses the emailed code.
+
+### 16. Supabase
 
 - Tables `households` and `household_access`, plus `members`, `assets`, `documents`, `identities`, `activity`, `emails`, `reports`, `approvals`, `categories`, each `(id, household_id, data jsonb)`.
 - Security-definer helpers: `current_email`, `is_household_member`, `current_member_id`, `is_household_admin`, `can_write_asset`. A `create_household` RPC that inserts the household, the access row and the first admin.
 - RLS on every table and on the storage bucket so no family can read or write another family's rows or files. Edge Functions `send-email` and `quarterly-summary` (Resend).
 
-### 16. Tests (run every phase; the full suite at least 5 times at the end)
+### 17. Tests (run every phase; the full suite at least 5 times at the end)
 
 - Jest unit and acceptance tests on `src/core` with a simulated clock and devices. Open the exports with real tools: `pdftotext` / `pdfinfo`, Python `openpyxl`, `unzip -t`.
 - RLS tests on a throw-away Postgres 16 with auth and storage stubs.
-- Browser end-to-end tests (Playwright, phone-sized 412 × 915) against the exported web build. Cover the home page design, demo sign-in, member tabs and totals, AC1–AC7 below, the main-page and Log out buttons on every page, identical category tiles, sign-in by code (wrong code rejected), Gmail sign-up with the sample-data card, offline reload with data intact, and no uncaught page errors.
+- Browser end-to-end tests (Playwright, phone-sized 412 × 915) against the exported web build. Cover the home page design, demo sign-in, member tabs and totals, AC1–AC7 below, the main-page and Log out buttons on every page, identical category tiles (18), a 360 px phone check with no sideways scrolling, switching language and currency and back, transfers by the head of household, sign-in by code (wrong code rejected), Gmail sign-up with the sample-data card, offline reload with data intact, and no uncaught page errors.
 - `scripts/test-all.sh N` runs type-check, Jest, RLS, web build and E2E N times and writes `test-results/summary.md`.
 
-### 17. Acceptance criteria
+### 18. Acceptance criteria
 
 1. Adding a member creates their tab at once; adding an asset updates the family total at once; a 60 / 40 joint asset is counted once.
 2. For every category: add, view and delete several documents. Files are encrypted at rest; a sample PDF opens in the viewer.
@@ -160,6 +168,6 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 6. The PDF opens in a PDF reader, the Excel file has one sheet per category, and the ZIP contains every document.
 7. Members' data is isolated by RLS; one family can never see another's.
 
-### 18. Deliverables
+### 19. Deliverables
 
-Source code, README (run, go live with Supabase / Resend / Google, tests, known limits), the test summary, and a hosted web preview with the demo family.
+Source code, the Windows installer, README (run, go live with Supabase / Resend / Google, tests, known limits), the test summary, and a hosted web preview with the demo family.

@@ -1,0 +1,61 @@
+{
+  "name": "assetsvault-desktop",
+  "productName": "AssetsVault",
+  "version": "1.0.0",
+  "description": "AssetsVault desktop app: every asset your family owns, and every paper that proves it.",
+  "author": "AssetsVault",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "copy-web": "node copy-web.js",
+    "start": "npm run copy-web && electron .",
+    "dist:win": "npm run copy-web && electron-builder --win dir --x64 && makensis -V2 installer.nsi",
+    "dist:mac": "npm run copy-web && electron-builder --mac dmg",
+    "dist:linux": "npm run copy-web && electron-builder --linux AppImage",
+    "dist:win-electron-builder": "npm run copy-web && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "37.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "app.assetsvault.desktop",
+    "productName": "AssetsVault",
+    "files": [
+      "main.js",
+      "web/**/*",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AssetsVault",
+      "artifactName": "AssetsVault-Setup-${version}.exe",
+      "license": "LICENSE.txt"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "icon.png",
+      "category": "public.app-category.finance"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "icon.png",
+      "category": "Finance"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/skalva-cyber/AssetsVault.git"
+  }
+}

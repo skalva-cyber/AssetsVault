@@ -100,26 +100,42 @@ export function utf8Decode(b: Uint8Array): string {
 }
 
 /** Indian digit grouping: 12,34,56,789 */
-export function formatMoney(value: number, currency = 'INR'): string {
-  const neg = value < 0;
-  const v = Math.round(Math.abs(value));
+/** Currencies a family can keep its vault in (and that single assets can be held in). */
+export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'CNY', 'SAR', 'CHF', 'ZAR', 'NZD', 'MYR'];
+const SYMBOLS: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'AED ', SGD: 'S$', CAD: 'C$', AUD: 'A$', JPY: '¥', CNY: 'CN¥', SAR: 'SAR ', CHF: 'CHF ', ZAR: 'R ', NZD: 'NZ$', MYR: 'RM ' };
+const ASCII: Record<string, string> = { INR: 'Rs. ', USD: '$', EUR: 'EUR ', GBP: 'GBP ', JPY: 'JPY ', CNY: 'CNY ' };
+
+let baseCurrency: () => string = () => 'INR';
+/** The vault service registers where the family's currency lives; amounts without a currency are shown in it. */
+export function useBaseCurrencyFrom(fn: () => string | undefined) {
+  baseCurrency = () => fn() ?? 'INR';
+}
+export function currentBaseCurrency(): string {
+  return baseCurrency();
+}
+export function currencySymbol(currency = baseCurrency()): string {
+  return (SYMBOLS[currency] ?? currency + ' ').trim();
+}
+
+function grouped(v: number, currency: string): string {
   const s = String(v);
-  let grouped: string;
-  if (currency === 'INR') {
-    if (s.length <= 3) grouped = s;
-    else {
-      const last3 = s.slice(-3);
-      const rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
-      grouped = `${rest},${last3}`;
-    }
-  } else grouped = s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const sym: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'AED ', SGD: 'S$' };
-  return `${neg ? '-' : ''}${sym[currency] ?? currency + ' '}${grouped}`;
+  if (currency !== 'INR') return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  if (s.length <= 3) return s;
+  // Indian grouping: 12,34,567
+  return `${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${s.slice(-3)}`;
+}
+
+export function formatMoney(value: number, currency = baseCurrency()): string {
+  const neg = value < 0;
+  return `${neg ? '-' : ''}${SYMBOLS[currency] ?? currency + ' '}${grouped(Math.round(Math.abs(value)), currency)}`;
 }
 
 /** Same as formatMoney but with an ASCII currency code; for PDF fonts lacking the ₹ glyph. */
-export function formatMoneyAscii(value: number, currency = 'INR'): string {
-  return formatMoney(value, currency).replace('₹', 'Rs. ').replace('€', 'EUR ').replace('£', 'GBP ');
+export function formatMoneyAscii(value: number, currency = baseCurrency()): string {
+  const neg = value < 0;
+  const sym = SYMBOLS[currency] ?? currency + ' ';
+  const prefix = ASCII[currency] ?? (/^[\x20-\x7e]*$/.test(sym) ? sym : currency + ' ');
+  return `${neg ? '-' : ''}${prefix}${grouped(Math.round(Math.abs(value)), currency)}`;
 }
 
 /** DD-MM-YYYY */

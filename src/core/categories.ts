@@ -132,6 +132,21 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
     ],
   },
   {
+    id: 'antique', label: 'Antiques', icon: '🏺', group: 'valuables',
+    docTypes: ['Photo', 'Appraisal / valuation certificate', 'Provenance / ownership history', 'Antiquity registration certificate', 'Bill / Invoice', 'Insurance', 'Inheritance document', 'Other'],
+    recommendedDocs: ['Photo', 'Appraisal / valuation certificate'],
+    fields: [
+      { key: 'itemType', label: 'Item', type: 'dropdown', options: ['Furniture', 'Painting / Artwork', 'Sculpture / Idol', 'Coins / Banknotes', 'Stamps', 'Clock', 'Silverware / Brassware', 'Ceramics / Porcelain', 'Textile / Carpet', 'Manuscript / Book', 'Jewellery (antique)', 'Other'] },
+      { key: 'period', label: 'Age or period (e.g. c. 1890, Mughal era)', type: 'text' },
+      { key: 'origin', label: 'Origin / maker', type: 'text' },
+      { key: 'material', label: 'Material', type: 'text' },
+      { key: 'condition', label: 'Condition', type: 'dropdown', options: ['Excellent', 'Good', 'Fair', 'Needs restoration'] },
+      { key: 'appraisedBy', label: 'Appraised by', type: 'text' },
+      { key: 'registration', label: 'Antiquity registration number (if any)', type: 'text', sensitive: true },
+      { key: 'location', label: 'Kept at', type: 'text' },
+    ],
+  },
+  {
     id: 'watch', label: 'Watches', icon: '⌚', group: 'valuables', docTypes: valuableDocs, recommendedDocs: ['Photo', 'Warranty card'],
     fields: [
       { key: 'brand', label: 'Brand', type: 'text', required: true },

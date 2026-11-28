@@ -434,12 +434,12 @@ await check('New user signs up with a Gmail address: code emailed, fresh details
   await id('tab-Lakshmi').waitFor();
 });
 
-await check('Add-asset screen: 17 category tiles (incl. Diamonds), all exactly the same size', async () => {
+await check('Add-asset screen: 18 category tiles (incl. Diamonds and Antiques), all exactly the same size', async () => {
   await nav('/asset/new');
   const tiles = page.locator('[data-testid^="cat-"]').filter({ visible: true });
   await id('cat-diamond').waitFor();
   const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-  assert(boxes.length === 17, `found ${boxes.length} tiles`);
+  assert(boxes.length === 18, `found ${boxes.length} tiles`);
   const sizes = new Set(boxes.map((b) => b.join('x')));
   assert(sizes.size === 1, `tiles differ in size: ${[...sizes].join(', ')}`);
   const icons = await page.locator('[data-testid^="cat-"] > div:first-child').filter({ visible: true }).evaluateAll((els) => [...new Set(els.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; }))]);
@@ -481,6 +481,67 @@ await check('Statement agent reads bank and demat statement emails and updates c
   // 3 automatic updates + Groww + ICICI = one grouped email about 5 changes, to every member.
   await page.getByTestId('mail-item').filter({ hasText: 'made 5 changes' }).first().waitFor({ timeout: 15000 });
   await id('go-main-page').click();
+});
+
+await check("Any family: 10 languages and the family's own currency", async () => {
+  const vis = (loc) => loc.filter({ visible: true }).first();
+  await nav('/');
+  const inrText = await id('family-total').innerText();
+  assert(inrText.startsWith('₹'), 'expected rupees first');
+  const inr = money(inrText);
+  await id('nav-settings').click();
+  await vis(page.getByText('Español', { exact: true })).click();
+  await vis(page.getByText('Volver a la página principal')).waitFor();
+  await vis(page.getByTestId('go-main-page')).click();
+  await vis(page.getByText('Patrimonio neto', { exact: false })).waitFor();
+  await vis(page.getByText('Agente de extractos')).waitFor();
+  await id('nav-settings').click();
+  await vis(page.getByTestId('base-currency').getByText('$ USD', { exact: true })).click();
+  await vis(page.getByTestId('go-main-page')).click();
+  const usdText = await vis(page.getByTestId('family-total')).innerText();
+  assert(usdText.startsWith('$'), `family total not in dollars: ${usdText}`);
+  assert(Math.abs(money(usdText) - inr / 84) < 2, `dollar total ${money(usdText)} != ${inr}/84`);
+  // Back to English and rupees for the remaining checks.
+  await id('nav-settings').click();
+  await vis(page.getByTestId('base-currency').getByText('₹ INR', { exact: true })).click();
+  await vis(page.getByText('English', { exact: true })).click();
+  await vis(page.getByText('Go back to main page')).waitFor();
+  await vis(page.getByTestId('go-main-page')).click();
+  assert(Math.abs(money(await vis(page.getByTestId('family-total')).innerText()) - inr) <= 1, 'rupee total changed after the round trip');
+});
+
+await check('The link opens properly on a phone: mobile viewport tag, no sideways scrolling on any main screen (360 px wide)', async () => {
+  const meta = await page.locator('meta[name="viewport"]').getAttribute('content');
+  assert(meta && meta.includes('width=device-width'), `viewport meta: ${meta}`);
+  await page.setViewportSize({ width: 360, height: 740 });
+  try {
+    for (const p of ['/', '/settings', '/search', '/statements', '/asset/new', '/reports', '/checklist']) {
+      await nav(p);
+      await page.waitForTimeout(400);
+      const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      assert(sw <= iw + 1, `${p} scrolls sideways on a phone (${sw} > ${iw})`);
+    }
+  } finally {
+    await page.setViewportSize({ width: 412, height: 915 });
+  }
+});
+
+await check('Head of household transfers all of a member\'s assets to another member in one step', async () => {
+  const vis = (loc) => loc.filter({ visible: true }).first();
+  await home();
+  const family = money(await id('family-total').innerText());
+  await id('tab-Arjun').click();
+  const arjun = money(await vis(page.getByTestId('member-total')).innerText());
+  assert(arjun > 0, 'Arjun should own something first');
+  await vis(page.getByTestId('member-card')).click();
+  await vis(page.getByTestId('transfer-all-to').getByText('Priya', { exact: true })).click();
+  await vis(page.getByTestId('transfer-all')).click();
+  await confirmOk();
+  await vis(page.getByText(/assets transferred to Priya/)).waitFor({ timeout: 10000 });
+  await home();
+  assert(money(await id('family-total').innerText()) === family, 'family total changed');
+  await id('tab-Arjun').click();
+  assert(money(await vis(page.getByTestId('member-total')).innerText()) === 0, 'Arjun still owns assets');
 });
 
 await check('No uncaught page errors', async () => {
