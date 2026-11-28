@@ -1,10 +1,10 @@
-# AssetsVault rebuild prompt
+# Prompt for creating AssetsVault
 
 Nov 28, 2026 · Srinivas Kalva
 
 ## How to use this prompt
 
-Copy everything under "The build prompt" into a coding assistant (for example Claude Code) in an empty folder. It describes the AssetsVault app exactly as built on 28-11-2026, so the result should match it screen for screen.
+This is the complete prompt, from start to finish, for building AssetsVault and everything delivered with it: the app (web, phone and Windows), tests, publishing, decks and the demo video. Copy everything under "The build prompt" into a coding assistant (for example Claude Code) in an empty folder. It describes the AssetsVault app exactly as built on 28-11-2026, so the result should match it screen for screen.
 
 - Attach the two home page design screenshots too, if you have them. The prompt asks for their illustrations to be used on the home page.
 - Ask for the phases one at a time. Ask the assistant to run the tests after each phase before moving on.
@@ -16,7 +16,7 @@ Build **AssetsVault**, a private mobile, web and desktop app where any family, a
 
 ### 1. Fixed rules (never break these)
 
-- Tracking only. No trading, payments, transfers or any money movement.
+- Tracking only. No trading, payments, money transfers or any money movement. (Handing an asset's record from one family member to another inside the vault is allowed; see Transfers.)
 - Financial assets only. No emergency contacts, doctors or medical information anywhere.
 - Every asset and every identity record must be able to hold any number of documents (PDFs, images, camera scans). This is a hard requirement.
 - Every add, update or delete of an asset, document, identity record or member emails ALL family members. There is also a quarterly summary email.
@@ -171,3 +171,24 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 ### 19. Deliverables
 
 Source code, the Windows installer, README (run, go live with Supabase / Resend / Google, tests, known limits), the test summary, and a hosted web preview with the demo family.
+
+### 20. Build order (do one phase at a time; run the tests after each)
+
+1. Project setup: Expo + TypeScript strict, Expo Router, Jest, the `Backend` interface and `MemoryBackend`, the categories file, sample data.
+2. Core service: households, members and roles, assets with joint ownership, documents (encrypted), identities, activity log, Recently deleted, transfers, currency and language settings. Unit tests for every rule.
+3. Emails: grouped change alerts, expiry reminders, quarterly summary (only when something was added or deleted) with the PDF. Tests with a simulated clock.
+4. Screens: home page from the design, sign-in by emailed code and Gmail, main page with tabs, member pages, asset add / view / edit with documents, the top bar on every page, settings, search, reminders, checklists, reports, exports and imports, the Dev Mailbox.
+5. Statement agent: parser, matcher, Gmail reader, demo inbox, the agent screen, and its format tests.
+6. Supabase: migrations with RLS, storage policies, Edge Functions, cron; RLS tests on a throw-away Postgres.
+7. Installable web app (PWA) and the browser end-to-end tests at phone size (412 × 915) plus a 360 px check.
+8. Desktop app and the Windows installer (section 15).
+9. Run `scripts/test-all.sh 5`; all five runs must pass. Save the summary as `docs/test-summary.md`.
+
+### 21. Publish and hand over
+
+- GitHub: push to a public repository (`main`). Add `vercel.json` so Vercel runs `npm ci` and `npm run build:web` and serves `dist/` with every route falling back to `index.html`. Import the repository in Vercel; every push to `main` deploys. Check that the live link opens properly on a phone (no sideways scrolling, mobile viewport tag). Do not connect a custom domain until the owner says so.
+- Windows installer: build `AssetsVault-Setup-<version>.exe` and attach it to a GitHub Release (tag `v1.0.0`) so the README can link to `releases/latest/download/AssetsVault-Setup-1.0.0.exe`. Mention that it is not code-signed (SmartScreen: More info > Run anyway).
+- README: what the app is, the file map, every feature, how to run it, go live with Supabase / Resend / Google, the desktop installer, publishing, tests, known limits.
+- Two PowerPoint decks built from real screenshots (phone 400 × 860 and desktop 1440 × 900): a mobile deck (about 23 slides) and a desktop deck (about 25 slides). Cover the problem, what the app does and does not do, the home page, sign-in, family and member tabs, the 18 categories (incl. Diamonds and Antiques), the document vault, emails, transfers, checklists and reminders, reports / exports / search, languages and currency, the Windows app, privacy, the statement agent (3–4 slides), how it is built, the test results, and next steps. Export each as PDF too.
+- A demo video under 5 minutes (use close to the full 5 minutes) with voice-over and on-screen captions, recorded from the real app: first what the app is and that it is for any family anywhere, where it runs (web, phone, Windows installer creating its own desktop app), then every feature (member tabs, minors, 18 categories incl. Antiques, documents, loans, transfers by the head of household, change emails, checklists and nominee readiness, reminders and the quarterly rule, exports, search / restore / activity, second-admin approval, 10 languages, family currency, privacy), then the phone, then the statement agent, ending with a concluding statement. Provide the mp4 for uploading to Loom and a timed script for recording it in your own voice.
+- Docs: this prompt, a Lovable version of it, and a publish-and-Loom guide.
