@@ -46,6 +46,12 @@ describe('Quick add from one sentence', () => {
 });
 
 describe('Fill from a document', () => {
+  test('"22 carat gold chain" is jewellery, not a diamond', () => {
+    const r = parseQuickAdd('Gold chain 40 grams 22 carat worth 3 lakh for Lakshmi', cats, []);
+    expect(r.categoryId).toBe('jewelry');
+    expect(r.currentValue).toBe(300000);
+    expect(r.fields).toMatchObject({ weight: 40, purity: '22K', metal: 'Gold' });
+  });
   test('vehicle RC', () => {
     const r = guessFromDocumentText('FORM 23\nCERTIFICATE OF REGISTRATION\nRegn. No: TS 09 EK 4321\nDate of Reg: 14/02/2019\nMaker\'s Name: HONDA CITY VX\nChassis No: MA1234', cats, []);
     expect(r.categoryId).toBe('vehicle');

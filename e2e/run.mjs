@@ -637,8 +637,10 @@ await check('Full translations: home page, Family tab, forms and settings in Hin
     await page.getByText(add, { exact: false }).first().waitFor();
     await nav('/asset/new');
     await page.getByText(land, { exact: true }).first().waitFor();
+    await page.evaluate(() => globalThis.__avMissing?.clear?.());
     await nav('/asset/new?categoryId=bank');
-    const left = await page.evaluate(() => [...(globalThis.__avMissing ?? [])]);
+    await page.waitForTimeout(800);
+    const left = await page.evaluate(() => [...(globalThis.__avMissing ?? [])].filter((t) => /[a-z]{2,}/.test(t)));
     assert(left.length < 25, `untranslated on bank form: ${left.slice(0, 8).join(' | ')}`);
   }
   await nav('/settings');

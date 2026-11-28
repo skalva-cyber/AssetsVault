@@ -142,7 +142,7 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
       {prefill?.found.length || sourceFile ? (
         <Card testID="prefill-note">
           <T bold>✨ We filled in what we could understand. Please check every field before saving.</T>
-          {prefill?.found.length ? <T sub>{prefill.found.join(' · ')}</T> : null}
+          {prefill?.found.length ? <T sub>{prefill.found.map((x) => x.replace(/^(\w+): /, (m, k) => `${category.fields.find((f) => f.key === k)?.label ?? k}: `)).join(' · ')}</T> : null}
           {sourceFile ? <T sub>{trf('The document “{file}” will be attached when you save.', { file: sourceFile.name })}</T> : null}
         </Card>
       ) : null}

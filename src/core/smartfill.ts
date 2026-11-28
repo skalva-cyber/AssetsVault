@@ -80,6 +80,8 @@ const CATEGORY_WORDS: [string, RegExp][] = [
 
 export function guessCategory(text: string, categories: CategoryDef[]): string | undefined {
   const ids = new Set(categories.map((c) => c.id));
+  // "22 carat gold chain" is jewellery, not a diamond: gold / silver / grams win unless a diamond is named.
+  if (ids.has('jewelry') && /\b(gold|silver|grams?|gms?|chain|necklace|bangles?|sona|chandi)\b/i.test(text) && !/\b(diamond|solitaire|gia|igi)\b/i.test(text)) return 'jewelry';
   for (const [id, re] of CATEGORY_WORDS) if (ids.has(id) && re.test(text)) return id;
   const low = text.toLowerCase();
   const custom = categories.find((c) => low.includes(c.label.toLowerCase()) || low.includes(c.label.toLowerCase().replace(/s$/, '')));
@@ -128,7 +130,7 @@ export function parseQuickAdd(sentence: string, categories: CategoryDef[], membe
   title = cap(title.replace(/\s{2,}/g, ' ')) || 'New asset';
   const weight = text.match(/(\d+(?:\.\d+)?)\s*(?:grams?|gms?|g)\b/i);
   const carat = text.match(/(\d+(?:\.\d+)?)\s*(?:carats?|ct)\b/i);
-  const purity = text.match(/\b(24|22|18|14)\s*(?:k|kt|carat gold|karat)\b/i);
+  const purity = text.match(/\b(24|22|18|14)\s*(?:k|kt|carats?|karats?)\b/i);
   const last4 = text.match(/(?:ending|ends with|last four|last 4|xx+|\*+)\s*(\d{4})\b/i);
   const reg = text.match(/\b([A-Z]{2}\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{3,4})\b/i);
   const area = text.match(/(\d+(?:\.\d+)?)\s*(acres?|guntas?|cents?|sq ?ft|square feet)\b/i);
