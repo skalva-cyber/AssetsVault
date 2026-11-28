@@ -20,8 +20,8 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
 | `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 20-slide deck with phone screenshots, including the statement agent |
 | `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 22-slide deck for the desktop version, including the statement agent |
-| `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated video of the statement agent (voice + captions) |
-| `media/AssetsVault-walkthrough.mp4` | 2-minute captioned tour of the whole app |
+| `media/AssetsVault-walkthrough.mp4` | 3 min 57 s narrated demo (voice + captions): what the app is, every feature, laptop / web / phone, then the statement agent |
+| `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
 Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd

@@ -2,7 +2,7 @@
 
 Nov 28, 2026 · Srinivas Kalva
 
-The app is live at https://assetsvault.vercel.app (published from GitHub, `skalva-cyber/AssetsVault`). Two walkthrough videos are in `media/`: `AssetsVault-statement-agent-walkthrough.mp4` (4 min 20 s, voice narration and captions, focused on the statement agent) and the earlier general tour `AssetsVault-walkthrough.mp4` (2 min 14 s, captions only).
+The app is live at https://assetsvault.vercel.app (published from GitHub, `skalva-cyber/AssetsVault`). Two narrated videos (voice and captions) are in `media/`: `AssetsVault-walkthrough.mp4` (3 min 57 s: what the app is, every feature, laptop / web / phone, then the statement agent) and `AssetsVault-statement-agent-walkthrough.mp4` (4 min 20 s, the agent only).
 
 ## Option A: GitHub + Vercel (recommended for the app already built)
 
@@ -43,27 +43,24 @@ Use this only for a version you build in Lovable with the four Lovable prompts. 
 3. If you change anything later, click Publish > Update so the live site picks it up.
 4. Optional: connect GitHub from Lovable (GitHub > Connect) to keep a copy of the code, and deploy that repository on Vercel exactly as in Option A.
 
-## Loom: statement agent demo (under 5 minutes)
+## Loom demo (under 5 minutes)
 
-The ready-made video is `media/AssetsVault-statement-agent-walkthrough.mp4`: 4 min 20 s, with a voice-over and on-screen captions. The voice is computer-generated (an English text-to-speech voice), so you may prefer to record your own using the script below.
+The ready-made video is `media/AssetsVault-walkthrough.mp4`: 3 min 57 s with a voice-over and on-screen captions. It explains the app first, then every feature, shows it on a laptop and on a phone, and ends with the statement agent. The voice is computer-generated (an English text-to-speech voice), so you may prefer to record your own using the script below. `media/AssetsVault-statement-agent-walkthrough.mp4` is a longer look at the agent alone.
 
-- **Quickest:** in Loom (loom.com), click New video > Upload a video and choose that mp4. Title it "AssetsVault: statement agent demo", then Share > Copy link.
-- **Your own voice:** install the Loom desktop app or Chrome extension, pick "Screen and camera", open https://assetsvault.vercel.app in a full-size window, and follow the script. Do one practice run first. Each run of "Try the demo family" starts fresh, so you can repeat it.
+- **Quickest:** in Loom (loom.com), click New video > Upload a video and choose the mp4. Title it "AssetsVault demo", then Share > Copy link.
+- **Your own voice:** install the Loom desktop app or Chrome extension, pick "Screen and camera", open https://assetsvault.vercel.app in a full-size window, and follow the script. For the phone part, open the same address on your phone, or use the browser's device toolbar (F12 > phone icon).
 
 Before recording: log out, close other tabs, set the browser zoom to 100%, and turn on Do Not Disturb.
 
 | Time | On screen | What to say |
 | --- | --- | --- |
-| 0:00–0:15 | Home page | "This is AssetsVault. This short video is about the statement agent: it reads the statement emails your banks and stock brokers send, and updates closing balances in the vault." |
-| 0:15–0:35 | "Try the demo family". Family tab, then Ravi's tab, scroll to SBI Savings | "Here is the Kumar demo family, net worth about three crore seven lakh. Ravi's SBI savings shows four lakh twenty-five thousand. Someone typed that by hand and it's out of date." |
-| 0:35–1:10 | Main page > Statement agent | "The agent looks only for statements from banks, brokers and CDSL or NSDL. It is read-only: it never sends, changes or deletes email, and never moves money. On the live site you connect Gmail read-only; the demo uses a sample inbox of eight emails. Automatic updates only happen when the bank and the account number both match." |
-| 1:10–1:25 | Check emails now | "Eight emails read. Three balances updated straight away, and three need a quick look." |
-| 1:25–2:00 | Needs you: Kotak, ICICI, Groww | "Kotak: there's no Kotak account in the vault, so it asks which account this is. ICICI: the PDF is password-protected, so it asks me to type the balance. Groww: there's no client ID in the email, so it waits for my OK." |
-| 2:00–2:40 | Update Groww demat. Type 51234.50 for ICICI, Update. Ignore Kotak | "One tap updates Groww. For ICICI I open the statement and type the closing balance. Kotak isn't ours, so I ignore it." |
-| 2:40–3:10 | History, scroll down | "History shows SBI, HDFC and Zerodha were updated automatically, with old and new values. An older September SBI statement was skipped: it never overwrites a newer balance. Promotions are ignored, and only the figures are kept." |
-| 3:10–3:35 | Check emails now again; paste an HDFC statement, Read pasted text | "Checking again finds nothing new: each email is read once. A statement from another inbox can be pasted or uploaded as a PDF." |
-| 3:35–4:00 | Main page total, Ravi's SBI Savings | "The family net worth has gone up and nobody typed a balance. Ravi's SBI account now shows four lakh thirty-eight thousand, from the 31 October statement." |
-| 4:00–4:20 | Mailbox, then Quarterly reports | "Every change is emailed to all family members, with account numbers masked. And the quarterly summary goes out on 1 January, April, July and October, but only when something was added or deleted that quarter. No changes, no email." |
-| 4:20–4:30 | Family tab | "That's the statement agent: Gmail in, closing balances out, and the whole family kept informed." |
+| 0:00–0:50 | Home page, scroll to the categories | "This is AssetsVault: a private vault where an Indian family records every asset it owns, and every paper that proves it. It runs everywhere: on your laptop in any browser, on the web at assetsvault.vercel.app, and on your mobile phone, where it installs like an app and works offline. It is for tracking only: no trading, no payments, no money moves. There are 17 kinds of assets, plus categories you create." |
+| 0:50–1:15 | "Try the demo family". Family tab, scroll | "Signing in is a 6-digit code sent to your email, or continue with Gmail. The family tab shows the consolidated net worth, with joint assets counted once by share, then totals by member and category, and reminders coming up." |
+| 1:15–1:40 | Ravi's tab, then Lakshmi > diamond ring | "Every member has a tab with their email, driving licence, passport and assets. Each asset keeps its documents, encrypted on the device, and missing papers are flagged." |
+| 1:40–2:05 | Mailbox, Documents checklist, Reminders | "Add, edit or delete anything and every family member is emailed at once. The checklist shows what's missing; reminders cover premiums, loan dues, and licence and passport expiry." |
+| 2:05–2:25 | Quarterly reports, Export | "Every quarter all members get a summary, but only if something was added or deleted. Everything exports as PDF, Excel, CSV, a backup or a ZIP of every document." |
+| 2:25–2:45 | The same site on a phone | "Here's the same vault on a phone. On Android or iPhone, add it to the home screen and it opens like an app, even offline." |
+| 2:45–3:40 | Statement agent > Check emails now > Needs you > Update Groww, type ICICI balance, Ignore Kotak > History > Check again | "The newest feature is the statement agent. It reads the statements your banks and brokers email you, with read-only Gmail access, and updates closing balances. Eight emails read: three updated straight away, three need a look. When it isn't sure, it asks. It never goes backwards: older statements are skipped, and nothing is read twice." |
+| 3:40–3:57 | Main page total | "The family net worth has gone up and every member was emailed, without typing a single balance. AssetsVault: on your laptop, on the web, and on your phone." |
 
 After recording: in Loom, trim the start and end, then Share > Copy link. Check the link opens in a private browser window before sending it.
