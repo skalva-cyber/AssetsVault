@@ -133,7 +133,7 @@ Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsV
 ## Tests
 
 ```bash
-npm test             # 151 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 152 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
 npm run build:web && npm run e2e   # 36 end-to-end checks in Chromium against the real web build (incl. a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
 ```

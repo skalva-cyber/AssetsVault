@@ -26,7 +26,7 @@ This publishes the tested AssetsVault app at a public address such as `assetsvau
 
 **3. Check it before you send the link**
 
-- Open the address on your phone and your computer. Tap "Try the demo family" and check the totals show ₹3,07,37,000.
+- Open the address on your phone and your computer. Tap "Try the demo family" and check the totals show ₹3,10,00,000.
 - On Chrome or Edge, an "Install the app" button appears on the home page (iPhone: Share > Add to Home Screen).
 - Any later change: replace the files in the folder, then in GitHub Desktop click Commit and Push. Vercel republishes automatically.
 

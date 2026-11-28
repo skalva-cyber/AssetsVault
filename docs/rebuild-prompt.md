@@ -12,7 +12,7 @@ This is the complete prompt, from start to finish, for building AssetsVault and 
 
 ## The build prompt
 
-Build **AssetsVault**, a private mobile, web and desktop app where any family, anywhere in the world, records every asset it owns, with copies of every document that proves ownership. The sample family is Indian, so INR with Indian digit grouping (₹3,07,37,000), dates as DD-MM-YYYY and times in IST are the defaults, but each family picks its own base currency (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR; international grouping for non-rupee currencies; totals convert at the family's own rates and switching currency rebases the rates without changing any value) and each device picks one of 10 languages (English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português, 中文) on the home page or in Settings. Translate every screen: headings, buttons, hints, toasts, category names, field labels, dropdown options and document types (a phrase table plus `{placeholder}` patterns, falling back to English; user data and emails stay as typed). A test checks every category, field, option and document type has all 9 translations and that placeholders match.
+Build **AssetsVault**, a private mobile, web and desktop app where any family, anywhere in the world, records every asset it owns, with copies of every document that proves ownership. The sample family is Indian, so INR with Indian digit grouping (₹3,10,00,000), dates as DD-MM-YYYY and times in IST are the defaults, but each family picks its own base currency (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR; international grouping for non-rupee currencies; totals convert at the family's own rates and switching currency rebases the rates without changing any value) and each device picks one of 10 languages (English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português, 中文) on the home page or in Settings. Translate every screen: headings, buttons, hints, toasts, category names, field labels, dropdown options and document types (a phrase table plus `{placeholder}` patterns, falling back to English; user data and emails stay as typed). A test checks every category, field, option and document type has all 9 translations and that placeholders match.
 
 ### 1. Fixed rules (never break these)
 
@@ -115,8 +115,9 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 
 - "Try the demo family" (offline mode) signs in as ravi@example.com to the "Kumar family" and seeds it the first time.
 - Members: Ravi (Husband, admin), Lakshmi (Wife, admin), Arjun (Son, adult), Priya (Daughter, adult), Kiran (Son, minor, no email), Meera (Daughter, minor with email), Rohan (Son, minor).
-- At least one asset in every category, including a joint 50/50 locker linked to the jewellery, an SBI account with an FD, a loan with a repayment, and a GIA-certified 0.90 ct F VS1 solitaire diamond ring for Lakshmi (₹4,50,000). Add sample PDF documents and photos (21 in total) plus licence and passport records.
-- The family total must come to ₹3,07,37,000.
+- At least one asset in every category, including a joint 50/50 locker linked to the jewellery, an SBI account with an FD, a loan with a repayment, and a GIA-certified 0.90 ct F VS1 solitaire diamond ring for Lakshmi (₹4,50,000). an inherited Tanjore painting (Antiques, ₹2,63,000) with a valuation certificate and photo. Add sample PDF documents and photos (23 in total) plus licence and passport records.
+- Show the newer features already in use: guided setup marked done with every kind ticked, a nominee (Venkat Rao, brother) with a 90-day inactivity check and where the papers are kept, and a monthly backup reminder whose last backup was 40 days ago (so "Time for a backup" shows).
+- The family total must come to ₹3,10,00,000.
 - An empty vault shows a "Load sample data" card on the Family tab that seeds the same data around the signed-in admin.
 
 ### 12. Other features
