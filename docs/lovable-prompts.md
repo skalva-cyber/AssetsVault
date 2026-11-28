@@ -133,7 +133,15 @@ STATEMENT AGENT (admins only, a "Statement agent" page linked from the Family ta
 
 OTHER PAGES:
 - Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), Search (assets, documents, document numbers; never sensitive fields), Activity log (family and per member), Recently deleted.
-- Settings: FX rates, second-admin threshold, theme (light / dark / system), language labels (English, Hindi, Telugu, Tamil, Kannada), privacy note (DPDP Act 2023: data used only to track the family's assets), Export my data, Log out.
+- Settings: FX rates, second-admin threshold, theme (light / dark / system), language for EVERY screen, form, field and option (English, Hindi, Telugu, Tamil, Kannada, Spanish, French, German, Portuguese, Chinese; also a picker on the home page), privacy note (DPDP Act 2023: data used only to track the family's assets), Export my data, Log out.
+
+EASIER TO USE:
+- Guided setup (`/setup`, offered on the Family tab when an admin's vault has fewer than 3 assets): step 1 who is in the family (name, relation chips, child toggle, email, "Add this person"), step 2 tick the kinds of assets the family has, step 3 "Say it or snap a document" or "I will do it later". Save the ticked kinds; the Family tab shows a "Still to add" card with one chip per kind not yet recorded.
+- Quick add card at the top of Add asset: one sentence ("Gold chain 40 grams 22 carat worth 3 lakh for Lakshmi") is parsed on the device into category, owner, title, value (lakh / crore / k / million), weight, purity (k, kt, carat), metal, type, numbers and dates; a Speak button uses the browser's speech recognition when available. The form opens pre-filled with a note listing what was understood; nothing is saved until the user checks and saves.
+- Snap a document / Upload a PDF or photo: read PDF text on the device (pdf-lib / pdf.js) or OCR photos (Tesseract.js from a CDN), guess the category and document type (RC, policy, sale deed, patta, passbook, GIA / IGI report, bill), pre-fill the form, and attach the file to the asset on save with its number and dates.
+- Simple mode (Settings toggle): larger text and buttons, only Add asset, Say it, Snap a document and "Ask family for help" (opens an email to the other adults); extra shortcuts hidden.
+- Nominee hand-over (`/handover`, admins): nominees (name, relation, email), "Tell nominees if no admin opens the app for" Off / 60 / 90 / 180 days, where the pack and original papers are kept, a note. Record each admin opening; when the limit passes, email the nominees where the papers are (server cron in cloud mode). "Make hand-over pack" builds one self-contained HTML file (optionally with document copies) encrypted with AES-256-GCM from a passphrase (PBKDF2); it opens offline in any browser only with that passphrase.
+- Backup reminder (Settings: Off / Month / 3 months): the Family tab shows "Time for a backup" with a one-tap encrypted JSON backup; mark it done only when the file was actually saved or shared.
 
 EXPORTS / IMPORTS (per member, per category or whole family): PDF statement; Excel with a Summary sheet, one sheet per category and a Members sheet; CSV (protect against formula injection); JSON backup including documents (optionally passphrase-encrypted); ZIP of all documents as Member/Category/Asset/file with a Joint folder and INDEX.csv. Import a JSON backup and an Excel template.
 
@@ -151,6 +159,7 @@ FINAL CHECKS (fix anything that fails, then tell me the results):
 6. The PDF, Excel and ZIP exports open correctly and the ZIP has every document.
 7. A user from another family cannot see or open anything of this family (test with two accounts).
 9. The quarterly job sends no email for a quarter with no additions or deletions.
+11. Guided setup, quick add from one sentence, an RC PDF pre-filling the form, simple mode and the sealed hand-over pack all work, and Hindi / Spanish show no English labels.
 10. The statement agent updates the demo SBI, HDFC and Zerodha balances automatically, leaves Groww for review, asks for the balance of the locked ICICI PDF, and reads nothing twice.
 8. Every signed-in page shows "Go back to main page" and "Log out"; the category tiles are all the same size; it works at 375px phone width and on desktop with no horizontal scrolling.
 ```

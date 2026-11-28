@@ -22,9 +22,9 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
 | `desktop/` | Desktop app (Electron) and the Windows setup script `installer.nsi` |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
-| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 23-slide deck with phone screenshots: any family, transfers, Antiques, languages and currency, the Windows app, and the statement agent |
-| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 25-slide deck for the desktop version, incl. the Windows installer, transfers, languages and the statement agent |
-| `media/AssetsVault-walkthrough.mp4` | 4 min 50 s narrated demo (voice + captions): what the app is, where it runs (web, phone, Windows installer), every feature incl. Antiques, transfers, 10 languages and the family's own currency, then the statement agent and a concluding statement |
+| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 26-slide deck with phone screenshots: any family, transfers, Antiques, full translations, guided setup, say-or-snap quick add, simple mode, nominee hand-over, the Windows app, and the statement agent |
+| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 29-slide deck for the desktop version, incl. the easier-to-use features, the Windows installer, transfers, languages and the statement agent |
+| `media/AssetsVault-walkthrough.mp4` | 4 min 22 s narrated demo (voice + captions): what the app is, where it runs (web, phone, Windows installer), every feature incl. Antiques, transfers, every screen in 10 languages and the family's own currency, the easier-to-use features on a phone (3-step setup, say or type one sentence, snap a document, simple mode, nominee hand-over, backup reminder), then the statement agent and a concluding statement |
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
@@ -48,7 +48,14 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 - **Document vault on every asset and identity record**: unlimited PDFs / images / camera scans (crop), multi-page scan → one PDF, document type per category, number, issue / expiry dates, notes. 25 MB per file. **Encrypted on the device with AES-256-GCM** before upload; the server only stores ciphertext; downloads go through 60-second signed URLs. "Missing documents" badges and a Document Checklist screen.
 - **Joint ownership** with % (must total 100%); joint assets counted once in the family total. Reassign between members.
 - **Transfers by the head of household**: on any asset, "Transfer to another member" hands the whole asset (details, documents and history) to someone else in one tap. On a member's page, "Transfer all of X's assets" moves everything that member owns at once (e.g. after a marriage, a move abroad or a succession); joint owners keep their share. Nothing is retyped, and every member is emailed.
-- **Any family, any language, any currency**: labels in English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português and 中文 (each member picks their own in Settings). The family picks its own **base currency** (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR); all totals convert at the family's own rates, with Indian digit grouping only for rupees.
+- **Any family, any language, any currency**: **every screen, form, field and option** is translated into English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português and 中文 (each device picks its own in Settings or on the home page; demo data and emails stay as typed / in English). The family picks its own **base currency** (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR); all totals convert at the family's own rates, with Indian digit grouping only for rupees.
+- **Easier to use**:
+  - **Guided setup** (Settings > Guided setup, offered on an empty vault): 3 steps (who is in your family, what kinds of assets you own, add the first one). The Family tab then shows a **"Still to add"** list until each kind is recorded.
+  - **Quick add**: type or **say** one sentence ("Gold chain 40 grams 22 carat worth 3 lakh for Lakshmi") and the form fills itself: category, owner, value, weight, purity and more. Voice uses the browser's speech recognition (Chrome / Edge).
+  - **Snap or upload a document**: a photo or PDF of an RC, policy, sale deed, patta, passbook, GIA / IGI report or bill is read on the device (PDF text, or OCR for photos), the form is pre-filled, and the document is attached on save. You always check before saving.
+  - **Simple mode** (Settings): bigger text and buttons, only the essentials, plus **Say it**, **Snap a document** and **Ask family for help** (emails the other adults).
+  - **Nominee hand-over** (Settings, admins): nominees, where the papers are kept, and an **inactivity check** (60 / 90 / 180 days without an admin opening the app). A **sealed hand-over pack** is one HTML file that opens in any browser, offline, only with your passphrase (AES-256-GCM).
+  - **Backup reminder**: every month or 3 months the Family tab reminds you to save the encrypted backup (to Google Drive, OneDrive or a pen drive).
 - **Driving licence and passport** per member (+ copies), masked numbers, expiry reminders emailed at 6, 3 and 1 month.
 - **Emails**: every add / update / delete of an asset, document, identity or member emails **all members** (minors via their guardians). One person's edits are grouped: an email goes out once that person has made **no further edits for 45 seconds** (so always within 1 minute of the last change), and a batch never waits more than 10 minutes. Emails never contain full account / ID numbers or document images. Failed sends retry 3 times, then show to admins. Delete alerts and the quarterly summary cannot be turned off.
 - **Quarterly summary** on 1 Jan / Apr / Jul / Oct at 09:00 IST: assets and documents added / deleted last quarter, grouped by member and category, with values, who did it, family net worth and change since last quarter, **PDF attached**, past reports kept in the app. **Sent only when something was added or deleted that quarter**; a quiet quarter is saved in the app as "No changes this quarter" but nobody is emailed. Can be run manually (Reports > Run now).
@@ -126,12 +133,25 @@ Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsV
 ## Tests
 
 ```bash
-npm test             # 122 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 151 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
-npm run build:web && npm run e2e   # 30 end-to-end checks in Chromium against the real web build (incl. a 360 px phone check, languages, currency and transfers)
+npm run build:web && npm run e2e   # 36 end-to-end checks in Chromium against the real web build (incl. a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
 ```
 
 ## Known limits
+- **Translations** were written by hand for every screen; emails, PDFs and Excel exports are still in English, and demo data is not translated. Native speakers should review the wording before launch.
+- **Document reading** uses PDF text on the device and Tesseract OCR (loaded from a CDN) for photos; blurred photos or scanned PDFs may only fill a few fields. **Voice** needs Chrome or Edge.
+- The **inactivity check** and **unattended statement agent** need a server job (Supabase cron) to email nominees or read Gmail when nobody opens the app; in this build they run when the app is opened. **Google Drive / OneDrive backup** saves a file you then put there yourself; direct upload needs a Google / Microsoft client ID.
+
+### Needs your own accounts before going live
+| What | Why |
+| --- | --- |
+| Supabase project (URL + anon key) and Resend API key | Real email codes, cloud storage and real family emails |
+| Google Cloud client ID (Gmail read-only, Drive) | "Continue with Gmail", the statement agent on a real inbox, direct Drive backup |
+| Supabase cron (or any server) | Daily statement check, nominee inactivity emails, quarterly summary |
+| GitHub Release v1.0.0 with `AssetsVault-Setup-1.0.0.exe` | The download link above |
+| Code-signing certificate; Apple and Google Play developer accounts | No SmartScreen warning; store apps for iPhone and Android |
+| Domain (getassetsvault.com) | Point it at Vercel when you are ready |
 - Camera "auto-crop" uses the system crop step after capture; automatic edge detection needs a native document-scanner module (e.g. `react-native-document-scanner-plugin`) in a custom dev build.
 - The Supabase adapter and Edge Functions are written against the documented APIs but were not run against a live Supabase project (no credentials were provided). The SQL and RLS policies were tested on real Postgres.
 - The statement agent runs in the browser while the app is open (on opening its page or on demand). A fully unattended daily run needs a server job holding a Gmail refresh token, which also needs Google's verification for the restricted Gmail scope. Statements that are scanned images, or PDFs whose fonts don't expose text, can't be read automatically; the agent then asks for the balance.
