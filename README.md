@@ -18,8 +18,8 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/lovable-prompts.md` | Four prompts to rebuild the app in Lovable |
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
-| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 19-slide deck with phone screenshots, including the statement agent |
-| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 21-slide deck for the desktop version, including the statement agent |
+| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 20-slide deck with phone screenshots, including the statement agent |
+| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 22-slide deck for the desktop version, including the statement agent |
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated video of the statement agent (voice + captions) |
 | `media/AssetsVault-walkthrough.mp4` | 2-minute captioned tour of the whole app |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
