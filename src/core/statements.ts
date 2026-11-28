@@ -217,40 +217,95 @@ function iso(y: number, mo: number, d: number) {
 const DATE_RE = /(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-/ ]?(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*[-/, ]+\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4})/i;
 
 /** An Indian or international amount with a currency sign, comma grouping or decimals. Returns rupees. */
-const AMOUNT_RE = /(?:(₹|rs\.?|inr)\s*)?(-)?\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)\s*(cr|dr|lakh|lakhs|crore|crores)?(?![\d/-])/gi;
+// The lookahead stops a date such as 31.10.2026 or 31-10-2026 being read as 31.10 or 31.
+const AMOUNT_RE = /(?:(₹|rs\.?|inr)\s*)?(-)?\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)\s*(cr|dr|lakh|lakhs|crore|crores)?(?:\/-)?\.?(?![\d/-]|\.\d|,\d|[a-z])/gi;
 
-function firstAmountAfter(text: string, from: number, window = 90): number | undefined {
-  const seg = text.slice(from, from + window);
+function amountsIn(seg: string, kind: StatementKind): { value: number; index: number }[] {
+  const out: { value: number; index: number }[] = [];
   AMOUNT_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = AMOUNT_RE.exec(seg))) {
     const [, cur, minus, num, suffix] = m;
-    const before = seg.slice(Math.max(0, m.index - 1), m.index);
-    if (/[\d/-]/.test(before) && !cur) continue;
+    // The character just before the match (a match may start with spaces, which count as a gap).
+    const before = /^\s/.test(m[0]) ? ' ' : seg.slice(Math.max(0, m.index - 1), m.index);
+    if (/[\d/.-]/.test(before) && !cur) continue;
     const hasSign = !!cur || num.includes(',') || num.includes('.');
     if (!hasSign) continue; // bare numbers are usually dates, counts or account numbers
     let v = parseFloat(num.replace(/,/g, ''));
     const sfx = (suffix ?? '').toLowerCase();
     if (sfx.startsWith('lakh')) v *= 100_000;
-    if (sfx.startsWith('crore')) v *= 10_000_000;
+    // "Cr" means credit on a bank statement, but crore on a portfolio statement (₹1.25 Cr).
+    if (sfx.startsWith('crore') || (sfx === 'cr' && kind === 'demat')) v *= 10_000_000;
     if (minus || sfx === 'dr') v = -v;
-    if (Number.isFinite(v)) return Math.round(v * 100) / 100;
+    if (Number.isFinite(v)) out.push({ value: Math.round(v * 100) / 100, index: m.index });
   }
-  return undefined;
+  return out;
+}
+
+function firstAmountAfter(text: string, from: number, kind: StatementKind, window = 90): number | undefined {
+  return amountsIn(text.slice(from, from + window), kind)[0]?.value;
+}
+
+/**
+ * Summary tables put the labels on one line and the figures on the next, e.g.
+ * "Opening Balance  Dr Count  Cr Count  Debits  Credits  Closing Bal" then "2,10,000.00  12  8  45,000.00  61,940.15  2,26,940.15".
+ * Read the figure in the same column as the label.
+ */
+/** Returns the figure, undefined when this isn't a table, or null for a table whose columns can't be lined up (skip it rather than guess). */
+function amountInTable(text: string, labelIdx: number, label: string, kind: StatementKind): number | null | undefined {
+  const lineStart = text.lastIndexOf('\n', labelIdx) + 1;
+  const lineEnd = text.indexOf('\n', labelIdx);
+  if (lineEnd < 0) return undefined;
+  const header = text.slice(lineStart, lineEnd);
+  if (!/opening|debit|credit|withdraw|deposit|\bdate\b/i.test(header.slice(0, labelIdx - lineStart))) return undefined;
+  // A figure on the same line after the label means it isn't a header row.
+  if (amountsIn(header.slice(labelIdx - lineStart + label.length), kind).length) return undefined;
+  const rest = text.slice(lineEnd + 1);
+  // A transaction table (Date ... Balance): the closing balance is the balance on the last dated row.
+  if (/\bdate\b/i.test(header)) {
+    const rows = rest.split('\n').map((l) => l.trim()).filter(Boolean);
+    let last: string | undefined;
+    for (const r of rows) {
+      if (new RegExp('^' + DATE_RE.source, 'i').test(r)) last = r;
+      else if (last) break;
+    }
+    return last ? (amountsIn(last, kind).slice(-1)[0]?.value ?? null) : null;
+  }
+  const valuesLine = rest.split('\n').find((l) => l.trim()) ?? '';
+  const cols = header.split(/\s{2,}|\t|\|/).map((c) => c.trim()).filter(Boolean);
+  const cells = valuesLine.split(/\s{2,}|\t|\|/).map((c) => c.trim()).filter(Boolean);
+  const col = cols.findIndex((c) => c.toLowerCase().includes(label));
+  if (cols.length > 1 && col >= 0 && cols.length === cells.length) return amountsIn(` ${cells[col]}`, kind)[0]?.value ?? null;
+  // Columns not separable: when the label ends the header row, the closing figure ends the next row.
+  if (/[a-z.]\s*$/i.test(header) && header.trim().toLowerCase().replace(/[.:\s]+$/, '').endsWith(label)) return amountsIn(valuesLine, kind).slice(-1)[0]?.value ?? null;
+  return null;
 }
 
 const BANK_LABELS = ['closing balance', 'closing bal', 'clos bal', 'balance as on', 'balance as of', 'available balance', 'avl bal', 'avbl bal', 'ledger balance', 'total balance'];
-const DEMAT_LABELS = ['total portfolio value', 'portfolio value', 'total value of holdings', 'holdings value', 'holding value', 'total holding value', 'total market value', 'market value of holdings', 'consolidated portfolio valuation', 'total value', 'current value', 'net asset value'];
+const DEMAT_LABELS = ['total portfolio value', 'account value', 'net worth', 'closing value', 'total holdings value', 'portfolio value', 'total value of holdings', 'holdings value', 'holding value', 'total holding value', 'total market value', 'market value of holdings', 'consolidated portfolio valuation', 'total value', 'current value', 'net asset value'];
 
-function findLabelledAmount(text: string, labels: string[]): { value: number; label: string } | undefined {
+function findLabelledAmount(text: string, labels: string[], kind: StatementKind): { value: number; label: string } | undefined {
   const lower = text.toLowerCase();
-  for (const label of labels) {
-    // The last occurrence is the closing figure on most statements (opening ... closing).
-    let idx = lower.lastIndexOf(label);
-    while (idx >= 0) {
-      const v = firstAmountAfter(text, idx + label.length);
-      if (v !== undefined) return { value: v, label };
-      idx = lower.lastIndexOf(label, idx - 1);
+  const hits: { idx: number; label: string; rank: number }[] = [];
+  labels.forEach((label, rank) => {
+    for (let idx = lower.indexOf(label); idx >= 0; idx = lower.indexOf(label, idx + 1)) hits.push({ idx, label, rank });
+  });
+  // Bank: the figure written last is the closing one (opening ... closing, or a summary after the transactions).
+  // Portfolio: the most specific label wins (labels are listed most specific first), then the last one.
+  hits.sort((a, b) => (kind === 'bank' ? b.idx - a.idx || a.rank - b.rank : a.rank - b.rank || b.idx - a.idx));
+  for (const h of hits) {
+    const t = amountInTable(text, h.idx, h.label, kind);
+    if (t === null) continue;
+    const v = t ?? firstAmountAfter(text, h.idx + h.label.length, kind);
+    if (v !== undefined) return { value: v, label: h.label };
+  }
+  // No "closing balance" wording: use the Balance column of a transaction table (Date ... Balance).
+  if (kind === 'bank') {
+    const m = /^.*\bdate\b.*\bbalance\b[ \t.:]*$/im.exec(text);
+    if (m) {
+      const idx = m.index + m[0].toLowerCase().lastIndexOf('balance');
+      const v = amountInTable(text, idx, 'balance', kind);
+      if (typeof v === 'number') return { value: v, label: 'balance' };
     }
   }
   return undefined;
@@ -288,6 +343,9 @@ function findAsOf(text: string): string | undefined {
 }
 
 const STATEMENT_WORDS = /statement|e-?stmt|holding|portfolio|closing balance|balance as on|consolidated account|\bcas\b|avl bal|available balance/i;
+// A transaction alert or OTP mentions a balance too, but it isn't a statement.
+const ALERT_WORDS = /\botp\b|one[- ]time password|transaction alert|\btxn\b|has been (debited|credited)|\b(debited|credited) (from|to|with|by)\b|\bupi\b|\bneft\b|\bimps\b/i;
+const STRONG_STATEMENT = /statement|e-?stmt|holdings?\b|portfolio|consolidated account|\bcas\b/i;
 
 /** Read one email (and its PDF attachments) and pull out the statement figures. */
 export async function parseMessage(msg: InboxMessage): Promise<ParseOutcome> {
@@ -303,18 +361,21 @@ export async function parseMessage(msg: InboxMessage): Promise<ParseOutcome> {
   }
   const all = pieces.map((p) => p.text).join('\n');
   if (!STATEMENT_WORDS.test(all)) return { ok: false, reason: 'not-a-statement' };
+  if (ALERT_WORDS.test(`${msg.subject}\n${msg.text}`) && !STRONG_STATEMENT.test(msg.subject) && msg.attachments.length === 0) return { ok: false, reason: 'not-a-statement' };
   const inst = institutionFor(msg.from, all);
   if (!inst) return { ok: false, reason: 'unknown-institution' };
   const labels = inst.kind === 'bank' ? BANK_LABELS : DEMAT_LABELS;
   // Attachments first: the PDF is the statement itself; the email body is often just a cover note.
   for (const p of [...pieces.slice(1), pieces[0]]) {
-    const hit = findLabelledAmount(p.text, labels);
+    const hit = findLabelledAmount(p.text, labels, inst.kind);
     if (!hit) continue;
     const hints = { ...findAccountHints(all), ...findAccountHints(p.text) };
     const asOf = findAsOf(p.text) ?? findAsOf(all) ?? msg.date.slice(0, 10);
     return { ok: true, statement: { institution: inst, kind: inst.kind, ...hints, balance: hit.value, asOf, label: hit.label, fromAttachment: p.attachment } };
   }
   if (locked) return { ok: false, reason: 'password-protected', institution: inst, detail: 'The statement PDF is password-protected. Open it and enter the closing balance yourself.' };
+  // Without a statement subject or a statement attachment this is most likely a newsletter or offer: skip it quietly.
+  if (!/statement|e-?stmt|holding|\bcas\b/i.test(msg.subject) && pieces.length === 1) return { ok: false, reason: 'not-a-statement' };
   return { ok: false, reason: 'no-balance', institution: inst };
 }
 

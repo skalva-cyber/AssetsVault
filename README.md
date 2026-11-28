@@ -111,7 +111,7 @@ Tap **"Try the demo family"** to load Ravi, Lakshmi and their 5 children with as
 ## Tests
 
 ```bash
-npm test             # 89 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 114 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
 npm run build:web && npm run e2e   # 27 end-to-end checks in Chromium against the real web build
 ```
