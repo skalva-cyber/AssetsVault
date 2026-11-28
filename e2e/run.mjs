@@ -1,0 +1,461 @@
+// End-to-end tests of the real app (exported web build) in Chromium, driven like a user would.
+// Usage: npm run build:web && node e2e/run.mjs   (needs poppler-utils, unzip and python3-openpyxl for file checks)
+import { execFileSync, spawn } from 'child_process';
+import { mkdtempSync, writeFileSync } from 'fs';
+import { createRequire } from 'module';
+import { tmpdir } from 'os';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const here = dirname(fileURLToPath(import.meta.url));
+const PORT = 8090 + Math.floor(Math.random() * 500);
+const BASE = `http://localhost:${PORT}`;
+const tmp = mkdtempSync(join(tmpdir(), 'fv-e2e-'));
+
+const server = spawn(process.execPath, [join(here, 'serve.mjs'), join(here, '..', 'dist'), String(PORT)], { stdio: 'ignore' });
+await new Promise((r) => setTimeout(r, 600));
+
+const results = [];
+let page;
+async function check(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    results.push({ name, ok: true, ms: Date.now() - t0 });
+    console.log(`  ✓ ${name} (${Date.now() - t0} ms)`);
+  } catch (e) {
+    const where = page ? ` [at ${page.url()}]` : '';
+    results.push({ name, ok: false, ms: Date.now() - t0, error: e.message.split('\n')[0] + where });
+    console.log(`  ✗ ${name}: ${e.message.split('\n')[0]}${where}`);
+    await page?.screenshot({ path: join(tmp, `fail-${results.length}.png`) }).catch(() => {});
+  }
+}
+const assert = (c, msg) => {
+  if (!c) throw new Error(msg);
+};
+const money = (s) => Number(String(s).replace(/[^0-9-]/g, ''));
+const id = (x) => page.getByTestId(x);
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, acceptDownloads: true });
+page = await ctx.newPage();
+page.setDefaultTimeout(12000);
+const pageErrors = [];
+page.on('pageerror', (e) => pageErrors.push(e.message));
+page.on('dialog', (d) => d.accept());
+
+/** Clicks the in-app confirmation dialog's OK button. */
+async function confirmOk() {
+  await id('confirm-ok').click();
+}
+async function download(trigger) {
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), (async () => { await trigger(); await confirmOk(); })()]);
+  const p = join(tmp, dl.suggestedFilename());
+  await dl.saveAs(p);
+  return p;
+}
+/** Full page load (the app stays signed in; there is no lock screen). */
+async function nav(path) {
+  await page.goto(BASE + path);
+  await page.waitForFunction(() => document.querySelector('[role="heading"]'), null, { timeout: 20000 });
+}
+async function home() {
+  await nav('/');
+  await id('family-total').waitFor({ timeout: 20000 });
+}
+async function mailSubjects() {
+  await nav('/mailbox');
+  await id('flush-emails').click();
+  await page.waitForTimeout(400);
+  return page.getByTestId('mail-subject').allInnerTexts();
+}
+
+console.log(`E2E against ${BASE}`);
+
+await check('Home page (before sign-in) matches the design and leads to sign-in', async () => {
+  await page.goto(BASE + '/');
+  await page.getByText('Every asset your family owns. Every paper that proves it.').waitFor({ timeout: 20000 });
+  for (const g of ['Real', 'Valuables', 'Banking', 'Mobility']) await id(`landing-group-${g}`).waitFor();
+  for (const t of ['A tab for each member', 'Document vault', 'Family net worth', 'Ancestral land', 'kinds of assets, one vault']) await page.getByText(t).first().waitFor();
+  const imgs = await page.locator('[data-testid="landing"] img').evaluateAll((els) => els.map((e) => e.naturalWidth));
+  assert(imgs.length >= 5 && imgs.every((w) => w > 100), `illustrations not loaded: ${imgs}`);
+  await id('landing-signin').click();
+  await id('email-input').waitFor();
+  await id('back-to-landing').click();
+  await id('landing-create').click();
+  await id('email-input').waitFor();
+  await id('back-to-landing').click();
+  await id('demo-button').waitFor();
+});
+
+await check('Demo family signs in (no PIN or passphrase asked)', async () => {
+  await page.goto(BASE + '/'); // first visit: public home page
+  await id('demo-button').click({ timeout: 20000 });
+  await id('family-total').waitFor({ timeout: 30000 });
+});
+
+let familyTotal = 0;
+let docCount = 21; // sample documents in the demo family (incl. diamond certificate + photo)
+await check('Family tab + one tab per member (7 members)', async () => {
+  familyTotal = money(await id('family-total').innerText());
+  assert(familyTotal === 30737000, `family total ${familyTotal}`);
+  for (const n of ['Ravi', 'Lakshmi', 'Arjun', 'Priya', 'Kiran', 'Meera', 'Rohan']) assert(await id(`tab-${n}`).isVisible().catch(() => false) || (await id(`tab-${n}`).count()) === 1, `tab ${n} missing`);
+});
+
+await check('Member tabs: sum of member totals equals consolidated total (joint not double-counted)', async () => {
+  let sum = 0;
+  for (const n of ['Ravi', 'Lakshmi', 'Arjun', 'Priya', 'Kiran', 'Meera', 'Rohan']) {
+    await id(`tab-${n}`).click();
+    sum += money(await id('member-total').innerText());
+  }
+  assert(sum === familyTotal, `sum ${sum} != ${familyTotal}`);
+  await id('tab-Family').click();
+});
+
+await check('AC1: adding a member creates their tab immediately', async () => {
+  await id('add-member-tab').click();
+  await id('member-name').fill('Sita');
+  await id('relation-Mother').click();
+  await id('role-adult').click();
+  await id('member-email').fill('sita@example.com');
+  await id('save-member').click();
+  await id('tab-Sita').waitFor({ timeout: 10000 });
+});
+
+await check('AC1: adding an asset for the new member updates consolidated total immediately', async () => {
+  await id('tab-Sita').click();
+  await id('add-asset-member').click();
+  await id('cat-cash').click();
+  await id('asset-title').fill('Cash in temple box');
+  await id('asset-value').fill('50000');
+  await id('field-location').fill('Pooja room');
+  await id('save-asset').click();
+  await id('asset-heading').waitFor();
+  await home();
+  const t = money(await id('family-total').innerText());
+  assert(t === familyTotal + 50000, `total ${t}`);
+  familyTotal = t;
+});
+
+await check('AC1: joint asset (60/40) counted once in the family total', async () => {
+  await id('add-asset').click();
+  await id('cat-apartment').click();
+  await id('asset-title').fill('Joint test flat');
+  await id('asset-value').fill('1000000');
+  await id('joint-toggle').click();
+  await id('pct-Ravi').fill('60'); // Ravi (the signed-in owner) is already selected
+  await id('co-Lakshmi').click();
+  await id('pct-Lakshmi').fill('40');
+  await id('save-asset').click();
+  await id('asset-heading').waitFor();
+  await home();
+  const t = money(await id('family-total').innerText());
+  assert(t === familyTotal + 1000000, `total ${t} expected ${familyTotal + 1000000}`);
+  familyTotal = t;
+});
+
+await check('AC2: upload two documents to an asset, view them, delete one', async () => {
+  await nav('/search');
+  await id('search-input').fill('Joint test flat');
+  await id('search-asset-Joint test flat').click();
+  for (const [name, text] of [
+    ['sale-deed.txt', 'SALE DEED for Joint test flat'],
+    ['tax-receipt.txt', 'PROPERTY TAX RECEIPT 2026'],
+  ]) {
+    await id('add-doc-asset').click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id('pick-files').click()]);
+    await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await id('picked-file').waitFor();
+    await id('doc-title').fill(name.replace('.txt', ''));
+    await id('doc-number').fill('DOC-' + name.length);
+    await id('save-doc').click();
+    await id(`doc-${name.replace('.txt', '')}`).waitFor({ timeout: 15000 });
+  }
+  await id('doc-sale-deed').click();
+  const txt = await id('doc-text').innerText({ timeout: 15000 });
+  assert(txt.includes('SALE DEED for Joint test flat'), 'decrypted text mismatch');
+  await page.goBack();
+  await id('delete-doc-tax-receipt').click();
+  await confirmOk();
+  await page.waitForTimeout(300);
+  assert((await id('doc-tax-receipt').count()) === 0, 'document not deleted');
+  docCount += 1; // one of the two uploads remains
+});
+
+await check('AC2: a sample PDF document opens in the viewer', async () => {
+  await nav('/search');
+  await id('search-input').fill('1234/1998');
+  await id('search-doc-Sale deed 1998').click();
+  await id('pdf-frame').waitFor({ timeout: 15000 });
+  const p = await download(async () => {
+    await id('share-doc').click();
+  });
+  assert(execFileSync('pdftotext', [p, '-'], { encoding: 'utf8' }).includes('Sale deed 1998'), 'pdf text');
+});
+
+await check('AC2: documents are stored encrypted in the browser (no plaintext at rest)', async () => {
+  const found = await page.evaluate(
+    () =>
+      new Promise((res) => {
+        const r = indexedDB.open('familyvault-blobs');
+        r.onsuccess = () => {
+          const all = r.result.transaction('blobs').objectStore('blobs').getAll();
+          all.onsuccess = () => res(all.result.map((b) => new TextDecoder('latin1').decode(b)).some((s) => s.includes('SALE DEED') || s.includes('%PDF')));
+        };
+      }),
+  );
+  assert(found === false, 'plaintext found in storage');
+});
+
+await check('AC3: add/edit/delete emails all members; bulk edits grouped into one email', async () => {
+  const subjects = await mailSubjects();
+  const grouped = subjects.filter((s) => /Ravi made \d+ changes/.test(s));
+  assert(grouped.length >= 1, `no grouped email: ${subjects.slice(0, 4).join(' | ')}`);
+  const item = page.getByTestId('mail-item').filter({ hasText: /Ravi made \d+ changes/ }).filter({ hasNotText: '54 changes' }).first();
+  await item.click();
+  const body = await item.innerText();
+  for (const e of ['ravi@example.com', 'lakshmi@example.com', 'arjun@example.com', 'priya@example.com', 'meera@example.com', 'sita@example.com']) assert(body.includes(e), `${e} not a recipient`);
+  assert(body.includes('Joint test flat'), 'change not described');
+});
+
+await check('AC4: deleted asset appears in the bin and can be restored', async () => {
+  await nav('/search');
+  await id('search-input').fill('Joint test flat');
+  await id('search-asset-Joint test flat').click();
+  await id('delete-asset').click();
+  await confirmOk();
+  await page.waitForURL((u) => !u.pathname.startsWith('/asset/'), { timeout: 10000 });
+  await home();
+  assert(money(await id('family-total').innerText()) === familyTotal - 1000000, 'total after delete');
+  await nav('/bin');
+  await id('restore-Joint test flat').click();
+  await page.waitForTimeout(300);
+  await home();
+  assert(money(await id('family-total').innerText()) === familyTotal, 'total after restore');
+  const s = await mailSubjects();
+  assert(s.some((x) => /deleted asset "Joint test flat"|made \d+ changes/.test(x)), 'no delete email');
+});
+
+await check('AC5: quarterly job runs manually and emails a PDF report', async () => {
+  await nav('/reports');
+  await id('run-quarterly').click();
+  await page.getByText(/^\d{4}-Q\d$/).first().waitFor({ timeout: 15000 });
+  const s = await mailSubjects();
+  assert(s.some((x) => x.includes('quarterly summary') && x.includes('manual run')), 'quarterly email missing');
+  const item = page.getByTestId('mail-item').filter({ hasText: 'quarterly summary' }).first();
+  assert((await item.innerText()).includes('.pdf'), 'no PDF attachment');
+});
+
+await check('AC6: PDF statement opens in a PDF reader (poppler)', async () => {
+  await nav('/exports');
+  const p = await download(() => id('export-pdf').click());
+  const text = execFileSync('pdftotext', ['-layout', p, '-'], { encoding: 'utf8' });
+  assert(text.includes('Asset statement') && text.includes('Paddy field, Tenali'), 'pdf content');
+});
+
+await check('AC6: Excel export opens (openpyxl) with one sheet per category', async () => {
+  const p = await download(() => id('export-xlsx').click());
+  const sheets = JSON.parse(execFileSync('python3', ['-c', 'import json,sys,openpyxl;print(json.dumps(openpyxl.load_workbook(sys.argv[1]).sheetnames))', p], { encoding: 'utf8' }));
+  for (const s of ['Summary', 'Lands', 'Agricultural Lands', 'Bank Accounts', 'Jewelry', 'Vehicles', 'Members']) assert(sheets.includes(s), `sheet ${s} missing: ${sheets}`);
+});
+
+await check('AC6: ZIP export contains every document (unzip -t)', async () => {
+  const p = await download(() => id('export-zip').click());
+  const test = execFileSync('unzip', ['-t', p], { encoding: 'utf8' });
+  assert(test.includes('No errors detected'), 'zip test failed');
+  const list = execFileSync('unzip', ['-Z1', p], { encoding: 'utf8' }).trim().split('\n').filter((x) => !x.endsWith('/') && x !== 'INDEX.csv');
+  assert(list.length === docCount, `expected ${docCount} documents, got ${list.length}`);
+  assert(list.includes('Ravi/Agricultural Lands/Paddy field, Tenali/Sale deed - Sale deed 1998.pdf'), 'path layout');
+});
+
+await check('Licence/passport details can be added for a member', async () => {
+  await home();
+  await id('tab-Priya').click();
+  await id('member-card').click();
+  await id('add-driving_licence').click();
+  await id('driving_licence-number').fill('TS0920230055555');
+  await id('driving_licence-issuedBy').fill('RTO Hyderabad');
+  await id('driving_licence-expiry').fill('01-06-2043');
+  await id('driving_licence-save').click();
+  await id('identity-driving_licence').getByText(/Expires 01-06-2043/).waitFor();
+  assert((await page.getByText('TS0920230055555').count()) === 0, 'full licence number shown');
+});
+
+await check('Search finds document numbers; reminders and checklist screens load', async () => {
+  await nav('/reminders');
+  await page.getByText('Premium due').first().waitFor();
+  await nav('/checklist');
+  await page.getByText(/items have all key documents/).waitFor();
+});
+
+await check('No PIN or lock screen: a full reload goes straight back to the app, data intact', async () => {
+  await nav('/settings');
+  await page.reload();
+  await id('sign-out').waitFor({ timeout: 20000 }); // same screen, no PIN asked
+  assert((await id('unlock-pin').count()) === 0 && (await id('pin-1').count()) === 0, 'a PIN screen was shown');
+  await home();
+  assert(money(await id('family-total').innerText()) === familyTotal, 'total changed after reload');
+  await id('tab-Sita').waitFor();
+});
+
+await check('Installable app: manifest + offline cache; works with no internet and keeps the data on the device', async () => {
+  await home();
+  const man = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+  assert(man.name.includes('AssetsVault') && man.display === 'standalone' && man.icons.length >= 2, 'manifest incomplete');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForTimeout(1500); // let the cache fill
+  await ctx.setOffline(true);
+  try {
+    await page.reload();
+    await id('family-total').waitFor({ timeout: 20000 });
+    assert(money(await id('family-total').innerText()) === familyTotal, 'data missing offline');
+  } finally {
+    await ctx.setOffline(false);
+  }
+});
+
+await check('Sign out, then sign back in with only the code emailed to the address', async () => {
+  await nav('/reminders');
+  await id('log-out').click(); // the top-bar Log out button
+  await id('landing-signin').click({ timeout: 20000 });
+  await id('email-input').fill('ravi@example.com');
+  await id('send-code').click();
+  const code = (await id('dev-code').innerText()).replace(/\D/g, '');
+  assert(code.length === 6, `no code in the mailbox: ${code}`);
+  await id('code-input').fill('000000');
+  await id('verify-code').click();
+  await page.getByText(/incorrect|wrong|invalid/i).first().waitFor(); // wrong code rejected
+  await id('code-input').fill(code);
+  await id('verify-code').click();
+  await id('family-total').waitFor({ timeout: 20000 }); // straight in: no passphrase, no PIN
+  assert(money(await id('family-total').innerText()) === familyTotal, 'wrong family opened');
+});
+
+await check('AC3 (real time): an edit is emailed to all members within 1 minute, without any manual flush', async () => {
+  await home();
+  await id('tab-Sita').click();
+  await id('asset-Cash in temple box').click();
+  await id('edit-asset').click();
+  await id('asset-value').fill('65000');
+  await id('save-asset').click();
+  const t0 = Date.now();
+  await id('asset-value-display').filter({ hasText: '65,000' }).waitFor();
+  await page.goBack(); // in-app back to the home screen (no page reload)
+  await id('nav-mailbox').click();
+  // Wait on the mailbox screen (no "send now" click); the app's own scheduler must send it.
+  await page.getByTestId('mail-subject').filter({ hasText: 'Cash in temple box' }).first().waitFor({ timeout: 75000 });
+  const secs = (Date.now() - t0) / 1000;
+  assert(secs <= 60, `took ${secs}s (limit 60 s)`);
+  const item = page.getByTestId('mail-item').filter({ hasText: 'Cash in temple box' }).first();
+  await item.click();
+  const body = await item.innerText();
+  assert(body.includes('₹50,000 → ₹65,000'), 'old → new value missing');
+  assert(body.includes('sita@example.com') && body.includes('arjun@example.com'), 'not sent to all members');
+  console.log(`      (email arrived ${secs.toFixed(0)} s after the edit)`);
+});
+
+await check('Every page has a clear "Go back to main page" button (returns to the main page) and a visible "Log out" button', async () => {
+  await home();
+  assert(await id('log-out').isVisible(), 'Log out not visible on the main page');
+  const back = async (where) => {
+    const b = id('go-main-page');
+    await b.first().waitFor({ timeout: 15000 });
+    // The page may still be loading (it swaps its layout once the data arrives); wait until it settles.
+    let n = 0;
+    let lo = 0;
+    let vis = false;
+    for (let i = 0; i < 40; i++) {
+      n = await b.count();
+      lo = await id('log-out').count();
+      vis = lo === 1 && (await id('log-out').isVisible().catch(() => false));
+      if (n === 1 && vis) break;
+      await page.waitForTimeout(250);
+    }
+    if (!(n === 1 && vis)) console.log(`      [debug ${where}] ${(await page.locator('body').innerText()).slice(0, 300).replace(/\n/g, ' | ')}`);
+    assert(n === 1, `${where}: expected exactly one main-page button, found ${n}`);
+    assert(vis, `${where}: Log out button not visible (found ${lo})`);
+    assert((await b.innerText()).includes('Go back to main page'), `${where}: label missing`);
+    await b.click();
+    await id('family-total').waitFor({ timeout: 15000 }).catch(() => {
+      throw new Error(`${where}: did not return to the main page`);
+    });
+  };
+  // Opened by address (fresh load) - every top-level page.
+  for (const p of ['/search', '/mailbox', '/settings', '/reminders', '/checklist', '/bin', '/activity', '/reports', '/exports', '/categories', '/asset/new', '/member/edit']) {
+    await nav(p);
+    await back(p);
+  }
+  // Reached in-app, several pages deep: main page > member > asset > document.
+  await home();
+  await id('tab-Ravi').click();
+  await page.locator('[data-testid^="asset-"]').filter({ visible: true }).first().click();
+  await page.locator('[data-testid^="doc-"]').filter({ visible: true }).first().click();
+  await back('document (3 pages deep)');
+  assert(await id('tab-Family').isVisible(), 'tabs not shown');
+  // From a shortcut button and from the member page.
+  await id('tab-Family').click();
+  await id('go-reminders').click();
+  await back('reminders (in-app)');
+  await id('nav-settings').click();
+  await back('settings (in-app)');
+});
+
+await check('New user signs up with a Gmail address: code emailed, fresh details, own empty vault', async () => {
+  await nav('/settings');
+  await id('sign-out').click();
+  await id('landing-create').click({ timeout: 20000 });
+  await id('gmail-input').fill('anita.rao@example.com');
+  await id('gmail-continue').click();
+  await page.getByText('Enter a Gmail address').first().waitFor(); // non-Gmail rejected on this button
+  await id('gmail-input').fill('anita.rao@gmail.com');
+  await id('gmail-continue').click();
+  const code = (await id('dev-code').innerText()).replace(/\D/g, '');
+  await id('code-input').fill(code);
+  await id('verify-code').click();
+  await page.getByText('Signed in with your Gmail account').waitFor({ timeout: 15000 });
+  await id('your-name').fill('Anita Rao');
+  await id('your-relation').fill('Wife');
+  await id('family-name').fill('Rao family');
+  await id('create-household').click();
+  await id('family-total').waitFor({ timeout: 20000 });
+  assert(money(await id('family-total').innerText()) === 0, 'new vault is not empty');
+  await id('tab-AnitaRao').waitFor();
+  assert((await id('tab-Ravi').count()) === 0, 'sees another family');
+  // Empty vault offers the sample data.
+  await id('load-sample-data').click();
+  await confirmOk();
+  await id('family-total').filter({ hasText: '3,07,37,000' }).waitFor({ timeout: 30000 });
+  await id('tab-Lakshmi').waitFor();
+});
+
+await check('Add-asset screen: 17 category tiles (incl. Diamonds), all exactly the same size', async () => {
+  await nav('/asset/new');
+  const tiles = page.locator('[data-testid^="cat-"]').filter({ visible: true });
+  await id('cat-diamond').waitFor();
+  const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  assert(boxes.length === 17, `found ${boxes.length} tiles`);
+  const sizes = new Set(boxes.map((b) => b.join('x')));
+  assert(sizes.size === 1, `tiles differ in size: ${[...sizes].join(', ')}`);
+  const icons = await page.locator('[data-testid^="cat-"] > div:first-child').filter({ visible: true }).evaluateAll((els) => [...new Set(els.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; }))]);
+  assert(icons.includes('48x48'), `icon circles not uniform: ${icons}`);
+  // Add a diamond with its certificate fields.
+  await id('cat-diamond').click();
+  await page.getByText('Certificate number').first().waitFor();
+  await page.getByText('Clarity').first().waitFor();
+});
+
+await check('No uncaught page errors', async () => {
+  assert(pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
+});
+
+await browser.close();
+server.kill();
+const failed = results.filter((r) => !r.ok);
+const summary = { when: new Date().toISOString(), passed: results.length - failed.length, failed: failed.length, total: results.length, results };
+writeFileSync(join(tmp, 'e2e-results.json'), JSON.stringify(summary, null, 2));
+console.log(`\nE2E: ${summary.passed}/${summary.total} passed${failed.length ? `, ${failed.length} FAILED` : ''}  (artifacts: ${tmp})`);
+process.exit(failed.length ? 1 : 0);

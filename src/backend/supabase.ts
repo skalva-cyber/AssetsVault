@@ -1,0 +1,159 @@
+// Real cloud backend: Supabase Auth (email OTP), Postgres with RLS, private Storage bucket "vault".
+// Enabled when EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY are set (see README).
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+import { AuthUser, Backend, Row, Table } from '../core/backend';
+import { Household } from '../core/types';
+
+const SNAKE: Record<Table, string> = {
+  members: 'members',
+  assets: 'assets',
+  documents: 'documents',
+  identities: 'identities',
+  activity: 'activity',
+  emails: 'emails',
+  reports: 'reports',
+  approvals: 'approvals',
+  categories: 'categories',
+};
+
+export class SupabaseBackend implements Backend {
+  readonly kind = 'supabase' as const;
+  readonly client: SupabaseClient;
+  private user: AuthUser | null = null;
+
+  constructor(url: string, anonKey: string, storage?: any) {
+    this.client = createClient(url, anonKey, { auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web', flowType: 'pkce' } });
+  }
+
+  async restore() {
+    const { data } = await this.client.auth.getSession();
+    const s = data.session;
+    if (s?.user?.email) this.user = { userId: s.user.id, email: s.user.email.toLowerCase(), token: s.access_token };
+    return this.user;
+  }
+
+  async accessToken() {
+    const { data } = await this.client.auth.getSession();
+    return data.session?.access_token;
+  }
+
+  async requestOtp(email: string) {
+    const { error } = await this.client.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
+    if (error) throw new Error(error.message);
+  }
+
+  async verifyOtp(email: string, code: string) {
+    const { data, error } = await this.client.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'email' });
+    if (error || !data.session) throw new Error(error?.message ?? 'Incorrect code');
+    this.user = { userId: data.session.user.id, email: data.session.user.email!.toLowerCase(), token: data.session.access_token };
+    return this.user;
+  }
+
+  /** Google sign-in (Gmail account). Web: full-page redirect, the session is picked up on return.
+   *  Phones: system browser sheet, then the returned code is exchanged for a session. */
+  async signInWithGoogle() {
+    if (Platform.OS === 'web') {
+      const { error } = await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: globalThis.location?.origin } });
+      if (error) throw new Error(error.message);
+      return null; // the page navigates to Google now
+    }
+    const redirectTo = Linking.createURL('auth');
+    const { data, error } = await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
+    if (error || !data.url) throw new Error(error?.message ?? 'Google sign-in is not available');
+    const r = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (r.type !== 'success') return null;
+    const code = new URL(r.url).searchParams.get('code');
+    if (!code) throw new Error('Google sign-in did not complete');
+    const ex = await this.client.auth.exchangeCodeForSession(code);
+    if (ex.error || !ex.data.session) throw new Error(ex.error?.message ?? 'Google sign-in failed');
+    const u = ex.data.session.user;
+    this.user = { userId: u.id, email: u.email!.toLowerCase(), token: ex.data.session.access_token };
+    return this.user;
+  }
+
+  async signOut() {
+    await this.client.auth.signOut();
+    this.user = null;
+  }
+
+  currentUser() {
+    return this.user;
+  }
+
+  async createHousehold(h: Household, admin: Row) {
+    const { error } = await this.client.rpc('create_household', { p_id: h.id, p_name: h.name, p_data: h, p_admin_id: admin.id, p_admin: admin });
+    if (error) throw new Error(error.message);
+  }
+
+  async updateHousehold(h: Household) {
+    const { error } = await this.client.from('households').update({ name: h.name, data: h, updated_at: new Date().toISOString() }).eq('id', h.id);
+    if (error) throw new Error(error.message);
+  }
+
+  async myHouseholds(): Promise<Household[]> {
+    const { data, error } = await this.client.from('households').select('data');
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r: any) => r.data);
+  }
+
+  async grantAccess(householdId: string, email: string) {
+    const { error } = await this.client.from('household_access').upsert({ household_id: householdId, email: email.trim().toLowerCase() });
+    if (error) throw new Error(error.message);
+  }
+
+  async revokeAccess(householdId: string, email: string) {
+    const { error } = await this.client.from('household_access').delete().eq('household_id', householdId).eq('email', email.trim().toLowerCase());
+    if (error) throw new Error(error.message);
+  }
+
+  async list<T extends Row>(table: Table, householdId: string): Promise<T[]> {
+    const out: T[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.client.from(SNAKE[table]).select('data').eq('household_id', householdId).range(from, from + 999);
+      if (error) throw new Error(error.message);
+      out.push(...(data ?? []).map((r: any) => r.data as T));
+      if (!data || data.length < 1000) break;
+    }
+    return out;
+  }
+
+  async upsert(table: Table, row: Row) {
+    return this.upsertMany(table, [row]);
+  }
+
+  async upsertMany(table: Table, rows: Row[]) {
+    if (!rows.length) return;
+    const { error } = await this.client.from(SNAKE[table]).upsert(rows.map((r) => ({ id: r.id, household_id: r.householdId, data: r, updated_at: new Date().toISOString() })));
+    if (error) throw new Error(error.message);
+  }
+
+  async remove(table: Table, householdId: string, id: string) {
+    const { error } = await this.client.from(SNAKE[table]).delete().eq('household_id', householdId).eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  async uploadFile(path: string, bytes: Uint8Array) {
+    const { error } = await this.client.storage.from('vault').upload(path, bytes, { upsert: true, contentType: 'application/octet-stream' });
+    if (error) throw new Error(error.message);
+  }
+
+  async createSignedUrl(path: string, ttlSeconds: number) {
+    const { data, error } = await this.client.storage.from('vault').createSignedUrl(path, ttlSeconds);
+    if (error || !data) throw new Error(error?.message ?? 'Could not sign URL');
+    return data.signedUrl;
+  }
+
+  async downloadSigned(url: string) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  async removeFile(path: string) {
+    const { error } = await this.client.storage.from('vault').remove([path]);
+    if (error) throw new Error(error.message);
+  }
+}

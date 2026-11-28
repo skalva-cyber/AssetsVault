@@ -1,0 +1,268 @@
+// Core domain types for AssetsVault (Personal Finance Manager).
+// Tracking only: no trading, payments or money movement. No medical data.
+
+export type ID = string;
+export type ISODate = string; // YYYY-MM-DD or full ISO timestamp
+
+export type Role = 'admin' | 'adult' | 'minor';
+
+export interface Household {
+  id: ID;
+  name: string;
+  createdAt: ISODate;
+  /** Household data key wrapped with the family passphrase (server only ever sees this). */
+  wrappedKey: string;
+  keySalt: string;
+  /** Set when the family chose simple sign-in (email code only, no family passphrase): the app keeps
+   *  the secret that unlocks the document key with the household, protected by Row Level Security. */
+  autoKey?: string;
+  settings: HouseholdSettings;
+}
+
+export interface HouseholdSettings {
+  baseCurrency: string; // 'INR'
+  fxRates: Record<string, number>; // 1 unit of currency = x baseCurrency
+  /** Deleting an asset above this value (base currency) or any member needs a second admin. null = off */
+  secondAdminThreshold: number | null;
+  language: 'en' | 'hi' | 'te' | 'ta' | 'kn';
+  theme: 'system' | 'light' | 'dark';
+  lastQuarterlyRun?: string; // e.g. "2026-Q3"
+  netWorthSnapshots: { quarter: string; value: number }[];
+}
+
+export interface Member {
+  id: ID;
+  householdId: ID;
+  name: string;
+  relation: string; // Husband, Wife, Son, Daughter, Father...
+  role: Role;
+  dob?: ISODate;
+  email?: string;
+  mobile?: string;
+  photoDocId?: ID;
+  pan?: string; // stored, always masked on screen
+  aadhaar?: string;
+  /** For minors without email: which members receive their notifications (defaults to admins). */
+  guardianIds?: ID[];
+  /** For adults: which other members' assets they may view (granted by admin). */
+  canViewMemberIds?: ID[];
+  notificationPrefs: { updates: boolean }; // delete alerts and quarterly summary cannot be turned off
+  createdAt: ISODate;
+  updatedAt: ISODate;
+  deletedAt?: ISODate | null;
+}
+
+export type FieldType =
+  | 'text'
+  | 'multiline'
+  | 'number'
+  | 'currency'
+  | 'percent'
+  | 'date'
+  | 'phone'
+  | 'email'
+  | 'link'
+  | 'dropdown'
+  | 'boolean'
+  | 'file'
+  | 'last4';
+
+export interface FieldDef {
+  key: string;
+  label: string;
+  type: FieldType;
+  options?: string[];
+  required?: boolean;
+  sensitive?: boolean; // masked in lists and emails
+  placeholder?: string;
+  /** Field whose date drives a reminder */
+  reminder?: string;
+}
+
+export interface CategoryDef {
+  id: string;
+  label: string;
+  icon: string; // emoji, keeps it dependency free and elderly-friendly
+  group: 'property' | 'financial' | 'loans' | 'valuables' | 'other' | 'insurance' | 'custom';
+  fields: FieldDef[];
+  docTypes: string[];
+  /** Doc types that should be present; drives the "missing documents" indicator. */
+  recommendedDocs: string[];
+  /** Field keys that hold a value counted toward net worth (falls back to asset.currentValue). */
+  isLiabilityLike?: boolean;
+  custom?: boolean;
+  householdId?: ID;
+}
+
+export interface Owner {
+  memberId: ID;
+  percent: number;
+}
+
+export type AcquisitionType = 'Purchased' | 'Inherited' | 'Gifted';
+
+export interface Repayment {
+  id: ID;
+  date: ISODate;
+  amount: number;
+  note?: string;
+}
+
+export interface Asset {
+  id: ID;
+  householdId: ID;
+  categoryId: string;
+  title: string;
+  owners: Owner[];
+  currentValue: number;
+  currency: string;
+  acquisitionValue?: number;
+  acquisitionDate?: ISODate;
+  acquisitionType?: AcquisitionType;
+  acquiredFrom?: string;
+  nominee?: string;
+  notes?: string;
+  tags: string[];
+  links: string[];
+  fields: Record<string, string | number | boolean | undefined>;
+  repayments?: Repayment[];
+  subItems?: { id: ID; label: string; kind: string; amount: number; maturityDate?: ISODate }[];
+  linkedAssetIds?: ID[]; // locker contents
+  valueHistory: { date: ISODate; value: number }[];
+  createdBy: ID;
+  createdAt: ISODate;
+  updatedBy: ID;
+  updatedAt: ISODate;
+  deletedAt?: ISODate | null;
+  deletedBy?: ID;
+}
+
+export type DocParentType = 'asset' | 'identity' | 'member';
+
+export interface VaultDocument {
+  id: ID;
+  householdId: ID;
+  parentType: DocParentType;
+  parentId: ID;
+  docType: string;
+  title: string;
+  docNumber?: string;
+  issueDate?: ISODate;
+  expiryDate?: ISODate;
+  notes?: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  /** Storage path of the ENCRYPTED blob: <householdId>/<docId> */
+  storagePath: string;
+  nonce: string; // base64 AES-GCM nonce
+  pages?: number;
+  uploadedBy: ID;
+  uploadedAt: ISODate;
+  deletedAt?: ISODate | null;
+  deletedBy?: ID;
+}
+
+export type IdentityKind = 'driving_licence' | 'passport';
+
+export interface IdentityRecord {
+  id: ID;
+  householdId: ID;
+  memberId: ID;
+  kind: IdentityKind;
+  number: string; // masked on screen and never emailed
+  issuedBy?: string; // state/RTO or place of issue
+  vehicleClasses?: string;
+  fileNumber?: string;
+  issueDate?: ISODate;
+  expiryDate?: ISODate;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+  deletedAt?: ISODate | null;
+}
+
+export type EntityType = 'asset' | 'document' | 'identity' | 'member' | 'category' | 'settings';
+export type Action = 'add' | 'update' | 'delete' | 'restore' | 'purge' | 'reassign';
+
+export interface Change {
+  field: string;
+  from: string;
+  to: string;
+}
+
+export interface ActivityEntry {
+  id: ID;
+  householdId: ID;
+  at: ISODate;
+  actorId: ID;
+  action: Action;
+  entityType: EntityType;
+  entityId: ID;
+  entityTitle: string;
+  categoryId?: string;
+  memberIds: ID[]; // members the change concerns (owners)
+  value?: number; // base-currency value at the time
+  changes: Change[];
+}
+
+export type EmailStatus = 'queued' | 'sent' | 'failed';
+
+export interface EmailAttachment {
+  filename: string;
+  contentType: string;
+  base64: string;
+}
+
+export interface EmailMessage {
+  id: ID;
+  householdId: ID;
+  to: string[];
+  subject: string;
+  text: string;
+  html: string;
+  attachments: EmailAttachment[];
+  kind: 'instant' | 'quarterly' | 'reminder' | 'otp' | 'approval';
+  /** Activity entries this email reports (instant emails); used to resume unsent alerts after a restart. */
+  activityIds?: ID[];
+  status: EmailStatus;
+  attempts: number;
+  lastError?: string;
+  createdAt: ISODate;
+  sentAt?: ISODate;
+}
+
+export interface QuarterlyReport {
+  id: ID;
+  householdId: ID;
+  quarter: string; // 2026-Q3
+  periodStart: ISODate;
+  periodEnd: ISODate;
+  generatedAt: ISODate;
+  netWorth: number;
+  previousNetWorth: number | null;
+  added: ActivityEntry[];
+  deleted: ActivityEntry[];
+  pdfBase64: string;
+  emailId?: ID;
+}
+
+export interface Approval {
+  id: ID;
+  householdId: ID;
+  kind: 'delete_asset' | 'delete_member';
+  targetId: ID;
+  targetTitle: string;
+  requestedBy: ID;
+  requestedAt: ISODate;
+  status: 'pending' | 'approved' | 'rejected';
+  decidedBy?: ID;
+  decidedAt?: ISODate;
+}
+
+export interface Session {
+  userEmail: string;
+  householdId: ID;
+  memberId: ID;
+  token: string;
+  expiresAt: number;
+}

@@ -1,0 +1,220 @@
+// Small, dependency-free helpers that work in Node, browsers and Hermes.
+
+let randomSource: (n: number) => Uint8Array = (n) => {
+  const out = new Uint8Array(n);
+  const c: any = (globalThis as any).crypto;
+  if (!c?.getRandomValues) throw new Error('No secure random source available');
+  c.getRandomValues(out);
+  return out;
+};
+
+export function setRandomSource(fn: (n: number) => Uint8Array) {
+  randomSource = fn;
+}
+
+export function randomBytes(n: number): Uint8Array {
+  return randomSource(n);
+}
+
+export function uid(prefix = ''): string {
+  const b = randomBytes(12);
+  let s = '';
+  for (const x of b) s += x.toString(16).padStart(2, '0');
+  return prefix ? `${prefix}_${s}` : s;
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+export function toBase64(bytes: Uint8Array): string {
+  let out = '';
+  let i = 0;
+  for (; i + 2 < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + B64[n & 63];
+  }
+  const rem = bytes.length - i;
+  if (rem === 1) {
+    const n = bytes[i] << 16;
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + '==';
+  } else if (rem === 2) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + B64[(n >> 6) & 63] + '=';
+  }
+  return out;
+}
+
+const B64_LOOKUP: Record<string, number> = {};
+for (let i = 0; i < B64.length; i++) B64_LOOKUP[B64[i]] = i;
+B64_LOOKUP['-'] = 62;
+B64_LOOKUP['_'] = 63;
+
+export function fromBase64(s: string): Uint8Array {
+  const clean = s.replace(/[^A-Za-z0-9+/\-_]/g, '');
+  const len = Math.floor((clean.length * 3) / 4);
+  const out = new Uint8Array(len);
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const a = B64_LOOKUP[clean[i]] ?? 0;
+    const b = B64_LOOKUP[clean[i + 1]] ?? 0;
+    const c = B64_LOOKUP[clean[i + 2]];
+    const d = B64_LOOKUP[clean[i + 3]];
+    const n = (a << 18) | (b << 12) | ((c ?? 0) << 6) | (d ?? 0);
+    if (o < len) out[o++] = (n >> 16) & 255;
+    if (c !== undefined && o < len) out[o++] = (n >> 8) & 255;
+    if (d !== undefined && o < len) out[o++] = n & 255;
+  }
+  return out.subarray(0, o);
+}
+
+export function utf8Encode(s: string): Uint8Array {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) {
+        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
+        i++;
+      }
+    }
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return new Uint8Array(out);
+}
+
+export function utf8Decode(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; ) {
+    const c = b[i++];
+    let cp: number;
+    if (c < 0x80) cp = c;
+    else if (c < 0xe0) cp = ((c & 31) << 6) | (b[i++] & 63);
+    else if (c < 0xf0) cp = ((c & 15) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63);
+    else cp = ((c & 7) << 18) | ((b[i++] & 63) << 12) | ((b[i++] & 63) << 6) | (b[i++] & 63);
+    s += String.fromCodePoint(cp);
+  }
+  return s;
+}
+
+/** Indian digit grouping: 12,34,56,789 */
+export function formatMoney(value: number, currency = 'INR'): string {
+  const neg = value < 0;
+  const v = Math.round(Math.abs(value));
+  const s = String(v);
+  let grouped: string;
+  if (currency === 'INR') {
+    if (s.length <= 3) grouped = s;
+    else {
+      const last3 = s.slice(-3);
+      const rest = s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+      grouped = `${rest},${last3}`;
+    }
+  } else grouped = s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const sym: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'AED ', SGD: 'S$' };
+  return `${neg ? '-' : ''}${sym[currency] ?? currency + ' '}${grouped}`;
+}
+
+/** Same as formatMoney but with an ASCII currency code; for PDF fonts lacking the ₹ glyph. */
+export function formatMoneyAscii(value: number, currency = 'INR'): string {
+  return formatMoney(value, currency).replace('₹', 'Rs. ').replace('€', 'EUR ').replace('£', 'GBP ');
+}
+
+/** DD-MM-YYYY */
+export function formatDate(iso?: string | null): string {
+  if (!iso) return '';
+  const d = iso.slice(0, 10).split('-');
+  if (d.length !== 3) return iso;
+  return `${d[2]}-${d[1]}-${d[0]}`;
+}
+
+/** Parses DD-MM-YYYY or YYYY-MM-DD into YYYY-MM-DD; returns undefined when invalid. */
+export function parseDate(input: string): string | undefined {
+  const t = input.trim();
+  let y: number, m: number, d: number;
+  let mm = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
+  if (mm) {
+    d = +mm[1];
+    m = +mm[2];
+    y = +mm[3];
+  } else if ((mm = /^(\d{4})-(\d{2})-(\d{2})/.exec(t))) {
+    y = +mm[1];
+    m = +mm[2];
+    d = +mm[3];
+  } else return undefined;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return undefined;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+export function formatDateTime(iso: string): string {
+  // Shown in IST since the product targets Indian families.
+  const t = new Date(new Date(iso).getTime() + IST_OFFSET_MS);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(t.getUTCDate())}-${p(t.getUTCMonth() + 1)}-${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} IST`;
+}
+
+/** Masks all but the last 4 characters. */
+export function mask(value?: string | null, visible = 4): string {
+  if (!value) return '';
+  const v = String(value).replace(/\s+/g, '');
+  if (v.length <= visible) return '•'.repeat(Math.max(0, v.length - 1)) + v.slice(-1);
+  return '•'.repeat(Math.min(8, v.length - visible)) + v.slice(-visible);
+}
+
+export const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+
+export interface QuarterInfo {
+  key: string; // 2026-Q3
+  start: Date; // inclusive, UTC instant of 00:00 IST
+  end: Date; // exclusive
+}
+
+/** Quarter (calendar, IST) containing the given instant. */
+export function quarterOf(at: Date): QuarterInfo {
+  const ist = new Date(at.getTime() + IST_OFFSET_MS);
+  const y = ist.getUTCFullYear();
+  const q = Math.floor(ist.getUTCMonth() / 3);
+  const start = new Date(Date.UTC(y, q * 3, 1) - IST_OFFSET_MS);
+  const end = new Date(Date.UTC(q === 3 ? y + 1 : y, q === 3 ? 0 : q * 3 + 3, 1) - IST_OFFSET_MS);
+  return { key: `${y}-Q${q + 1}`, start, end };
+}
+
+export function previousQuarter(at: Date): QuarterInfo {
+  const cur = quarterOf(at);
+  return quarterOf(new Date(cur.start.getTime() - 1000));
+}
+
+/** Next scheduled quarterly run: 1 Jan/Apr/Jul/Oct 09:00 IST, strictly after `at`. */
+export function nextQuarterlyRun(at: Date): Date {
+  const cur = quarterOf(at);
+  const thisRun = new Date(cur.start.getTime() + 9 * 3600 * 1000);
+  if (thisRun.getTime() > at.getTime()) return thisRun;
+  return new Date(cur.end.getTime() + 9 * 3600 * 1000);
+}
+
+export function addMonths(iso: string, months: number): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + months, d));
+  return dt.toISOString().slice(0, 10);
+}
+
+export function daysBetween(fromIso: string, toIso: string): number {
+  const a = Date.parse(fromIso.slice(0, 10) + 'T00:00:00Z');
+  const b = Date.parse(toIso.slice(0, 10) + 'T00:00:00Z');
+  return Math.round((b - a) / 86400000);
+}
+
+export function istDateString(at: Date): string {
+  return new Date(at.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function isValidEmail(e?: string): boolean {
+  return !!e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+}

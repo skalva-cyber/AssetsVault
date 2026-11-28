@@ -1,0 +1,1415 @@
+// VaultService: all business rules of the app. UI screens call this; it is fully unit tested.
+import { AccessDenied, Backend, Row, Table } from './backend';
+import { BUILTIN_CATEGORIES, findCategory, IDENTITY_RECOMMENDED, INSURANCE_GROUP } from './categories';
+import { decryptBytes, encryptBytes, generateDataKey, KDF_ITERATIONS, newSalt, unwrapKey, wrapKey } from './crypto';
+import { EmailTransport } from './email';
+import {
+  Action,
+  ActivityEntry,
+  Approval,
+  Asset,
+  CategoryDef,
+  Change,
+  DocParentType,
+  EmailMessage,
+  EntityType,
+  Household,
+  HouseholdSettings,
+  IdentityKind,
+  IdentityRecord,
+  Member,
+  Owner,
+  QuarterlyReport,
+  VaultDocument,
+} from './types';
+import {
+  addMonths,
+  daysBetween,
+  escapeHtml,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  isValidEmail,
+  istDateString,
+  mask,
+  randomBytes,
+  toBase64,
+  uid,
+} from './util';
+
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const BIN_RETENTION_DAYS = 30;
+/** An instant email goes out once the editor has been idle this long (+ ≤5 s scheduler tick = under 1 minute)... */
+export const EMAIL_IDLE_MS = 45_000;
+/** ...and edits by one person are grouped into one email for at most this window. */
+export const EMAIL_BATCH_WINDOW_MS = 10 * 60_000;
+export const EMAIL_MAX_RETRIES = 3;
+export const SIGNED_URL_TTL_S = 60;
+
+export interface VaultConfig {
+  backend: Backend;
+  mail: EmailTransport;
+  now?: () => Date;
+  appUrl?: string;
+  kdfIterations?: number;
+  onChange?: () => void;
+}
+
+export interface MemberInput {
+  name: string;
+  relation: string;
+  role: Member['role'];
+  dob?: string;
+  email?: string;
+  mobile?: string;
+  pan?: string;
+  aadhaar?: string;
+  guardianIds?: string[];
+  canViewMemberIds?: string[];
+  notificationPrefs?: Member['notificationPrefs'];
+}
+
+export interface AssetInput {
+  categoryId: string;
+  title: string;
+  owners: Owner[];
+  currentValue?: number;
+  currency?: string;
+  acquisitionValue?: number;
+  acquisitionDate?: string;
+  acquisitionType?: Asset['acquisitionType'];
+  acquiredFrom?: string;
+  nominee?: string;
+  notes?: string;
+  tags?: string[];
+  links?: string[];
+  fields?: Asset['fields'];
+  repayments?: Asset['repayments'];
+  subItems?: Asset['subItems'];
+  linkedAssetIds?: string[];
+}
+
+export interface DocumentInput {
+  parentType: DocParentType;
+  parentId: string;
+  docType: string;
+  title: string;
+  docNumber?: string;
+  issueDate?: string;
+  expiryDate?: string;
+  notes?: string;
+  fileName: string;
+  mimeType: string;
+  bytes: Uint8Array;
+  pages?: number;
+}
+
+export interface Reminder {
+  id: string;
+  date: string;
+  daysLeft: number;
+  label: string;
+  title: string;
+  memberIds: string[];
+  entityType: EntityType;
+  entityId: string;
+}
+
+interface PendingBatch {
+  actorId: string;
+  first: number;
+  last: number;
+  entries: ActivityEntry[];
+}
+
+const DEFAULT_SETTINGS: HouseholdSettings = {
+  baseCurrency: 'INR',
+  fxRates: { INR: 1, USD: 84, EUR: 90, GBP: 106, AED: 23, SGD: 62 },
+  secondAdminThreshold: null,
+  language: 'en',
+  theme: 'system',
+  netWorthSnapshots: [],
+};
+
+export class VaultService {
+  readonly backend: Backend;
+  readonly mail: EmailTransport;
+  now: () => Date;
+  appUrl: string;
+  private kdfIterations: number;
+  onChange?: () => void;
+
+  household?: Household;
+  me?: Member;
+  private key?: Uint8Array;
+
+  members: Member[] = [];
+  assets: Asset[] = [];
+  documents: VaultDocument[] = [];
+  identities: IdentityRecord[] = [];
+  activity: ActivityEntry[] = [];
+  emails: EmailMessage[] = [];
+  reports: QuarterlyReport[] = [];
+  approvals: Approval[] = [];
+  customCategories: CategoryDef[] = [];
+
+  private pending = new Map<string, PendingBatch>();
+  private retryAt = new Map<string, number>();
+  private version = 0;
+
+  constructor(cfg: VaultConfig) {
+    this.backend = cfg.backend;
+    this.mail = cfg.mail;
+    this.now = cfg.now ?? (() => new Date());
+    this.appUrl = cfg.appUrl ?? 'assetsvault://';
+    this.kdfIterations = cfg.kdfIterations ?? KDF_ITERATIONS;
+    this.onChange = cfg.onChange;
+  }
+
+  get rev() {
+    return this.version;
+  }
+
+  private changed() {
+    this.version++;
+    this.onChange?.();
+  }
+
+  private nowIso() {
+    return this.now().toISOString();
+  }
+
+  // ======================= Auth & household =======================
+
+  requestOtp(email: string) {
+    if (!isValidEmail(email)) throw new Error('Enter a valid email address');
+    return this.backend.requestOtp(email);
+  }
+
+  async verifyOtp(email: string, code: string) {
+    await this.backend.verifyOtp(email, code);
+    return this.backend.myHouseholds();
+  }
+
+  get isOpen() {
+    return !!this.household && !!this.key && !!this.me;
+  }
+
+  async createHousehold(input: { name: string; passphrase?: string; admin: MemberInput }) {
+    const user = this.backend.currentUser();
+    if (!user) throw new AccessDenied('Sign in first');
+    // No passphrase = simple sign-in: the app generates the secret and keeps it with the household.
+    const autoKey = input.passphrase ? undefined : toBase64(randomBytes(32));
+    const passphrase = input.passphrase ?? autoKey!;
+    if (passphrase.length < 8) throw new Error('Family passphrase must be at least 8 characters');
+    const key = generateDataKey();
+    const salt = newSalt();
+    const h: Household = {
+      id: uid('hh'),
+      name: input.name.trim() || 'My Family',
+      createdAt: this.nowIso(),
+      keySalt: salt,
+      ...(autoKey ? { autoKey } : {}),
+      wrappedKey: wrapKey(key, passphrase, salt, autoKey ? 1000 : this.kdfIterations),
+      settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
+    };
+    this.household = h;
+    this.key = key;
+    const admin = this.buildMember({ ...input.admin, role: 'admin', email: input.admin.email ?? user.email });
+    await this.backend.createHousehold(h, admin as unknown as Row);
+    this.members = [admin];
+    this.me = admin;
+    this.assets = [];
+    this.documents = [];
+    this.identities = [];
+    this.activity = [];
+    this.emails = [];
+    this.reports = [];
+    this.approvals = [];
+    this.customCategories = [];
+    this.changed();
+    return h;
+  }
+
+  /** Opens a household with the family passphrase (or a cached data key). */
+  async openHousehold(householdId: string, secret: { passphrase?: string; key?: Uint8Array } = {}) {
+    const user = this.backend.currentUser();
+    if (!user) throw new AccessDenied('Sign in first');
+    const hs = await this.backend.myHouseholds();
+    const h = hs.find((x) => x.id === householdId);
+    if (!h) throw new AccessDenied('This household is not yours');
+    const key = secret.key ?? unwrapKey(h.wrappedKey, secret.passphrase ?? h.autoKey ?? '', h.keySalt);
+    this.household = h;
+    this.key = key;
+    await this.reload();
+    const me = this.members.find((m) => !m.deletedAt && m.email?.toLowerCase() === user.email);
+    if (!me) {
+      this.household = undefined;
+      this.key = undefined;
+      throw new AccessDenied('Your email is not a member of this household');
+    }
+    if (me.role === 'minor') throw new AccessDenied('Minors are managed by their parents and cannot sign in');
+    this.me = me;
+    this.resumePendingNotifications();
+    this.changed();
+    return h;
+  }
+
+  exportDataKey(): Uint8Array {
+    this.requireOpen();
+    return this.key!.slice();
+  }
+
+  async reload() {
+    const hid = this.requireHousehold();
+    const [members, assets, documents, identities, activity, emails, reports, approvals, categories] = await Promise.all([
+      this.backend.list<any>('members', hid),
+      this.backend.list<any>('assets', hid),
+      this.backend.list<any>('documents', hid),
+      this.backend.list<any>('identities', hid),
+      this.backend.list<any>('activity', hid),
+      this.backend.list<any>('emails', hid),
+      this.backend.list<any>('reports', hid),
+      this.backend.list<any>('approvals', hid),
+      this.backend.list<any>('categories', hid),
+    ]);
+    this.members = members;
+    this.assets = assets;
+    this.documents = documents;
+    this.identities = identities;
+    this.activity = activity.sort((a: ActivityEntry, b: ActivityEntry) => b.at.localeCompare(a.at));
+    this.emails = emails.sort((a: EmailMessage, b: EmailMessage) => b.createdAt.localeCompare(a.createdAt));
+    this.reports = reports.sort((a: QuarterlyReport, b: QuarterlyReport) => b.quarter.localeCompare(a.quarter));
+    this.approvals = approvals;
+    this.customCategories = categories;
+    if (this.me) this.me = this.members.find((m) => m.id === this.me!.id) ?? this.me;
+    this.changed();
+  }
+
+  async signOut() {
+    await this.flushAll();
+    await this.backend.signOut();
+    this.household = undefined;
+    this.key = undefined;
+    this.me = undefined;
+    this.members = [];
+    this.assets = [];
+    this.documents = [];
+    this.identities = [];
+    this.activity = [];
+    this.emails = [];
+    this.reports = [];
+    this.approvals = [];
+    this.customCategories = [];
+    this.changed();
+  }
+
+  private requireHousehold(): string {
+    if (!this.household) throw new AccessDenied('No household open');
+    return this.household.id;
+  }
+
+  private requireOpen(): Member {
+    if (!this.isOpen) throw new AccessDenied('Unlock the vault first');
+    return this.me!;
+  }
+
+  private requireAdmin(): Member {
+    const me = this.requireOpen();
+    if (me.role !== 'admin') throw new AccessDenied('Only household admins can do this');
+    return me;
+  }
+
+  async updateSettings(patch: Partial<HouseholdSettings>) {
+    this.requireAdmin();
+    this.household = { ...this.household!, settings: { ...this.household!.settings, ...patch } };
+    await this.backend.updateHousehold(this.household);
+    this.changed();
+  }
+
+  /** Personal display preferences (theme/language) any member may change on their device. */
+  async setLocalPreference(patch: Pick<Partial<HouseholdSettings>, 'theme' | 'language'>) {
+    this.requireOpen();
+    this.household = { ...this.household!, settings: { ...this.household!.settings, ...patch } };
+    if (this.me!.role === 'admin') await this.backend.updateHousehold(this.household);
+    this.changed();
+  }
+
+  // ======================= Categories =======================
+
+  get categories(): CategoryDef[] {
+    return [...BUILTIN_CATEGORIES, ...this.customCategories.filter((c) => !(c as any).deletedAt)];
+  }
+
+  category(id: string) {
+    return findCategory(this.customCategories, id);
+  }
+
+  async addCustomCategory(def: Omit<CategoryDef, 'id' | 'custom' | 'householdId' | 'group'> & { id?: string }) {
+    this.requireAdmin();
+    if (!def.label.trim()) throw new Error('Category name is required');
+    const keys = new Set<string>();
+    for (const f of def.fields) {
+      if (!f.key || keys.has(f.key)) throw new Error(`Duplicate or empty field key: ${f.key}`);
+      keys.add(f.key);
+    }
+    const c: CategoryDef & { householdId: string } = {
+      ...def,
+      id: def.id ?? uid('cat'),
+      group: 'custom',
+      custom: true,
+      householdId: this.household!.id,
+      docTypes: def.docTypes.length ? def.docTypes : ['Document', 'Photo', 'Other'],
+    };
+    await this.backend.upsert('categories', c as unknown as Row);
+    this.customCategories.push(c);
+    await this.log('add', 'category', c.id, c.label, [], []);
+    this.changed();
+    return c;
+  }
+
+  // ======================= Members =======================
+
+  private buildMember(input: MemberInput): Member {
+    const t = this.nowIso();
+    return {
+      id: uid('mem'),
+      householdId: this.household!.id,
+      name: input.name.trim(),
+      relation: input.relation.trim(),
+      role: input.role,
+      dob: input.dob,
+      email: input.email?.trim().toLowerCase() || undefined,
+      mobile: input.mobile,
+      pan: input.pan,
+      aadhaar: input.aadhaar,
+      guardianIds: input.guardianIds,
+      canViewMemberIds: input.canViewMemberIds ?? [],
+      notificationPrefs: input.notificationPrefs ?? { updates: true },
+      createdAt: t,
+      updatedAt: t,
+      deletedAt: null,
+    };
+  }
+
+  get activeMembers(): Member[] {
+    return this.members.filter((m) => !m.deletedAt);
+  }
+
+  /** Members whose tab the current user can open. */
+  visibleMembers(): Member[] {
+    const me = this.requireOpen();
+    if (me.role === 'admin') return this.activeMembers;
+    const ids = new Set([me.id, ...(me.canViewMemberIds ?? [])]);
+    // Adults also see minors they are guardian of.
+    this.activeMembers.forEach((m) => m.guardianIds?.includes(me.id) && ids.add(m.id));
+    return this.activeMembers.filter((m) => ids.has(m.id));
+  }
+
+  member(id: string) {
+    return this.members.find((m) => m.id === id);
+  }
+
+  memberName(id?: string) {
+    return this.members.find((m) => m.id === id)?.name ?? 'Unknown';
+  }
+
+  async addMember(input: MemberInput) {
+    this.requireAdmin();
+    if (!input.name.trim()) throw new Error('Name is required');
+    if (input.role !== 'minor' && !isValidEmail(input.email)) throw new Error('Adults need an email address for notifications');
+    if (input.email && !isValidEmail(input.email)) throw new Error('Enter a valid email address');
+    if (input.email && this.activeMembers.some((m) => m.email === input.email!.trim().toLowerCase()))
+      throw new Error('Another member already uses this email');
+    const m = this.buildMember(input);
+    if (m.role === 'minor' && !m.guardianIds?.length) m.guardianIds = this.activeMembers.filter((x) => x.role === 'admin').map((x) => x.id);
+    await this.backend.upsert('members', m as unknown as Row);
+    if (m.email && m.role !== 'minor') await this.backend.grantAccess(m.householdId, m.email);
+    this.members.push(m);
+    await this.log('add', 'member', m.id, m.name, [m.id], [{ field: 'Relation', from: '', to: m.relation }]);
+    this.changed();
+    return m;
+  }
+
+  async updateMember(id: string, patch: Partial<MemberInput>) {
+    const me = this.requireOpen();
+    const old = this.member(id);
+    if (!old || old.deletedAt) throw new Error('Member not found');
+    if (me.role !== 'admin' && me.id !== id) throw new AccessDenied('You can only edit your own profile');
+    if (me.role !== 'admin' && (patch.role || patch.canViewMemberIds)) throw new AccessDenied('Only admins can change roles and access');
+    if (patch.email !== undefined && patch.email && !isValidEmail(patch.email)) throw new Error('Enter a valid email address');
+    const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<MemberInput>;
+    const next: Member = { ...old, ...clean, email: clean.email !== undefined ? clean.email.trim().toLowerCase() || undefined : old.email, updatedAt: this.nowIso() } as Member;
+    if (next.role !== 'minor' && !next.email) throw new Error('Adults need an email address for notifications');
+    if (next.role === 'admin' && old.role !== 'admin' && !next.email) throw new Error('Admins need an email address');
+    if (old.role === 'admin' && next.role !== 'admin' && this.activeMembers.filter((m) => m.role === 'admin').length < 2)
+      throw new Error('The household needs at least one admin');
+    await this.backend.upsert('members', next as unknown as Row);
+    if (old.email !== next.email && old.email) await this.backend.revokeAccess(next.householdId, old.email);
+    if (next.email && next.role !== 'minor') await this.backend.grantAccess(next.householdId, next.email);
+    this.members = this.members.map((m) => (m.id === id ? next : m));
+    if (this.me?.id === id) this.me = next;
+    const changes = diffObjects(old as any, next as any, ['name', 'relation', 'role', 'dob', 'email', 'mobile', 'pan', 'aadhaar'], {
+      pan: true,
+      aadhaar: true,
+    });
+    if (changes.length) await this.log('update', 'member', id, next.name, [id], changes);
+    this.changed();
+    return next;
+  }
+
+  async deleteMember(id: string): Promise<{ pendingApproval?: Approval }> {
+    const me = this.requireAdmin();
+    const m = this.member(id);
+    if (!m || m.deletedAt) throw new Error('Member not found');
+    if (m.id === me.id) throw new Error('You cannot delete yourself');
+    if (this.liveAssets().some((a) => a.owners.some((o) => o.memberId === id)))
+      throw new Error(`Reassign ${m.name}'s assets to another member first`);
+    if (this.needsSecondAdmin()) return { pendingApproval: await this.requestApproval('delete_member', id, m.name) };
+    await this.doDeleteMember(id);
+    return {};
+  }
+
+  private async doDeleteMember(id: string) {
+    const m = this.member(id)!;
+    const next = { ...m, deletedAt: this.nowIso(), updatedAt: this.nowIso() };
+    await this.backend.upsert('members', next as unknown as Row);
+    if (m.email) await this.backend.revokeAccess(m.householdId, m.email);
+    this.members = this.members.map((x) => (x.id === id ? next : x));
+    await this.log('delete', 'member', id, m.name, [id], []);
+    this.changed();
+  }
+
+  // ======================= Permissions =======================
+
+  canViewAsset(a: Asset): boolean {
+    const visible = new Set(this.visibleMembers().map((m) => m.id));
+    return a.owners.some((o) => visible.has(o.memberId));
+  }
+
+  canEditAsset(a: Pick<Asset, 'owners'>): boolean {
+    const me = this.requireOpen();
+    if (me.role === 'admin') return true;
+    const guardianOf = new Set(this.activeMembers.filter((m) => m.guardianIds?.includes(me.id)).map((m) => m.id));
+    return a.owners.length > 0 && a.owners.every((o) => o.memberId === me.id || guardianOf.has(o.memberId)) ;
+  }
+
+  // ======================= Assets =======================
+
+  liveAssets(): Asset[] {
+    return this.assets.filter((a) => !a.deletedAt);
+  }
+
+  /** Assets the current user may see, optionally for one member. */
+  visibleAssets(memberId?: string): Asset[] {
+    return this.liveAssets().filter((a) => this.canViewAsset(a) && (!memberId || a.owners.some((o) => o.memberId === memberId)));
+  }
+
+  asset(id: string) {
+    return this.assets.find((a) => a.id === id);
+  }
+
+  validateOwners(owners: Owner[]) {
+    if (!owners.length) throw new Error('Choose at least one owner');
+    const seen = new Set<string>();
+    for (const o of owners) {
+      const m = this.member(o.memberId);
+      if (!m || m.deletedAt) throw new Error('Owner is not a member of this household');
+      if (seen.has(o.memberId)) throw new Error('Each owner can appear only once');
+      seen.add(o.memberId);
+      if (!(o.percent > 0 && o.percent <= 100)) throw new Error('Ownership % must be between 0 and 100');
+    }
+    const total = owners.reduce((s, o) => s + o.percent, 0);
+    if (Math.abs(total - 100) > 0.01) throw new Error(`Ownership must total 100% (now ${round2(total)}%)`);
+  }
+
+  private normaliseAsset(a: Asset): Asset {
+    const cat = this.category(a.categoryId);
+    if (!cat) throw new Error('Unknown category');
+    // Bank account: only last 4 digits are ever stored.
+    if (a.fields.last4 !== undefined && a.fields.last4 !== '') {
+      const digits = String(a.fields.last4).replace(/\D/g, '');
+      a.fields.last4 = digits.slice(-4);
+    }
+    if (a.categoryId === 'loan_individual' || a.categoryId === 'loan_company') {
+      a.currentValue = loanOutstanding(a);
+    }
+    for (const f of cat.fields) {
+      if (f.required && (a.fields[f.key] === undefined || a.fields[f.key] === '')) throw new Error(`${f.label} is required`);
+    }
+    return a;
+  }
+
+  async addAsset(input: AssetInput): Promise<Asset> {
+    const me = this.requireOpen();
+    if (!input.title?.trim()) throw new Error('Title is required');
+    this.validateOwners(input.owners);
+    if (!this.canEditAsset({ owners: input.owners })) throw new AccessDenied('You can only add assets you own');
+    const t = this.nowIso();
+    const a = this.normaliseAsset({
+      id: uid('ast'),
+      householdId: this.household!.id,
+      categoryId: input.categoryId,
+      title: input.title.trim(),
+      owners: input.owners.map((o) => ({ ...o })),
+      currentValue: input.currentValue ?? 0,
+      currency: input.currency ?? this.household!.settings.baseCurrency,
+      acquisitionValue: input.acquisitionValue,
+      acquisitionDate: input.acquisitionDate,
+      acquisitionType: input.acquisitionType,
+      acquiredFrom: input.acquiredFrom,
+      nominee: input.nominee,
+      notes: input.notes,
+      tags: input.tags ?? [],
+      links: input.links ?? [],
+      fields: { ...(input.fields ?? {}) },
+      repayments: input.repayments ?? [],
+      subItems: input.subItems ?? [],
+      linkedAssetIds: input.linkedAssetIds ?? [],
+      valueHistory: [],
+      createdBy: me.id,
+      createdAt: t,
+      updatedBy: me.id,
+      updatedAt: t,
+      deletedAt: null,
+    });
+    a.valueHistory = [{ date: t, value: a.currentValue }];
+    await this.backend.upsert('assets', a as unknown as Row);
+    this.assets.push(a);
+    await this.log('add', 'asset', a.id, a.title, ownerIds(a), [{ field: 'Value', from: '', to: formatMoney(a.currentValue, a.currency) }], a);
+    this.changed();
+    return a;
+  }
+
+  async updateAsset(id: string, patch: Partial<AssetInput>): Promise<Asset> {
+    const me = this.requireOpen();
+    const old = this.asset(id);
+    if (!old || old.deletedAt) throw new Error('Asset not found');
+    if (!this.canEditAsset(old)) throw new AccessDenied('You can only edit your own assets');
+    if (patch.owners) {
+      this.validateOwners(patch.owners);
+      if (!this.canEditAsset({ owners: patch.owners })) throw new AccessDenied('Only admins can assign assets to other members');
+    }
+    const next = this.normaliseAsset({
+      ...JSON.parse(JSON.stringify(old)),
+      ...JSON.parse(JSON.stringify(patch)),
+      fields: { ...old.fields, ...(patch.fields ?? {}) },
+      updatedBy: me.id,
+      updatedAt: this.nowIso(),
+    });
+    if (next.currentValue !== old.currentValue) next.valueHistory = [...old.valueHistory, { date: next.updatedAt, value: next.currentValue }];
+    const changes = this.diffAsset(old, next);
+    if (!changes.length) return old;
+    await this.backend.upsert('assets', next as unknown as Row);
+    this.assets = this.assets.map((a) => (a.id === id ? next : a));
+    const action: Action = patch.owners && changes.some((c) => c.field === 'Owners') && changes.length === 1 ? 'reassign' : 'update';
+    await this.log(action, 'asset', id, next.title, unique([...ownerIds(old), ...ownerIds(next)]), changes, next);
+    this.changed();
+    return next;
+  }
+
+  reassignAsset(id: string, owners: Owner[]) {
+    return this.updateAsset(id, { owners });
+  }
+
+  async addRepayment(assetId: string, r: { date: string; amount: number; note?: string }) {
+    const a = this.asset(assetId);
+    if (!a) throw new Error('Asset not found');
+    if (!(r.amount > 0)) throw new Error('Repayment amount must be positive');
+    return this.updateAsset(assetId, { repayments: [...(a.repayments ?? []), { id: uid('rep'), ...r }] });
+  }
+
+  private diffAsset(old: Asset, next: Asset): Change[] {
+    const cat = this.category(next.categoryId)!;
+    const out: Change[] = [];
+    const push = (field: string, a: string, b: string) => a !== b && out.push({ field, from: a, to: b });
+    push('Title', old.title, next.title);
+    push('Value', formatMoney(old.currentValue, old.currency), formatMoney(next.currentValue, next.currency));
+    push('Owners', this.ownersText(old.owners), this.ownersText(next.owners));
+    push('Nominee', old.nominee ?? '', next.nominee ?? '');
+    push('Acquisition', `${old.acquisitionType ?? ''} ${old.acquiredFrom ?? ''}`.trim(), `${next.acquisitionType ?? ''} ${next.acquiredFrom ?? ''}`.trim());
+    push('Acquisition value', old.acquisitionValue != null ? formatMoney(old.acquisitionValue, old.currency) : '', next.acquisitionValue != null ? formatMoney(next.acquisitionValue, next.currency) : '');
+    push('Notes', old.notes ?? '', next.notes ?? '');
+    push('Tags', old.tags.join(', '), next.tags.join(', '));
+    push('Links', old.links.join(', '), next.links.join(', '));
+    push('Repayments', String(old.repayments?.length ?? 0), String(next.repayments?.length ?? 0));
+    push('FD/RD items', String(old.subItems?.length ?? 0), String(next.subItems?.length ?? 0));
+    push('Linked items', String(old.linkedAssetIds?.length ?? 0), String(next.linkedAssetIds?.length ?? 0));
+    for (const f of cat.fields) {
+      const a = old.fields[f.key];
+      const b = next.fields[f.key];
+      if (String(a ?? '') === String(b ?? '')) continue;
+      if (f.sensitive || f.type === 'last4') out.push({ field: f.label, from: a ? mask(String(a)) : '', to: b ? mask(String(b)) : '' });
+      else
+        out.push({
+          field: f.label,
+          from: fmtField(f.type, a),
+          to: fmtField(f.type, b),
+        });
+    }
+    return out;
+  }
+
+  ownersText(owners: Owner[]) {
+    return owners.map((o) => `${this.memberName(o.memberId)} ${round2(o.percent)}%`).join(', ');
+  }
+
+  async deleteAsset(id: string): Promise<{ pendingApproval?: Approval }> {
+    this.requireOpen();
+    const a = this.asset(id);
+    if (!a || a.deletedAt) throw new Error('Asset not found');
+    if (!this.canEditAsset(a)) throw new AccessDenied('You can only delete your own assets');
+    const th = this.household!.settings.secondAdminThreshold;
+    if (th != null && this.valueInBase(a) >= th && this.needsSecondAdmin())
+      return { pendingApproval: await this.requestApproval('delete_asset', id, a.title) };
+    await this.doDeleteAsset(id);
+    return {};
+  }
+
+  private async doDeleteAsset(id: string) {
+    const me = this.requireOpen();
+    const a = this.asset(id)!;
+    const next = { ...a, deletedAt: this.nowIso(), deletedBy: me.id };
+    await this.backend.upsert('assets', next as unknown as Row);
+    this.assets = this.assets.map((x) => (x.id === id ? next : x));
+    await this.log('delete', 'asset', id, a.title, ownerIds(a), [{ field: 'Value', from: formatMoney(a.currentValue, a.currency), to: '' }], a);
+    this.changed();
+  }
+
+  async restoreAsset(id: string) {
+    this.requireOpen();
+    const a = this.asset(id);
+    if (!a || !a.deletedAt) throw new Error('Nothing to restore');
+    if (!this.canEditAsset(a)) throw new AccessDenied('You can only restore your own assets');
+    if (a.owners.some((o) => this.member(o.memberId)?.deletedAt)) throw new Error('An owner was removed; restore needs reassignment by an admin');
+    const next = { ...a, deletedAt: null, deletedBy: undefined };
+    await this.backend.upsert('assets', next as unknown as Row);
+    this.assets = this.assets.map((x) => (x.id === id ? next : x));
+    await this.log('restore', 'asset', id, a.title, ownerIds(a), [], a);
+    this.changed();
+  }
+
+  /** Items in the Recently Deleted bin (assets and documents), newest first. */
+  bin() {
+    const items: { type: 'asset' | 'document'; id: string; title: string; deletedAt: string; daysLeft: number }[] = [];
+    const now = this.nowIso();
+    for (const a of this.assets)
+      if (a.deletedAt && this.canViewAsset(a)) items.push({ type: 'asset', id: a.id, title: a.title, deletedAt: a.deletedAt, daysLeft: BIN_RETENTION_DAYS - daysBetween(a.deletedAt, now) });
+    for (const d of this.documents)
+      if (d.deletedAt && this.canViewDocument(d)) items.push({ type: 'document', id: d.id, title: d.title, deletedAt: d.deletedAt, daysLeft: BIN_RETENTION_DAYS - daysBetween(d.deletedAt, now) });
+    return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  }
+
+  /** Permanently removes bin items older than 30 days (runs on app open / daily cron). */
+  async purgeBin() {
+    if (this.requireOpen().role !== 'admin') return 0; // only admins hard-delete
+    const now = this.nowIso();
+    let n = 0;
+    for (const d of [...this.documents]) {
+      if (d.deletedAt && daysBetween(d.deletedAt, now) >= BIN_RETENTION_DAYS) {
+        await this.backend.removeFile(d.storagePath);
+        await this.backend.remove('documents', d.householdId, d.id);
+        this.documents = this.documents.filter((x) => x.id !== d.id);
+        n++;
+      }
+    }
+    for (const a of [...this.assets]) {
+      if (a.deletedAt && daysBetween(a.deletedAt, now) >= BIN_RETENTION_DAYS) {
+        for (const d of this.documents.filter((x) => x.parentType === 'asset' && x.parentId === a.id)) {
+          await this.backend.removeFile(d.storagePath);
+          await this.backend.remove('documents', d.householdId, d.id);
+          this.documents = this.documents.filter((x) => x.id !== d.id);
+        }
+        await this.backend.remove('assets', a.householdId, a.id);
+        this.assets = this.assets.filter((x) => x.id !== a.id);
+        n++;
+      }
+    }
+    if (n) this.changed();
+    return n;
+  }
+
+  // ======================= Values & net worth =======================
+
+  valueInBase(a: Asset): number {
+    const rates = this.household?.settings.fxRates ?? DEFAULT_SETTINGS.fxRates;
+    const rate = a.currency === (this.household?.settings.baseCurrency ?? 'INR') ? 1 : rates[a.currency] ?? 1;
+    return a.currentValue * rate;
+  }
+
+  /** Counts toward net worth? Insurance "sum assured" is cover, so only its currentValue (e.g. surrender value) counts. */
+  netWorth(memberIds?: string[]): number {
+    const filter = memberIds ? new Set(memberIds) : null;
+    let total = 0;
+    for (const a of this.liveAssets()) {
+      for (const o of a.owners) {
+        if (filter && !filter.has(o.memberId)) continue;
+        total += (this.valueInBase(a) * o.percent) / 100;
+      }
+    }
+    return round2(total);
+  }
+
+  /** Consolidated view for the current user: joint assets counted once, split by %. */
+  consolidated() {
+    const visible = this.visibleMembers();
+    const ids = visible.map((m) => m.id);
+    const byMember = visible.map((m) => ({ member: m, value: this.netWorth([m.id]) }));
+    const byCategoryMap = new Map<string, number>();
+    const idSet = new Set(ids);
+    for (const a of this.liveAssets()) {
+      const share = a.owners.filter((o) => idSet.has(o.memberId)).reduce((s, o) => s + o.percent, 0);
+      if (!share) continue;
+      byCategoryMap.set(a.categoryId, (byCategoryMap.get(a.categoryId) ?? 0) + (this.valueInBase(a) * share) / 100);
+    }
+    const byCategory = [...byCategoryMap.entries()]
+      .map(([categoryId, value]) => ({ category: this.category(categoryId)!, value: round2(value) }))
+      .sort((a, b) => b.value - a.value);
+    const assetCount = this.liveAssets().filter((a) => a.owners.some((o) => idSet.has(o.memberId))).length;
+    const insuranceCover = this.liveAssets()
+      .filter((a) => this.category(a.categoryId)?.group === INSURANCE_GROUP && a.owners.some((o) => idSet.has(o.memberId)))
+      .reduce((s, a) => s + Number(a.fields.sumAssured ?? 0), 0);
+    return { total: this.netWorth(ids), byMember, byCategory, assetCount, insuranceCover };
+  }
+
+  // ======================= Documents =======================
+
+  documentsFor(parentType: DocParentType, parentId: string, includeDeleted = false) {
+    return this.documents.filter((d) => d.parentType === parentType && d.parentId === parentId && (includeDeleted || !d.deletedAt));
+  }
+
+  private docOwners(d: Pick<VaultDocument, 'parentType' | 'parentId'>): string[] {
+    if (d.parentType === 'asset') {
+      const a = this.asset(d.parentId);
+      return a ? ownerIds(a) : [];
+    }
+    if (d.parentType === 'identity') {
+      const i = this.identities.find((x) => x.id === d.parentId);
+      return i ? [i.memberId] : [];
+    }
+    return [d.parentId];
+  }
+
+  canViewDocument(d: Pick<VaultDocument, 'parentType' | 'parentId'>) {
+    const visible = new Set(this.visibleMembers().map((m) => m.id));
+    return this.docOwners(d).some((id) => visible.has(id));
+  }
+
+  private canEditDocParent(parentType: DocParentType, parentId: string) {
+    const me = this.requireOpen();
+    if (me.role === 'admin') return true;
+    const owners = this.docOwners({ parentType, parentId });
+    return owners.length > 0 && this.canEditAsset({ owners: owners.map((memberId) => ({ memberId, percent: 0 })) });
+  }
+
+  private docParentTitle(parentType: DocParentType, parentId: string) {
+    if (parentType === 'asset') return this.asset(parentId)?.title ?? 'Asset';
+    if (parentType === 'identity') {
+      const i = this.identities.find((x) => x.id === parentId);
+      return i ? `${this.memberName(i.memberId)} – ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}` : 'Identity';
+    }
+    return this.memberName(parentId);
+  }
+
+  async addDocument(input: DocumentInput): Promise<VaultDocument> {
+    const me = this.requireOpen();
+    if (!input.bytes?.length) throw new Error('The file is empty');
+    if (input.bytes.length > MAX_FILE_BYTES) throw new Error('Files must be 25 MB or smaller');
+    if (!this.canEditDocParent(input.parentType, input.parentId)) throw new AccessDenied('You cannot add documents here');
+    if (input.parentType === 'asset' && !this.asset(input.parentId)) throw new Error('Asset not found');
+    if (!input.title.trim()) throw new Error('Document title is required');
+    const id = uid('doc');
+    const storagePath = `${this.household!.id}/${id}`;
+    const { nonce, ciphertext } = encryptBytes(this.key!, input.bytes);
+    await this.backend.uploadFile(storagePath, ciphertext);
+    const d: VaultDocument = {
+      id,
+      householdId: this.household!.id,
+      parentType: input.parentType,
+      parentId: input.parentId,
+      docType: input.docType || 'Other',
+      title: input.title.trim(),
+      docNumber: input.docNumber,
+      issueDate: input.issueDate,
+      expiryDate: input.expiryDate,
+      notes: input.notes,
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      size: input.bytes.length,
+      storagePath,
+      nonce,
+      pages: input.pages,
+      uploadedBy: me.id,
+      uploadedAt: this.nowIso(),
+      deletedAt: null,
+    };
+    await this.backend.upsert('documents', d as unknown as Row);
+    this.documents.push(d);
+    const parent = this.docParentTitle(d.parentType, d.parentId);
+    await this.log('add', 'document', d.id, `${d.title} (${parent})`, this.docOwners(d), [{ field: 'Document type', from: '', to: d.docType }], this.parentAsset(d));
+    this.changed();
+    return d;
+  }
+
+  private parentAsset(d: VaultDocument) {
+    return d.parentType === 'asset' ? this.asset(d.parentId) : undefined;
+  }
+
+  async updateDocumentMeta(id: string, patch: Partial<Pick<VaultDocument, 'title' | 'docType' | 'docNumber' | 'issueDate' | 'expiryDate' | 'notes'>>) {
+    this.requireOpen();
+    const d = this.documents.find((x) => x.id === id && !x.deletedAt);
+    if (!d) throw new Error('Document not found');
+    if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot edit this document');
+    const next = { ...d, ...patch };
+    const changes = diffObjects(d as any, next as any, ['title', 'docType', 'docNumber', 'issueDate', 'expiryDate', 'notes'], { docNumber: true });
+    if (!changes.length) return d;
+    await this.backend.upsert('documents', next as unknown as Row);
+    this.documents = this.documents.map((x) => (x.id === id ? next : x));
+    await this.log('update', 'document', id, `${next.title} (${this.docParentTitle(d.parentType, d.parentId)})`, this.docOwners(d), changes, this.parentAsset(d));
+    this.changed();
+    return next;
+  }
+
+  /** Decrypts a document through a short-lived signed URL. Requires a signed-in household member. */
+  async openDocument(id: string): Promise<{ doc: VaultDocument; bytes: Uint8Array }> {
+    this.requireOpen();
+    const d = this.documents.find((x) => x.id === id);
+    if (!d) throw new Error('Document not found');
+    if (!this.canViewDocument(d)) throw new AccessDenied('You do not have access to this document');
+    const url = await this.backend.createSignedUrl(d.storagePath, SIGNED_URL_TTL_S);
+    const enc = await this.backend.downloadSigned(url);
+    return { doc: d, bytes: decryptBytes(this.key!, d.nonce, enc) };
+  }
+
+  async deleteDocument(id: string) {
+    const me = this.requireOpen();
+    const d = this.documents.find((x) => x.id === id && !x.deletedAt);
+    if (!d) throw new Error('Document not found');
+    if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot delete this document');
+    const next = { ...d, deletedAt: this.nowIso(), deletedBy: me.id };
+    await this.backend.upsert('documents', next as unknown as Row);
+    this.documents = this.documents.map((x) => (x.id === id ? next : x));
+    await this.log('delete', 'document', id, `${d.title} (${this.docParentTitle(d.parentType, d.parentId)})`, this.docOwners(d), [{ field: 'Document type', from: d.docType, to: '' }], this.parentAsset(d));
+    this.changed();
+  }
+
+  async restoreDocument(id: string) {
+    this.requireOpen();
+    const d = this.documents.find((x) => x.id === id && x.deletedAt);
+    if (!d) throw new Error('Nothing to restore');
+    if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot restore this document');
+    const next = { ...d, deletedAt: null, deletedBy: undefined };
+    await this.backend.upsert('documents', next as unknown as Row);
+    this.documents = this.documents.map((x) => (x.id === id ? next : x));
+    await this.log('restore', 'document', id, d.title, this.docOwners(d), [], this.parentAsset(d));
+    this.changed();
+  }
+
+  missingDocs(a: Asset): string[] {
+    const cat = this.category(a.categoryId);
+    if (!cat) return [];
+    const have = new Set(this.documentsFor('asset', a.id).map((d) => d.docType));
+    return cat.recommendedDocs.filter((t) => !have.has(t));
+  }
+
+  missingIdentityDocs(i: IdentityRecord): string[] {
+    const have = new Set(this.documentsFor('identity', i.id).map((d) => d.docType));
+    return (IDENTITY_RECOMMENDED[i.kind] ?? []).filter((t) => !have.has(t));
+  }
+
+  /** Document checklist across everything the user can see. */
+  documentChecklist() {
+    const rows: { kind: 'asset' | 'identity'; id: string; title: string; memberIds: string[]; have: number; missing: string[] }[] = [];
+    for (const a of this.visibleAssets()) rows.push({ kind: 'asset', id: a.id, title: a.title, memberIds: ownerIds(a), have: this.documentsFor('asset', a.id).length, missing: this.missingDocs(a) });
+    const vis = new Set(this.visibleMembers().map((m) => m.id));
+    for (const i of this.identities.filter((x) => !x.deletedAt && vis.has(x.memberId)))
+      rows.push({ kind: 'identity', id: i.id, title: `${this.memberName(i.memberId)} – ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}`, memberIds: [i.memberId], have: this.documentsFor('identity', i.id).length, missing: this.missingIdentityDocs(i) });
+    return rows;
+  }
+
+  /** Nominee readiness: an asset is "ready" when it has a nominee and all recommended documents. */
+  nomineeReadiness(memberId?: string) {
+    const rows = this.visibleAssets(memberId).map((a) => {
+      const missing = this.missingDocs(a);
+      const checks = { nominee: !!a.nominee?.trim(), documents: missing.length === 0, value: a.currentValue > 0 };
+      return { asset: a, checks, missing, ready: checks.nominee && checks.documents };
+    });
+    const ready = rows.filter((r) => r.ready).length;
+    return { rows, ready, total: rows.length, percent: rows.length ? Math.round((ready / rows.length) * 100) : 100 };
+  }
+
+  // ======================= Identity (DL / passport) =======================
+
+  identitiesFor(memberId: string) {
+    return this.identities.filter((i) => i.memberId === memberId && !i.deletedAt);
+  }
+
+  async saveIdentity(memberId: string, kind: IdentityKind, data: Partial<Omit<IdentityRecord, 'id' | 'householdId' | 'memberId' | 'kind'>>) {
+    const me = this.requireOpen();
+    const m = this.member(memberId);
+    if (!m || m.deletedAt) throw new Error('Member not found');
+    const guardian = m.guardianIds?.includes(me.id);
+    if (me.role !== 'admin' && me.id !== memberId && !guardian) throw new AccessDenied('You can only edit your own identity documents');
+    const existing = this.identities.find((i) => i.memberId === memberId && i.kind === kind && !i.deletedAt);
+    const t = this.nowIso();
+    if (!existing) {
+      if (!data.number?.trim()) throw new Error('Number is required');
+      const rec: IdentityRecord = { id: uid('idn'), householdId: this.household!.id, memberId, kind, number: data.number.trim(), issuedBy: data.issuedBy, vehicleClasses: data.vehicleClasses, fileNumber: data.fileNumber, issueDate: data.issueDate, expiryDate: data.expiryDate, createdAt: t, updatedAt: t, deletedAt: null };
+      await this.backend.upsert('identities', rec as unknown as Row);
+      this.identities.push(rec);
+      await this.log('add', 'identity', rec.id, `${m.name} – ${kindLabel(kind)}`, [memberId], [{ field: 'Number', from: '', to: mask(rec.number) }, { field: 'Expiry', from: '', to: formatDate(rec.expiryDate) }]);
+      this.changed();
+      return rec;
+    }
+    const next = { ...existing, ...data, updatedAt: t } as IdentityRecord;
+    const changes = diffObjects(existing as any, next as any, ['number', 'issuedBy', 'vehicleClasses', 'fileNumber', 'issueDate', 'expiryDate'], { number: true, fileNumber: true });
+    if (!changes.length) return existing;
+    await this.backend.upsert('identities', next as unknown as Row);
+    this.identities = this.identities.map((i) => (i.id === next.id ? next : i));
+    await this.log('update', 'identity', next.id, `${m.name} – ${kindLabel(kind)}`, [memberId], changes);
+    this.changed();
+    return next;
+  }
+
+  async deleteIdentity(id: string) {
+    const me = this.requireOpen();
+    const rec = this.identities.find((i) => i.id === id && !i.deletedAt);
+    if (!rec) throw new Error('Not found');
+    const m = this.member(rec.memberId);
+    if (me.role !== 'admin' && me.id !== rec.memberId && !m?.guardianIds?.includes(me.id)) throw new AccessDenied('Not allowed');
+    const next = { ...rec, deletedAt: this.nowIso() };
+    await this.backend.upsert('identities', next as unknown as Row);
+    this.identities = this.identities.map((i) => (i.id === id ? next : i));
+    await this.log('delete', 'identity', id, `${this.memberName(rec.memberId)} – ${kindLabel(rec.kind)}`, [rec.memberId], []);
+    this.changed();
+  }
+
+  // ======================= Approvals (second admin) =======================
+
+  private needsSecondAdmin() {
+    return this.household!.settings.secondAdminThreshold != null && this.activeMembers.filter((m) => m.role === 'admin' && m.email).length >= 2;
+  }
+
+  private async requestApproval(kind: Approval['kind'], targetId: string, targetTitle: string) {
+    const me = this.requireOpen();
+    const ap: Approval = { id: uid('apr'), householdId: this.household!.id, kind, targetId, targetTitle, requestedBy: me.id, requestedAt: this.nowIso(), status: 'pending' };
+    await this.backend.upsert('approvals', ap as unknown as Row);
+    this.approvals.push(ap);
+    const admins = this.activeMembers.filter((m) => m.role === 'admin' && m.id !== me.id && m.email).map((m) => m.email!);
+    const what = kind === 'delete_asset' ? 'delete the asset' : 'remove the member';
+    await this.queueEmail({
+      kind: 'approval',
+      to: admins,
+      subject: `Approval needed: ${me.name} wants to ${what} "${targetTitle}"`,
+      text: `${me.name} asked to ${what} "${targetTitle}". Open AssetsVault > Settings > Approvals to approve or reject.\n${this.appUrl}approvals`,
+      html: `<p><b>${escapeHtml(me.name)}</b> asked to ${what} "<b>${escapeHtml(targetTitle)}</b>".</p><p><a href="${this.appUrl}approvals">Open approvals in AssetsVault</a></p>`,
+    });
+    this.changed();
+    return ap;
+  }
+
+  pendingApprovals() {
+    return this.approvals.filter((a) => a.status === 'pending');
+  }
+
+  async decideApproval(id: string, approve: boolean) {
+    const me = this.requireAdmin();
+    const ap = this.approvals.find((a) => a.id === id);
+    if (!ap || ap.status !== 'pending') throw new Error('Approval not found');
+    if (ap.requestedBy === me.id) throw new AccessDenied('A different admin must approve this');
+    const next: Approval = { ...ap, status: approve ? 'approved' : 'rejected', decidedBy: me.id, decidedAt: this.nowIso() };
+    await this.backend.upsert('approvals', next as unknown as Row);
+    this.approvals = this.approvals.map((a) => (a.id === id ? next : a));
+    if (approve) {
+      if (ap.kind === 'delete_asset') await this.doDeleteAsset(ap.targetId);
+      else await this.doDeleteMember(ap.targetId);
+    }
+    this.changed();
+    return next;
+  }
+
+  // ======================= Activity log =======================
+
+  private async log(action: Action, entityType: EntityType, entityId: string, entityTitle: string, memberIds: string[], changes: Change[], asset?: Asset) {
+    const me = this.requireOpen();
+    const e: ActivityEntry = {
+      id: uid('act'),
+      householdId: this.household!.id,
+      at: this.nowIso(),
+      actorId: me.id,
+      action,
+      entityType,
+      entityId,
+      entityTitle,
+      categoryId: asset?.categoryId,
+      memberIds,
+      value: asset ? round2(this.valueInBase(asset)) : undefined,
+      changes,
+    };
+    await this.backend.upsert('activity', e as unknown as Row);
+    this.activity.unshift(e);
+    this.enqueueNotification(e);
+  }
+
+  activityFor(memberId?: string) {
+    const vis = new Set(this.visibleMembers().map((m) => m.id));
+    return this.activity.filter((e) => (memberId ? e.memberIds.includes(memberId) : e.memberIds.length === 0 || e.memberIds.some((id) => vis.has(id))));
+  }
+
+  // ======================= Instant notifications =======================
+
+  private enqueueNotification(e: ActivityEntry) {
+    if (e.action === 'purge') return;
+    const nowMs = this.now().getTime();
+    const b = this.pending.get(e.actorId);
+    if (b && nowMs - b.first < EMAIL_BATCH_WINDOW_MS) {
+      b.entries.push(e);
+      b.last = nowMs;
+    } else {
+      if (b) void this.flushBatch(b); // window full: send what we have
+      this.pending.set(e.actorId, { actorId: e.actorId, first: nowMs, last: nowMs, entries: [e] });
+    }
+  }
+
+  /** Called every few seconds by the app (and by the scheduler in production). */
+  async tick() {
+    const nowMs = this.now().getTime();
+    for (const b of [...this.pending.values()]) {
+      if (nowMs - b.last >= EMAIL_IDLE_MS || nowMs - b.first >= EMAIL_BATCH_WINDOW_MS) await this.flushBatch(b);
+    }
+    await this.retryFailedEmails();
+    await this.runQuarterlyIfDue();
+  }
+
+  /**
+   * Alerts are durable: if the app was closed before a batch was emailed, the changes this user
+   * made that no email has reported yet are queued again (the activity log is the source of truth).
+   */
+  resumePendingNotifications() {
+    const me = this.me;
+    if (!me) return 0;
+    const reported = new Set(this.emails.flatMap((e) => e.activityIds ?? []));
+    const queued = new Set([...this.pending.values()].flatMap((b) => b.entries.map((e) => e.id)));
+    const missed = this.activity
+      .filter((e) => e.actorId === me.id && e.action !== 'purge' && !reported.has(e.id) && !queued.has(e.id))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    if (!missed.length) return 0;
+    const existing = this.pending.get(me.id);
+    const first = Date.parse(missed[0].at);
+    const last = Date.parse(missed[missed.length - 1].at);
+    if (existing) existing.entries.unshift(...missed);
+    else this.pending.set(me.id, { actorId: me.id, first, last, entries: missed });
+    return missed.length;
+  }
+
+  /** Sends all pending batches now (e.g. on sign-out or app backgrounding). */
+  async flushAll() {
+    for (const b of [...this.pending.values()]) await this.flushBatch(b);
+  }
+
+  get pendingNotificationCount() {
+    return [...this.pending.values()].reduce((s, b) => s + b.entries.length, 0);
+  }
+
+  /** All members get emails; minors without an email go to their guardians (or admins). */
+  recipients(kind: 'update' | 'delete' | 'quarterly'): string[] {
+    const out = new Set<string>();
+    const admins = this.activeMembers.filter((m) => m.role === 'admin');
+    for (const m of this.activeMembers) {
+      if (m.email) {
+        if (kind === 'update' && m.notificationPrefs?.updates === false) continue;
+        out.add(m.email);
+      } else {
+        const guardians = (m.guardianIds?.length ? m.guardianIds.map((id) => this.member(id)!).filter(Boolean) : admins).filter((g) => !g.deletedAt);
+        guardians.forEach((g) => g.email && out.add(g.email));
+      }
+    }
+    return [...out];
+  }
+
+  private async flushBatch(b: PendingBatch) {
+    if (this.pending.get(b.actorId) === b) this.pending.delete(b.actorId);
+    if (!b.entries.length) return;
+    const actor = this.memberName(b.actorId);
+    const hasDelete = b.entries.some((e) => e.action === 'delete');
+    const to = unique([...this.recipients(hasDelete ? 'delete' : 'update'), ...(hasDelete ? [] : [])]);
+    const first = b.entries[0];
+    const subject =
+      b.entries.length === 1
+        ? `${this.household!.name}: ${actor} ${verb(first.action)} ${entityLabel(first.entityType)} "${first.entityTitle}"`
+        : `${this.household!.name}: ${actor} made ${b.entries.length} changes`;
+    const lines: string[] = [];
+    const rows: string[] = [];
+    for (const e of b.entries) {
+      const who = e.memberIds.map((id) => this.memberName(id)).join(', ') || '—';
+      const cat = e.categoryId ? this.category(e.categoryId)?.label ?? '' : entityLabel(e.entityType);
+      const link = this.deepLink(e);
+      lines.push(`• ${verb(e.action).toUpperCase()} ${entityLabel(e.entityType)}: ${e.entityTitle}\n  Member: ${who} | Category: ${cat} | When: ${formatDateTime(e.at)}\n` + e.changes.map((c) => `  ${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join('\n') + `\n  Open: ${link}`);
+      rows.push(
+        `<tr><td style="padding:8px;border-bottom:1px solid #eee"><b>${escapeHtml(verb(e.action))}</b> ${escapeHtml(entityLabel(e.entityType))}<br><b>${escapeHtml(e.entityTitle)}</b><br><small>${escapeHtml(who)} · ${escapeHtml(cat)} · ${escapeHtml(formatDateTime(e.at))}</small>` +
+          (e.changes.length ? `<ul>${e.changes.map((c) => `<li>${escapeHtml(c.field)}: ${escapeHtml(c.from || '—')} → <b>${escapeHtml(c.to || '—')}</b></li>`).join('')}</ul>` : '') +
+          `<a href="${escapeHtml(link)}">Open in app</a></td></tr>`,
+      );
+    }
+    const text = `${actor} made ${b.entries.length} change(s) in ${this.household!.name}:\n\n${lines.join('\n\n')}\n\nFor your security this email never contains full account numbers, ID numbers or document images.`;
+    const html = `<div style="font-family:Arial,sans-serif;font-size:15px"><h2 style="color:#0f5132">${escapeHtml(this.household!.name)} – AssetsVault</h2><p><b>${escapeHtml(actor)}</b> made ${b.entries.length} change(s):</p><table style="border-collapse:collapse;width:100%">${rows.join('')}</table><p style="color:#666;font-size:12px">For your security this email never contains full account numbers, ID numbers or document images.</p></div>`;
+    await this.queueEmail({ kind: 'instant', to, subject, text, html, activityIds: b.entries.map((e) => e.id) });
+  }
+
+  deepLink(e: Pick<ActivityEntry, 'entityType' | 'entityId'>) {
+    const d = e.entityType === 'document' ? this.documents.find((x) => x.id === e.entityId) : undefined;
+    if (e.entityType === 'asset') return `${this.appUrl}asset/${e.entityId}`;
+    if (d?.parentType === 'asset') return `${this.appUrl}asset/${d.parentId}`;
+    if (e.entityType === 'identity') {
+      const i = this.identities.find((x) => x.id === e.entityId);
+      return `${this.appUrl}member/${i?.memberId ?? ''}`;
+    }
+    if (e.entityType === 'member') return `${this.appUrl}member/${e.entityId}`;
+    return `${this.appUrl}activity`;
+  }
+
+  // ======================= Email outbox with retries =======================
+
+  async queueEmail(msg: Pick<EmailMessage, 'kind' | 'to' | 'subject' | 'text' | 'html'> & { attachments?: EmailMessage['attachments']; activityIds?: string[] }) {
+    const em: EmailMessage = {
+      id: uid('eml'),
+      householdId: this.household!.id,
+      to: unique(msg.to),
+      subject: msg.subject,
+      text: msg.text,
+      html: msg.html,
+      attachments: msg.attachments ?? [],
+      kind: msg.kind,
+      activityIds: msg.activityIds,
+      status: 'queued',
+      attempts: 0,
+      createdAt: this.nowIso(),
+    };
+    this.emails.unshift(em);
+    if (!em.to.length) {
+      // Nobody to notify (e.g. a one-member household): record it so it is not retried.
+      em.status = 'sent';
+      em.lastError = 'No recipients';
+      await this.backend.upsert('emails', em as unknown as Row);
+      return em;
+    }
+    await this.deliver(em);
+    return em;
+  }
+
+  private async deliver(em: EmailMessage) {
+    em.attempts++;
+    try {
+      await this.mail.send({ to: em.to, subject: em.subject, text: em.text, html: em.html, attachments: em.attachments });
+      em.status = 'sent';
+      em.sentAt = this.nowIso();
+      em.lastError = undefined;
+      this.retryAt.delete(em.id);
+    } catch (err: any) {
+      em.lastError = String(err?.message ?? err);
+      if (em.attempts > EMAIL_MAX_RETRIES) {
+        em.status = 'failed';
+        this.retryAt.delete(em.id);
+      } else {
+        em.status = 'queued';
+        this.retryAt.set(em.id, this.now().getTime() + 30_000 * em.attempts);
+      }
+    }
+    // Store without the bulky attachment to keep the outbox light.
+    await this.backend.upsert('emails', { ...em, attachments: em.attachments.map((a) => ({ ...a, base64: '' })) } as unknown as Row);
+    this.changed();
+  }
+
+  private async retryFailedEmails() {
+    const nowMs = this.now().getTime();
+    for (const em of this.emails) {
+      if (em.status !== 'queued') continue;
+      const at = this.retryAt.get(em.id) ?? 0;
+      if (at <= nowMs) await this.deliver(em);
+    }
+  }
+
+  failedEmails() {
+    return this.emails.filter((e) => e.status === 'failed');
+  }
+
+  async resendEmail(id: string) {
+    this.requireAdmin();
+    const em = this.emails.find((e) => e.id === id);
+    if (!em) throw new Error('Email not found');
+    em.attempts = 0;
+    em.status = 'queued';
+    await this.deliver(em);
+  }
+
+  // ======================= Reminders =======================
+
+  reminders(horizonDays = 180): Reminder[] {
+    const today = istDateString(this.now());
+    const out: Reminder[] = [];
+    const push = (date: string | undefined, label: string, title: string, memberIds: string[], entityType: EntityType, entityId: string) => {
+      if (!date) return;
+      const days = daysBetween(today, date);
+      if (days <= horizonDays && days >= -30) out.push({ id: `${entityId}:${label}`, date, daysLeft: days, label, title, memberIds, entityType, entityId });
+    };
+    for (const a of this.visibleAssets()) {
+      const cat = this.category(a.categoryId);
+      for (const f of cat?.fields ?? []) if (f.reminder) push(a.fields[f.key] as string, f.reminder, a.title, ownerIds(a), 'asset', a.id);
+    }
+    const vis = new Set(this.visibleMembers().map((m) => m.id));
+    for (const i of this.identities.filter((x) => !x.deletedAt && vis.has(x.memberId)))
+      push(i.expiryDate, `${kindLabel(i.kind)} expiry`, this.memberName(i.memberId), [i.memberId], 'identity', i.id);
+    for (const d of this.documents.filter((x) => !x.deletedAt && x.expiryDate && this.canViewDocument(x)))
+      push(d.expiryDate, 'Document expiry', `${d.title} (${this.docParentTitle(d.parentType, d.parentId)})`, this.docOwners(d), 'document', d.id);
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /**
+   * Licence / passport expiry emails at 6, 3 and 1 month before expiry.
+   * Idempotent: each threshold is emailed once (tracked in the email outbox).
+   */
+  async runExpiryReminders() {
+    this.requireOpen();
+    const today = istDateString(this.now());
+    let sent = 0;
+    for (const i of this.identities.filter((x) => !x.deletedAt && x.expiryDate)) {
+      for (const months of [6, 3, 1]) {
+        const trigger = addMonths(i.expiryDate!, -months);
+        if (today < trigger || today > i.expiryDate!) continue;
+        // Only the tightest threshold that applies today.
+        const tighter = [3, 1].filter((x) => x < months).some((x) => today >= addMonths(i.expiryDate!, -x));
+        if (tighter) continue;
+        const tag = `[expiry:${i.id}:${months}m]`;
+        if (this.emails.some((e) => e.kind === 'reminder' && e.text.includes(tag))) continue;
+        const m = this.member(i.memberId)!;
+        const to = unique([...(m.email ? [m.email] : (m.guardianIds ?? []).map((g) => this.member(g)?.email).filter(Boolean) as string[]), ...this.activeMembers.filter((x) => x.role === 'admin' && x.email).map((x) => x.email!)]);
+        await this.queueEmail({
+          kind: 'reminder',
+          to,
+          subject: `${m.name}'s ${kindLabel(i.kind)} expires on ${formatDate(i.expiryDate)} (${months} month${months > 1 ? 's' : ''} left)`,
+          text: `${m.name}'s ${kindLabel(i.kind)} (${mask(i.number)}) expires on ${formatDate(i.expiryDate)}. Please plan the renewal.\n${this.appUrl}member/${m.id}\n${tag}`,
+          html: `<p><b>${escapeHtml(m.name)}</b>'s ${kindLabel(i.kind)} (${escapeHtml(mask(i.number))}) expires on <b>${formatDate(i.expiryDate)}</b>. Please plan the renewal.</p><p><a href="${this.appUrl}member/${m.id}">Open in app</a></p><span style="display:none">${tag}</span>`,
+        });
+        sent++;
+      }
+    }
+    return sent;
+  }
+
+  // ======================= Search =======================
+
+  search(q: string, opts: { categoryId?: string; memberId?: string; sort?: 'value' | 'title' | 'updated' } = {}) {
+    const query = q.trim().toLowerCase();
+    const assets = this.visibleAssets(opts.memberId).filter((a) => !opts.categoryId || a.categoryId === opts.categoryId);
+    const matchAsset = (a: Asset) => {
+      if (!query) return true;
+      const cat = this.category(a.categoryId);
+      const hay = [a.title, a.notes, a.nominee, a.tags.join(' '), cat?.label, ...a.owners.map((o) => this.memberName(o.memberId))];
+      for (const f of cat?.fields ?? []) if (!f.sensitive && f.type !== 'last4') hay.push(String(a.fields[f.key] ?? ''));
+      return hay.some((h) => h && h.toLowerCase().includes(query));
+    };
+    const assetHits = assets.filter(matchAsset);
+    const docHits = this.documents.filter(
+      (d) => !d.deletedAt && this.canViewDocument(d) && !!query && [d.title, d.docNumber, d.docType, d.fileName, d.notes].some((h) => h && h.toLowerCase().includes(query)),
+    );
+    const memberHits = this.visibleMembers().filter((m) => !!query && [m.name, m.relation].some((h) => h.toLowerCase().includes(query)));
+    const sort = opts.sort ?? 'updated';
+    assetHits.sort((a, b) => (sort === 'value' ? this.valueInBase(b) - this.valueInBase(a) : sort === 'title' ? a.title.localeCompare(b.title) : b.updatedAt.localeCompare(a.updatedAt)));
+    return { assets: assetHits, documents: docHits, members: memberHits };
+  }
+
+  // ======================= Quarterly (implemented in quarterly.ts) =======================
+  runQuarterlyIfDue: () => Promise<QuarterlyReport | null> = async () => null;
+
+  async saveReport(r: QuarterlyReport) {
+    await this.backend.upsert('reports', { ...r } as unknown as Row);
+    this.reports = [r, ...this.reports.filter((x) => x.id !== r.id)].sort((a, b) => b.quarter.localeCompare(a.quarter));
+    this.changed();
+  }
+
+  async saveHouseholdSilently() {
+    await this.backend.updateHousehold(this.household!);
+  }
+
+  // ======================= Import helpers (used by exports.ts) =======================
+
+  async importRows(table: Table, rows: Row[]) {
+    this.requireAdmin();
+    await this.backend.upsertMany(table, rows.map((r) => ({ ...r, householdId: this.household!.id })));
+  }
+
+  decryptBlob(d: VaultDocument, enc: Uint8Array) {
+    return decryptBytes(this.key!, d.nonce, enc);
+  }
+
+  encryptBlob(bytes: Uint8Array) {
+    return encryptBytes(this.key!, bytes);
+  }
+}
+
+// ---------------- helpers ----------------
+
+export function ownerIds(a: Pick<Asset, 'owners'>) {
+  return a.owners.map((o) => o.memberId);
+}
+
+export function loanOutstanding(a: Pick<Asset, 'fields' | 'repayments'>) {
+  const principal = Number(a.fields.principal ?? 0);
+  const repaid = (a.repayments ?? []).reduce((s, r) => s + Number(r.amount || 0), 0);
+  return round2(Math.max(0, principal - repaid));
+}
+
+/** Simple interest accrued to `asOf`, for display only. */
+export function loanInterestAccrued(a: Pick<Asset, 'fields'>, asOf: string) {
+  const p = Number(a.fields.principal ?? 0);
+  const r = Number(a.fields.interestRate ?? 0);
+  const d = a.fields.loanDate as string | undefined;
+  if (!p || !r || !d) return 0;
+  return round2((p * r * Math.max(0, daysBetween(d, asOf))) / 36500);
+}
+
+function unique<T>(xs: T[]) {
+  return [...new Set(xs)];
+}
+
+export function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function verb(a: Action) {
+  return { add: 'added', update: 'updated', delete: 'deleted', restore: 'restored', purge: 'purged', reassign: 'reassigned' }[a];
+}
+
+function entityLabel(t: EntityType) {
+  return { asset: 'asset', document: 'document', identity: 'identity record', member: 'member', category: 'category', settings: 'settings' }[t];
+}
+
+export function kindLabel(k: IdentityKind) {
+  return k === 'passport' ? 'Passport' : 'Driving licence';
+}
+
+function fmtField(type: string, v: unknown) {
+  if (v === undefined || v === null || v === '') return '';
+  if (type === 'currency') return formatMoney(Number(v));
+  if (type === 'date') return formatDate(String(v));
+  if (type === 'boolean') return v ? 'Yes' : 'No';
+  return String(v);
+}
+
+const LABELS: Record<string, string> = {
+  name: 'Name', relation: 'Relation', role: 'Role', dob: 'Date of birth', email: 'Email', mobile: 'Mobile', pan: 'PAN', aadhaar: 'Aadhaar',
+  title: 'Title', docType: 'Document type', docNumber: 'Document number', issueDate: 'Issue date', expiryDate: 'Expiry date', notes: 'Notes',
+  number: 'Number', issuedBy: 'Issued by', vehicleClasses: 'Vehicle classes', fileNumber: 'File number',
+};
+
+function diffObjects(a: Record<string, any>, b: Record<string, any>, keys: string[], sensitive: Record<string, boolean>): Change[] {
+  const out: Change[] = [];
+  for (const k of keys) {
+    const x = a[k] ?? '';
+    const y = b[k] ?? '';
+    if (String(x) === String(y)) continue;
+    const f = (v: any) => (sensitive[k] ? (v ? mask(String(v)) : '') : /date|dob/i.test(k) ? formatDate(String(v)) : String(v));
+    out.push({ field: LABELS[k] ?? k, from: f(x), to: f(y) });
+  }
+  return out;
+}

@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "AssetsVault",
+    "slug": "familyvault",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.familyvault.app",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock AssetsVault with Face ID",
+        "NSCameraUsageDescription": "Scan documents and photograph valuables",
+        "NSPhotoLibraryUsageDescription": "Attach photos of documents and valuables"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.familyvault.app",
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "AssetsVault"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sharing",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock AssetsVault with Face ID"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Scan documents and photograph valuables"
+        }
+      ],
+      "expo-document-picker"
+    ],
+    "scheme": "assetsvault",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

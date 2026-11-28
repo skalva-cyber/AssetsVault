@@ -1,0 +1,346 @@
+import React, { useEffect, useState } from 'react';
+import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { BUILTIN_CATEGORIES } from '../core/categories';
+import { seedDemo } from '../core/seed';
+import { Household } from '../core/types';
+import { FONT, SERIF, useTheme } from '../lib/theme';
+import { useVault } from '../lib/VaultContext';
+import { Btn, Card, Field, H, Row, T } from './ui';
+import * as IMG from './landingImages';
+import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
+
+export const DEMO = { email: 'ravi@example.com', passphrase: 'demo-family-2026', family: 'Kumar family' };
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const c = useTheme();
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center', paddingTop: 48 }} keyboardShouldPersistTaps="handled">
+      <View style={{ alignItems: 'center', gap: 6 }}>
+        <Logo />
+        <T size={FONT.big} bold style={{ fontFamily: SERIF }}>
+          AssetsVault
+        </T>
+        <T sub style={{ textAlign: 'center' }}>
+          Your family's assets and documents, safely in one place. Tracking only, no trading.
+        </T>
+      </View>
+      {children}
+    </ScrollView>
+  );
+}
+
+const isGmail = (e: string) => /@(gmail|googlemail)\.com$/i.test(e.trim());
+
+/**
+ * Simple sign-in: the only check is a one-time code emailed to the address given (no PIN, no lock
+ * screen, no family passphrase). New users either enter fresh details or continue with Google/Gmail.
+ */
+export function SignIn() {
+  const { rt, svc, onOpened, showToast } = useVault();
+  const [step, setStep] = useState<'landing' | 'start' | 'code' | 'choose' | 'create'>('landing');
+  const [via, setVia] = useState<'email' | 'gmail'>('email');
+  const [email, setEmail] = useState('');
+  const [gmail, setGmail] = useState('');
+  const [code, setCode] = useState('');
+  const [households, setHouseholds] = useState<Household[]>([]);
+  const [pass, setPass] = useState('');
+  const [form, setForm] = useState({ family: '', name: '', relation: 'Husband', mobile: '' });
+  const local = rt?.mode === 'local';
+  const googleReady = !!rt?.backend.signInWithGoogle;
+  const devCode = rt?.devOtps.get(email.trim().toLowerCase());
+
+  /** After the email is verified: open the family vault, or ask for details to create one. */
+  const afterVerified = async (hs: Household[]) => {
+    setHouseholds(hs);
+    if (hs.length === 1 && hs[0].autoKey) {
+      await svc.openHousehold(hs[0].id);
+      await onOpened();
+    } else if (hs.length === 0) setStep('create');
+    else setStep('choose');
+  };
+
+  // Coming back from Google sign-in on the web: the session is already there.
+  useEffect(() => {
+    const u = rt?.backend.currentUser();
+    if (rt?.mode === 'supabase' && u) {
+      setEmail(u.email);
+      setVia('gmail');
+      void rt!.backend.myHouseholds().then(afterVerified).catch((e: Error) => showToast(e.message));
+    }
+  }, [rt]);
+
+  const demo = async () => {
+    if (!rt) return;
+    await svc.requestOtp(DEMO.email);
+    const hs = await svc.verifyOtp(DEMO.email, rt.devOtps.get(DEMO.email)!);
+    if (hs.length) await svc.openHousehold(hs[0].id, hs[0].autoKey ? {} : { passphrase: DEMO.passphrase });
+    else {
+      await svc.createHousehold({ name: DEMO.family, admin: { name: 'Ravi', relation: 'Husband', role: 'admin', email: DEMO.email, dob: '1976-04-14', mobile: '+91 98480 11111', pan: 'ABCPK1234F' } });
+      await seedDemo(svc);
+    }
+    await onOpened();
+  };
+
+  const sendCode = async (kind: 'email' | 'gmail') => {
+    const e = (kind === 'gmail' ? gmail : email).trim().toLowerCase();
+    setEmail(e);
+    if (kind === 'gmail' && !isGmail(e)) throw new Error('Enter a Gmail address (ending in @gmail.com)');
+    setVia(kind);
+    await svc.requestOtp(e);
+    setCode('');
+    setStep('code');
+  };
+
+  if (step === 'landing') return <Landing onStart={() => setStep('start')} onDemo={local ? demo : undefined} />;
+
+  return (
+    <Shell>
+      <Btn kind="ghost" icon="🏠" label="Back to home page" onPress={() => setStep('landing')} testID="back-to-landing" />
+      {step === 'start' && (
+        <>
+          <Card>
+            <H>Sign in or create your family vault</H>
+            <T sub>Enter your email. We'll send a 6-digit code to it to confirm it's you. No password or PIN needed.</T>
+            <Field label="Email address" value={email} onChange={setEmail} keyboard="email-address" testID="email-input" placeholder="you@example.com" />
+            <Btn testID="send-code" label="Email me a code" onPress={() => sendCode('email')} />
+          </Card>
+          <Card>
+            <H>Or continue with Google</H>
+            {googleReady ? (
+              <>
+                <T sub>Use your Gmail / Google account. Your name and email come from Google.</T>
+                <Btn
+                  testID="google-signin"
+                  kind="secondary"
+                  icon="🇬"
+                  label="Continue with Google"
+                  onPress={async () => {
+                    const u = await rt!.backend.signInWithGoogle!();
+                    if (u) {
+                      setEmail(u.email);
+                      setVia('gmail');
+                      await afterVerified(await rt!.backend.myHouseholds());
+                    }
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <T sub>Use your existing Gmail account. We'll email a code to your Gmail inbox to confirm it.</T>
+                <Field label="Gmail address" value={gmail} onChange={setGmail} keyboard="email-address" testID="gmail-input" placeholder="yourname@gmail.com" />
+                <Btn testID="gmail-continue" kind="secondary" icon="✉️" label="Continue with Gmail" onPress={() => sendCode('gmail')} />
+              </>
+            )}
+          </Card>
+          {local ? (
+            <Card>
+              <T bold>Offline demo mode</T>
+              <T sub>No cloud account is set up yet, so data stays on this device and every email (sign-in codes, change alerts, quarterly reports) goes to the in-app mailbox. Add Supabase keys to send real emails (see README).</T>
+            </Card>
+          ) : null}
+        </>
+      )}
+      {step === 'code' && (
+        <Card>
+          <H>Check your email</H>
+          <T sub>We sent a 6-digit code to {email.trim().toLowerCase()}. It expires in 10 minutes.</T>
+          {local && devCode ? <T testID="dev-code">Code (offline demo mailbox): {devCode}</T> : null}
+          <Field label="6-digit code" value={code} onChange={setCode} keyboard="numeric" testID="code-input" autoFocus />
+          <Btn
+            testID="verify-code"
+            label="Verify and continue"
+            onPress={async () => {
+              const hs = await svc.verifyOtp(email, code);
+              await afterVerified(hs);
+            }}
+          />
+          <Btn kind="ghost" label="Send a new code" onPress={() => sendCode(via)} />
+          <Btn kind="ghost" label="Use a different email" onPress={() => setStep('start')} />
+        </Card>
+      )}
+      {step === 'choose' && (
+        <>
+          {households.map((h) => (
+            <Card key={h.id}>
+              <H>{h.name}</H>
+              {h.autoKey ? null : <Field label="Family passphrase (older vaults only)" value={pass} onChange={setPass} secure testID="passphrase-input" />}
+              <Btn
+                testID="open-household"
+                label="Open"
+                onPress={async () => {
+                  await svc.openHousehold(h.id, h.autoKey ? {} : { passphrase: pass });
+                  await onOpened();
+                }}
+              />
+            </Card>
+          ))}
+          <Btn kind="ghost" label="Create a different family vault" onPress={() => setStep('create')} />
+        </>
+      )}
+      {step === 'create' && (
+        <Card>
+          <H>Create your family vault</H>
+          <T sub>
+            {via === 'gmail' ? 'Signed in with your Gmail account' : 'Email verified'}: {email.trim().toLowerCase()}. Fill in your details to finish.
+          </T>
+          <Field label="Your full name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testID="your-name" />
+          <Field label="Relation in the family (e.g. Husband, Wife)" value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} testID="your-relation" />
+          <Field label="Mobile (optional)" value={form.mobile} onChange={(v) => setForm({ ...form, mobile: v })} keyboard="phone-pad" />
+          <Field label="Family name" value={form.family} onChange={(v) => setForm({ ...form, family: v })} testID="family-name" placeholder="e.g. Kumar family" />
+          <Btn
+            testID="create-household"
+            label="Create family vault"
+            onPress={async () => {
+              if (!form.name.trim()) throw new Error('Enter your name');
+              await svc.createHousehold({ name: form.family || `${form.name.trim().split(' ').pop()} family`, admin: { name: form.name.trim(), relation: form.relation || 'Self', role: 'admin', email: email.trim().toLowerCase(), mobile: form.mobile || undefined } });
+              showToast('Family vault created');
+              await onOpened();
+            }}
+          />
+        </Card>
+      )}
+    </Shell>
+  );
+}
+
+
+function Logo({ size = 44 }: { size?: number }) {
+  const c = useTheme();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#164A32', alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: size * 0.46, height: size * 0.46, borderRadius: 4, borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: size * 0.12, height: size * 0.12, borderRadius: size, backgroundColor: c.accent }} />
+      </View>
+    </View>
+  );
+}
+
+function catLabel(id: string) {
+  return BUILTIN_CATEGORIES.find((x) => x.id === id)?.label ?? id;
+}
+
+const GROUPS: { title: string; image: string; ids: string[]; docs: string }[] = [
+  { title: 'Real Estate & Land', image: IMG.land, ids: ['land', 'agri_land', 'apartment', 'house'], docs: 'Sale deed · Encumbrance · Patta' },
+  { title: 'Valuables & Heirlooms', image: IMG.valuables, ids: ['jewelry', 'diamond', 'watch', 'locker', 'cash'], docs: 'Hallmark · Diamond certificate · Invoice · Locker agreement' },
+  { title: 'Banking & Investments', image: IMG.banking, ids: ['bank', 'demat', 'loan_individual', 'loan_company'], docs: 'Passbook · CML · Promissory note' },
+  { title: 'Mobility & Protection', image: IMG.mobility, ids: ['vehicle', 'term_insurance', 'life_insurance', 'accident_insurance'], docs: 'RC · Policy document · PUC' },
+];
+
+/** Public home page shown before signing in (layout follows the supplied design). */
+export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () => Promise<void> }) {
+  const c = useTheme();
+  const { width } = useWindowDimensions();
+  const wide = width >= 820;
+  const pad = width < 420 ? 16 : 28;
+  const headline = wide ? 52 : width < 420 ? 34 : 42;
+  const serif = { fontFamily: SERIF, color: c.text, fontWeight: '700' as const };
+  const tag = (label: string) => (
+    <View key={label} style={{ backgroundColor: c.tag, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
+      <Text style={{ color: c.tagText, fontSize: FONT.small }}>{label}</Text>
+    </View>
+  );
+  const install = useInstallPrompt();
+  const ids = new Set(BUILTIN_CATEGORIES.map((x) => x.id));
+  const count = BUILTIN_CATEGORIES.length;
+  return (
+    <ScrollView testID="landing" style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
+      <View style={{ maxWidth: 1040, width: '100%', alignSelf: 'center', paddingHorizontal: pad, gap: 28 }}>
+        {/* Top bar */}
+        <Row style={{ justifyContent: 'space-between', paddingTop: 18 }}>
+          <Row style={{ gap: 10 }}>
+            <Logo size={38} />
+            <Text style={[serif, { fontSize: 21 }]}>AssetsVault</Text>
+          </Row>
+          <Pressable testID="landing-signin" accessibilityRole="button" onPress={onStart} style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 20, minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>Sign in</Text>
+          </Pressable>
+        </Row>
+
+        {/* Hero */}
+        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 28, alignItems: wide ? 'center' : 'stretch', paddingTop: wide ? 24 : 4 }}>
+          <View style={{ flex: wide ? 1 : undefined, gap: 18 }}>
+            <View style={{ alignSelf: 'flex-start', backgroundColor: '#F0C98A', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
+              <Text style={{ color: '#3A2A10', fontSize: FONT.small, fontWeight: '600' }}>Private family vault</Text>
+            </View>
+            <Text accessibilityRole="header" style={[serif, { fontSize: headline, lineHeight: headline * 1.08 }]}>Every asset your family owns. Every paper that proves it.</Text>
+            <Text style={{ color: c.sub, fontSize: FONT.body + 1, lineHeight: 27 }}>
+              Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves.
+            </Text>
+            <Row wrap style={{ gap: 12 }}>
+              <Pressable testID="landing-create" accessibilityRole="button" onPress={onStart} style={{ backgroundColor: '#164A32', borderRadius: 12, paddingHorizontal: 24, minHeight: 52, justifyContent: 'center' }}>
+                <Text style={{ color: '#FFFFFF', fontSize: FONT.body, fontWeight: '700' }}>Create your family vault</Text>
+              </Pressable>
+              {onDemo ? (
+                <Pressable testID="demo-button" accessibilityRole="button" onPress={() => void onDemo()} style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 20, minHeight: 52, justifyContent: 'center' }}>
+                  <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>Try the demo family</Text>
+                </Pressable>
+              ) : null}
+              {install ? (
+                <Pressable testID="install-app" accessibilityRole="button" onPress={() => void install()} style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 20, minHeight: 52, justifyContent: 'center' }}>
+                  <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '600' }}>⬇️ Install the app</Text>
+                </Pressable>
+              ) : null}
+            </Row>
+            {!install && isIos() && !isInstalled() ? <Text style={{ color: c.sub, fontSize: FONT.small }}>To install on iPhone: tap Share, then "Add to Home Screen".</Text> : null}
+            {onDemo ? <Text style={{ color: c.sub, fontSize: FONT.small }}>Your data is stored only on this device. Nothing is sent to a server.</Text> : null}
+          </View>
+          <View style={{ flex: wide ? 1 : undefined, paddingBottom: 40 }}>
+            <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: c.heroBg }}>
+              <Image source={{ uri: IMG.land }} accessibilityLabel="Illustration of family land, a house and an apartment" style={{ width: '100%', aspectRatio: 436 / 329 }} resizeMode="cover" />
+            </View>
+            {/* Joint-ownership card */}
+            <View style={{ position: 'absolute', right: wide ? -12 : 12, bottom: 0, width: 250, maxWidth: '86%', backgroundColor: c.card, borderRadius: 16, padding: 14, gap: 8, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={{ color: c.text, fontSize: FONT.body, fontWeight: '700' }}>Ancestral land</Text>
+                <Text style={{ color: c.accent, fontSize: FONT.body, fontWeight: '700' }}>₹48,00,000</Text>
+              </Row>
+              <View style={{ flexDirection: 'row', height: 7, borderRadius: 4, overflow: 'hidden' }}>
+                <View style={{ flex: 1, backgroundColor: '#164A32' }} />
+                <View style={{ flex: 1, backgroundColor: '#C08A2E' }} />
+              </View>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={{ color: c.sub, fontSize: 13 }}>Ravi 50%</Text>
+                <Text style={{ color: c.sub, fontSize: 13 }}>Lakshmi 50%</Text>
+              </Row>
+              <Text style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>✓ Sale deed & EC on file</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Categories */}
+        <View style={{ gap: 8, paddingTop: 12 }}>
+          <Text accessibilityRole="header" style={[serif, { fontSize: wide ? 34 : 28 }]}>{count} kinds of assets, one vault</Text>
+          <Text style={{ color: c.sub, fontSize: FONT.body }}>Each category knows which papers matter, so AssetsVault can flag what's missing. You can add your own categories too.</Text>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+          {GROUPS.map((g) => (
+            <View key={g.title} testID={`landing-group-${g.title.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: wide ? 420 : 300, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
+              <Image source={{ uri: g.image }} accessibilityLabel={`${g.title} illustration`} style={{ width: '100%', aspectRatio: 436 / 329, backgroundColor: c.heroBg }} resizeMode="cover" />
+              <View style={{ padding: 18, gap: 10 }}>
+                <Text style={[serif, { fontSize: 21 }]}>{g.title}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{g.ids.filter((i) => ids.has(i)).map((i) => tag(catLabel(i)))}</View>
+                <Text style={{ color: c.sub, fontSize: FONT.small }}>📄 {g.docs}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        {/* Feature tiles */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+          {[
+            ['👥', 'A tab for each member', 'Husband, wife, children, parents. Joint assets split by ownership share.'],
+            ['🔐', 'Document vault', 'Deeds, passbooks, RCs and policies stored privately and encrypted; missing papers flagged.'],
+            ['📊', 'Family net worth', 'One consolidated view, joint assets counted once.'],
+          ].map(([i, t, d]) => (
+            <View key={t} style={{ flexGrow: 1, flexBasis: 240, backgroundColor: c.card, borderRadius: 18, borderWidth: 1, borderColor: c.border, padding: 20, gap: 8 }}>
+              <Text style={{ fontSize: 24 }}>{i}</Text>
+              <Text style={[serif, { fontSize: 19 }]}>{t}</Text>
+              <Text style={{ color: c.sub, fontSize: FONT.body - 1, lineHeight: 23 }}>{d}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={{ color: c.sub, fontSize: FONT.small, textAlign: 'center' }}>Tracking only. No trading, payments or money movement. Emails go to every family member whenever something changes.</Text>
+      </View>
+    </ScrollView>
+  );
+}

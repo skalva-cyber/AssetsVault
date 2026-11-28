@@ -1,0 +1,100 @@
+import React, { useState } from 'react';
+import { Btn, Card, Chips, Field, H, Row, Screen, T, useGo } from '../components/ui';
+import { formatDateTime } from '../core/util';
+import { LANGUAGES } from '../lib/i18n';
+import { confirmAsync } from '../lib/platform';
+import { wipeLocalData } from '../lib/runtime';
+import { useVault } from '../lib/VaultContext';
+
+export default function Settings() {
+  const { svc, rt, signOut, showToast } = useVault();
+  const go = useGo();
+  const s = svc.household!.settings;
+  const isAdmin = svc.me?.role === 'admin';
+  const [threshold, setThreshold] = useState(s.secondAdminThreshold != null ? String(s.secondAdminThreshold) : '');
+  const [usd, setUsd] = useState(String(s.fxRates.USD ?? ''));
+  const approvals = svc.pendingApprovals();
+  const failed = svc.failedEmails();
+  return (
+    <Screen title="Settings">
+      <Card>
+        <H>Signed in</H>
+        <T>{svc.me?.name} · {svc.me?.email} · {svc.me?.role === 'admin' ? 'Admin' : 'Adult'}</T>
+        <T sub>Backend: {rt?.mode === 'supabase' ? 'Supabase cloud' : 'Offline on this device (emails go to the Dev Mailbox)'}</T>
+      </Card>
+      {approvals.length ? (
+        <Card testID="approvals">
+          <H>Approvals waiting</H>
+          {approvals.map((a) => (
+            <Card key={a.id}>
+              <T bold>{svc.memberName(a.requestedBy)} wants to {a.kind === 'delete_asset' ? 'delete' : 'remove'} “{a.targetTitle}”</T>
+              <T sub>{formatDateTime(a.requestedAt)}</T>
+              {isAdmin && a.requestedBy !== svc.me?.id ? (
+                <Row>
+                  <Btn small label="Approve" onPress={async () => { await svc.decideApproval(a.id, true); }} />
+                  <Btn small kind="ghost" label="Reject" onPress={async () => { await svc.decideApproval(a.id, false); }} />
+                </Row>
+              ) : (
+                <T sub>Needs a different admin.</T>
+              )}
+            </Card>
+          ))}
+        </Card>
+      ) : null}
+      {isAdmin && failed.length ? (
+        <Card>
+          <H>Failed emails</H>
+          {failed.map((e) => (
+            <Card key={e.id}>
+              <T bold>{e.subject}</T>
+              <T sub>To {e.to.join(', ')} · {e.attempts} attempts · {e.lastError}</T>
+              <Btn small kind="secondary" label="Retry" onPress={() => svc.resendEmail(e.id)} />
+            </Card>
+          ))}
+        </Card>
+      ) : null}
+      <Card>
+        <H>Display</H>
+        <Chips label="Theme" options={[{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={s.theme} onChange={(v) => svc.setLocalPreference({ theme: v as any })} testID="theme" />
+        <Chips label="Language" options={LANGUAGES} value={s.language} onChange={(v) => svc.setLocalPreference({ language: v as any })} />
+        <T sub>Dates are shown as DD-MM-YYYY, amounts in Indian format (₹1,23,456).</T>
+      </Card>
+      {isAdmin ? (
+        <Card>
+          <H>Household</H>
+          <Btn kind="secondary" icon="👤" label="Add family member" onPress={() => go('/member/edit')} />
+          <Btn kind="secondary" icon="🧩" label="Custom categories" onPress={() => go('/categories')} />
+          <Field label="Second admin must approve deleting assets worth more than (₹, blank = off)" value={threshold} onChange={(v) => setThreshold(v.replace(/\D/g, ''))} keyboard="numeric" testID="threshold" />
+          <Field label="USD rate (₹ per $)" value={usd} onChange={(v) => setUsd(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" />
+          <Btn
+            label="Save household settings"
+            onPress={async () => {
+              await svc.updateSettings({ secondAdminThreshold: threshold ? Number(threshold) : null, fxRates: { ...s.fxRates, USD: Number(usd || s.fxRates.USD) } });
+              showToast('Saved');
+            }}
+          />
+        </Card>
+      ) : null}
+      <Card>
+        <H>Security</H>
+        <T sub>Sign-in with a one-time code emailed to you (or your Google / Gmail account) · documents encrypted on the device (AES-256-GCM) · each family's data kept separate by the server · screenshots blocked on Android.</T>
+      </Card>
+      <Card>
+        <H>Privacy (DPDP Act 2023)</H>
+        <T sub>Your data is used only to track your family's assets. No ads, no third-party sharing, no medical data. Export everything any time from Export & import.</T>
+        <Btn kind="secondary" icon="📤" label="Export my data" onPress={() => go('/exports')} />
+        <Btn
+          kind="danger"
+          label="Delete all data from this device"
+          onPress={async () => {
+            if (!(await confirmAsync('Delete local data?', 'Removes the vault, documents and keys from this device. Cloud data (if any) is not affected.', 'Delete'))) return;
+            await svc.signOut();
+            await wipeLocalData();
+            if (typeof window !== 'undefined' && (window as any).location) (window as any).location.reload();
+          }}
+        />
+      </Card>
+      <Btn kind="ghost" label="Log out" onPress={signOut} testID="sign-out" />
+    </Screen>
+  );
+}
