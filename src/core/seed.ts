@@ -78,6 +78,9 @@ export async function seedDemo(svc: VaultService, opts: { emailDomain?: string }
   const ring = await svc.addAsset({ categoryId: 'diamond', title: 'Diamond solitaire ring (anniversary)', owners: [{ memberId: W, percent: 100 }], currentValue: 450_000, acquisitionType: 'Purchased', acquisitionValue: 310_000, acquisitionDate: '2020-02-14', fields: { itemType: 'Solitaire ring', carat: 0.9, stones: 1, shape: 'Round', cut: 'Excellent', color: 'F', clarity: 'VS1', origin: 'Natural', lab: 'GIA', certNumber: '2201234567', setIn: 'Platinum', shop: 'Tanishq, Hyderabad' } });
   await doc(ring.id, 'Diamond grading certificate (GIA / IGI / HRD)', 'GIA certificate 2201234567', ['Shape: Round brilliant', 'Carat: 0.90', 'Colour: F', 'Clarity: VS1', 'Cut: Excellent']);
   await photo(ring.id, 'Solitaire ring photo');
+  const painting = await svc.addAsset({ categoryId: 'antique', title: "Tanjore painting (grandfather's)", owners: [{ memberId: H, percent: 100 }], currentValue: 263_000, acquisitionType: 'Inherited', acquiredFrom: 'Grandfather', nominee: 'Arjun', fields: { itemType: 'Painting / Artwork', period: 'c. 1890', origin: 'Thanjavur, Tamil Nadu', material: 'Gold leaf and stones on wood', condition: 'Good', appraisedBy: 'Heritage Art Valuers, Chennai', location: 'Living room, Hyderabad flat' } });
+  await doc(painting.id, 'Appraisal / valuation certificate', 'Valuation certificate 2025', ['Tanjore painting, c. 1890', 'Appraised value: Rs 2,63,000']);
+  await photo(painting.id, 'Tanjore painting photo');
   const watch = await svc.addAsset({ categoryId: 'watch', title: 'Titan Edge (anniversary)', owners: [{ memberId: H, percent: 100 }], currentValue: 35_000, acquisitionType: 'Purchased', fields: { brand: 'Titan', model: 'Edge', serial: 'TE12345678' } });
   await photo(watch.id, 'Watch photo');
   const locker = await svc.addAsset({ categoryId: 'locker', title: 'SBI locker, Tenali', owners: [{ memberId: H, percent: 50 }, { memberId: W, percent: 50 }], currentValue: 0, linkedAssetIds: [neck.id, bangles.id], fields: { bank: 'State Bank of India', branch: 'Tenali Main', lockerNo: 'L-117', keyHolder: 'Ravi & Lakshmi', rent: 4_500, renewalDate: '2027-01-15' } });
@@ -104,6 +107,18 @@ export async function seedDemo(svc: VaultService, opts: { emailDomain?: string }
   await svc.saveIdentity(W, 'driving_licence', { number: 'TS0920180098765', issuedBy: 'RTO Kondapur', vehicleClasses: 'LMV', expiryDate: '2026-12-30' });
   await svc.saveIdentity(kids[0].id, 'driving_licence', { number: 'TS0920210011122', issuedBy: 'RTO Kondapur', vehicleClasses: 'MCWG, LMV', expiryDate: '2041-01-09' });
   await svc.saveIdentity(kids[1].id, 'passport', { number: 'W1122334', issuedBy: 'Hyderabad', expiryDate: '2033-06-01' });
+
+  // Easier-to-use features, already set up so the demo shows them working.
+  const ALL_KINDS = ['land', 'apartment', 'house', 'agri_land', 'demat', 'bank', 'loan_individual', 'loan_company', 'jewelry', 'diamond', 'antique', 'watch', 'locker', 'cash', 'vehicle', 'term_insurance', 'accident_insurance', 'life_insurance'];
+  await svc.saveSetup(ALL_KINDS.filter((k) => svc.category(k)), true);
+  await svc.setHandover({
+    nominees: [{ name: 'Venkat Rao', relation: 'Brother', email: `venkat@${dom}` }],
+    inactiveDays: 90,
+    whereKept: 'Hand-over pack on the blue pen drive in the bedroom almirah; original papers in SBI locker L-117, Tenali',
+    note: 'Everything we own is listed here, with copies of the papers. Please help Lakshmi and the children.',
+  });
+  // Last backup 40 days ago with a monthly reminder, so the Family tab shows "Time for a backup".
+  await svc.updateSettings({ backup: { everyDays: 30, lastAt: new Date(svc.now().getTime() - 40 * 86_400_000).toISOString() } });
 
   // Demo seeding produces many changes; send them now as one grouped email.
   await svc.flushAll();

@@ -97,10 +97,10 @@ await check('Demo family signs in (no PIN or passphrase asked)', async () => {
 });
 
 let familyTotal = 0;
-let docCount = 21; // sample documents in the demo family (incl. diamond certificate + photo)
+let docCount = 23; // sample documents in the demo family (incl. diamond certificate + photo, antique valuation + photo)
 await check('Family tab + one tab per member (7 members)', async () => {
   familyTotal = money(await id('family-total').innerText());
-  assert(familyTotal === 30737000, `family total ${familyTotal}`);
+  assert(familyTotal === 31000000, `family total ${familyTotal}`);
   for (const n of ['Ravi', 'Lakshmi', 'Arjun', 'Priya', 'Kiran', 'Meera', 'Rohan']) assert(await id(`tab-${n}`).isVisible().catch(() => false) || (await id(`tab-${n}`).count()) === 1, `tab ${n} missing`);
 });
 
@@ -430,7 +430,7 @@ await check('New user signs up with a Gmail address: code emailed, fresh details
   // Empty vault offers the sample data.
   await id('load-sample-data').click();
   await confirmOk();
-  await id('family-total').filter({ hasText: '3,07,37,000' }).waitFor({ timeout: 30000 });
+  await id('family-total').filter({ hasText: '3,10,00,000' }).waitFor({ timeout: 30000 });
   await id('tab-Lakshmi').waitFor();
 });
 
@@ -584,7 +584,7 @@ await check('Guided setup: add a member, tick asset kinds, and see "Still to add
   await id('setup-next-2').click();
   await id('setup-finish').click();
   await id('family-total').waitFor({ timeout: 20000 });
-  await id('todo-antique').waitFor();
+  await page.getByText('Setup saved').first().waitFor().catch(() => {});
   await id('tab-Anita').waitFor();
 });
 

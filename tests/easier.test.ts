@@ -17,9 +17,23 @@ describe('Guided first-time setup', () => {
   });
 });
 
+describe('Demo family shows the easier-to-use features', () => {
+  test('all 18 kinds recorded, a nominee set up, an antique with its papers', async () => {
+    const { svc } = await demoHousehold();
+    expect(svc.household!.settings.setup).toMatchObject({ done: true });
+    expect(svc.setupTodo()).toEqual([]);
+    expect(svc.household!.settings.handover).toMatchObject({ inactiveDays: 90, nominees: [{ name: 'Venkat Rao' }] });
+    const painting = svc.liveAssets().find((a) => a.categoryId === 'antique');
+    expect(painting?.title).toMatch(/Tanjore/);
+  });
+});
+
 describe('Backup reminder', () => {
   test('due after 30 days without a backup; making one resets it', async () => {
     const { svc, cloud } = await demoHousehold();
+    // The demo family is seeded with a backup 40 days ago, so the reminder shows straight away.
+    expect(svc.backupStatus()).toMatchObject({ due: true, daysSince: 40, everyDays: 30 });
+    await svc.updateSettings({ backup: { everyDays: 30 } });
     expect(svc.backupStatus().due).toBe(false); // brand-new family: not nagged in the first week
     cloud.clock.advance(8 * DAY);
     expect(svc.backupStatus().due).toBe(true);
