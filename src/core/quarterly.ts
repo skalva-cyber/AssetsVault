@@ -1,5 +1,6 @@
 // Quarterly summary: on 1 Jan / 1 Apr / 1 Jul / 1 Oct at 09:00 IST every member receives a report
 // of all assets and documents ADDED or DELETED in the previous quarter, with a PDF attached.
+// If nothing was added or deleted, no email is sent; the report is only kept in the app.
 import { PdfWriter } from './pdf';
 import { round2, VaultService } from './service';
 import { ActivityEntry, QuarterlyReport } from './types';
@@ -110,15 +111,19 @@ export async function runQuarterly(svc: VaultService, opts: { quarter?: QuarterI
     xs.length ? `${title} (${xs.length}):\n` + groupRows(svc, xs).map(([g, rows]) => `  ${g}\n` + rows.map((e) => `   - ${formatDate(e.at)} ${e.entityTitle}${e.value != null && e.entityType === 'asset' ? ` ${formatMoney(e.value)}` : ''} (by ${svc.memberName(e.actorId)})`).join('\n')).join('\n') + '\n' : '';
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px"><h2 style="color:#0f5132">${escapeHtml(svc.household!.name)} – Quarterly summary ${q.key}</h2><p>${formatDate(istDateString(new Date(base.periodStart)))} to ${formatDate(istDateString(new Date(base.periodEnd)))}</p><p><b>Family net worth: ${formatMoney(netWorth)}</b>${change != null ? `<br>Change since last quarter: ${change >= 0 ? '+' : ''}${formatMoney(change)}` : ''}</p>${nothing ? '<h3>No changes this quarter</h3>' : list('Added', added) + list('Deleted', deleted)}<p>The full report is attached as a PDF and saved in the app under Reports.</p></div>`;
   const text = `${svc.household!.name} – Quarterly summary ${q.key}\nFamily net worth: ${formatMoney(netWorth)}${change != null ? `\nChange since last quarter: ${change >= 0 ? '+' : ''}${formatMoney(change)}` : ''}\n\n${nothing ? 'No changes this quarter\n' : textList('Added', added) + textList('Deleted', deleted)}\nThe full report is attached as a PDF.`;
-  const email = await svc.queueEmail({
-    kind: 'quarterly',
-    to: svc.recipients('quarterly'),
-    subject,
-    text,
-    html,
-    attachments: [{ filename: `AssetsVault-${q.key}.pdf`, contentType: 'application/pdf', base64: pdfBase64 }],
-  });
-  const report: QuarterlyReport = { ...base, id: uid('rpt'), pdfBase64, emailId: email.id };
+  // Quarterly email goes out only when something was added or deleted in the quarter.
+  // With no changes the report is still saved in the app (and the net-worth snapshot kept), but nobody is emailed.
+  const email = nothing
+    ? null
+    : await svc.queueEmail({
+        kind: 'quarterly',
+        to: svc.recipients('quarterly'),
+        subject,
+        text,
+        html,
+        attachments: [{ filename: `AssetsVault-${q.key}.pdf`, contentType: 'application/pdf', base64: pdfBase64 }],
+      });
+  const report: QuarterlyReport = { ...base, id: uid('rpt'), pdfBase64, emailId: email?.id, emailSkipped: nothing };
   await svc.saveReport(report);
   const s = svc.household!.settings;
   const nextSnaps = [...(s.netWorthSnapshots ?? []).filter((x) => x.quarter !== q.key), { quarter: q.key, value: round2(netWorth) }];

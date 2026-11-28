@@ -170,12 +170,13 @@ export class VaultService {
     return this.version;
   }
 
-  private changed() {
+  /** Tell the screens something changed (also used by the statement agent). */
+  changed() {
     this.version++;
     this.onChange?.();
   }
 
-  private nowIso() {
+  nowIso() {
     return this.now().toISOString();
   }
 

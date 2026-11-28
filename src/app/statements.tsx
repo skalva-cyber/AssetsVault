@@ -1,0 +1,184 @@
+// Statement agent screen: reads bank and demat / broker statement emails and updates closing balances.
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { Badge, Btn, Card, Chips, Empty, Field, H, Row, Screen, T, Toggle } from '../components/ui';
+import { demoMailSource, textAttachment } from '../core/statementDemo';
+import { agentState, applyProposal, ignoreProposal, manualMessage, MailSource, runStatementAgent, setAutoApply, StatementProposal } from '../core/statements';
+import { formatDate, formatDateTime, formatMoney } from '../core/util';
+import { connectGmail, disconnectGmail, gmailConfigured, gmailConnection, gmailSource } from '../lib/gmail';
+import { pickDocuments } from '../lib/platform';
+import { useVault } from '../lib/VaultContext';
+
+const STATUS: Record<StatementProposal['status'], { label: string; tone: 'ok' | 'warn' | 'danger' | 'neutral' }> = {
+  applied: { label: 'Updated', tone: 'ok' },
+  review: { label: 'Needs your OK', tone: 'warn' },
+  unmatched: { label: 'Pick the account', tone: 'warn' },
+  unreadable: { label: 'Enter the balance', tone: 'danger' },
+  unchanged: { label: 'Already up to date', tone: 'neutral' },
+  older: { label: 'Older statement, skipped', tone: 'neutral' },
+  ignored: { label: 'Ignored', tone: 'neutral' },
+};
+
+export default function Statements() {
+  const { svc, showToast } = useVault();
+  const isAdmin = svc.me?.role === 'admin';
+  const offline = svc.backend.kind === 'memory';
+  const st = agentState(svc);
+  const [busy, setBusy] = useState(false);
+  const [gmail, setGmail] = useState(gmailConnection());
+  const [paste, setPaste] = useState('');
+
+  const run = async (source: MailSource) => {
+    setBusy(true);
+    try {
+      const r = await runStatementAgent(svc, source);
+      showToast(
+        r.read === 0
+          ? 'No new statement emails'
+          : `Read ${r.read} new email${r.read === 1 ? '' : 's'}: ${r.applied} balance${r.applied === 1 ? '' : 's'} updated, ${r.review + r.unmatched + r.proposals.filter((p) => p.status === 'unreadable').length} need you`,
+      );
+    } catch (e: any) {
+      showToast(e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mailbox = (): MailSource | null => gmailSource() ?? (offline ? demoMailSource(svc.now) : null);
+
+  // With Gmail connected, check again on opening this page if the last check is over 6 hours old.
+  useEffect(() => {
+    const src = gmailSource();
+    if (isAdmin && src && (!st.lastRunAt || svc.now().getTime() - Date.parse(st.lastRunAt) > 6 * 3600_000)) void run(src);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gmail?.email]);
+
+  const open = st.proposals.filter((p) => ['review', 'unmatched', 'unreadable'].includes(p.status));
+  const done = st.proposals.filter((p) => !['review', 'unmatched', 'unreadable'].includes(p.status));
+
+  return (
+    <Screen title="Statement agent">
+      <Card testID="statement-agent">
+        <H>🤖 Reads your statement emails, updates closing balances</H>
+        <T sub>
+          The agent looks only for statement emails from banks (SBI, HDFC, ICICI, Axis, Kotak and others) and brokers or depositories (Zerodha, Groww, Upstox, Angel One, CDSL, NSDL and others). It reads the closing balance or holdings value from the email or its PDF, matches it to the right account by bank and last 4 digits or client ID, and updates the value. Everyone in the family gets the usual update email.
+        </T>
+        <T sub>Read-only: it never sends, changes or deletes email, and never moves money. Only the figures are kept, never the emails.</T>
+      </Card>
+
+      <Card>
+        <H>Mailbox</H>
+        {gmail ? (
+          <>
+            <T testID="gmail-connected">Connected: Gmail ({gmail.email}), read-only</T>
+            <Btn small kind="ghost" icon="🔌" label="Disconnect Gmail" onPress={() => { disconnectGmail(); setGmail(null); }} />
+          </>
+        ) : gmailConfigured() ? (
+          <Btn
+            kind="secondary"
+            icon="✉️"
+            label="Connect Gmail (read-only)"
+            testID="connect-gmail"
+            onPress={async () => {
+              try {
+                await connectGmail();
+                setGmail(gmailConnection());
+              } catch (e: any) {
+                showToast(e?.message ?? String(e));
+              }
+            }}
+          />
+        ) : null}
+        {!gmail && offline ? <T sub testID="demo-inbox-note">Demo mode: the agent reads a sample inbox with statements from SBI, HDFC, ICICI, Kotak, Zerodha and Groww for this demo family.</T> : null}
+        {!gmail && !offline && !gmailConfigured() ? <T sub>Gmail isn't set up for this site yet. You can still paste or upload statements below.</T> : null}
+        {isAdmin ? (
+          <>
+            <Toggle label="Update balances automatically when the bank and account number both match" value={st.autoApply} onChange={(v) => void setAutoApply(svc, v)} testID="auto-apply" />
+            {mailbox() ? <Btn icon="🔎" label={busy ? 'Checking emails…' : 'Check emails now'} busy={busy} onPress={() => run(mailbox()!)} testID="run-statement-agent" /> : null}
+          </>
+        ) : (
+          <T sub>Only a family admin can run the statement agent.</T>
+        )}
+        <T sub testID="agent-last-run">{st.lastRunAt ? `Last checked ${formatDateTime(st.lastRunAt)} · ${st.lastSource}` : 'Not checked yet'}</T>
+      </Card>
+
+      {isAdmin ? (
+        <Card>
+          <H>Add a statement yourself</H>
+          <T sub>For a password-protected PDF, or a statement from another email account: open it, then upload it or paste its text.</T>
+          <Field label="Paste statement text" value={paste} onChange={setPaste} multiline placeholder="e.g. Account ending 5678 … Closing balance: ₹2,26,940.15" testID="statement-paste" />
+          <Row wrap>
+            <Btn small icon="📋" label="Read pasted text" disabled={!paste.trim()} testID="read-pasted" onPress={async () => { await run({ label: 'Pasted by you', list: async () => [manualMessage({ file: textAttachment('pasted.txt', paste) }, svc.now())] }); setPaste(''); }} />
+            <Btn
+              small
+              kind="secondary"
+              icon="📄"
+              label="Upload statement PDF"
+              onPress={async () => {
+                const files = await pickDocuments();
+                if (files.length) await run({ label: 'Uploaded by you', list: async () => files.map((f) => manualMessage({ file: { filename: f.name, mimeType: f.mimeType, bytes: f.bytes } }, svc.now())) });
+              }}
+            />
+          </Row>
+        </Card>
+      ) : null}
+
+      {open.length ? <H testID="needs-you">Needs you ({open.length})</H> : null}
+      {open.map((p) => <ProposalCard key={p.id} p={p} canAct={isAdmin} />)}
+      {done.length ? <H>History</H> : null}
+      {done.map((p) => <ProposalCard key={p.id} p={p} canAct={false} />)}
+      {!st.proposals.length ? <Empty text="No statements read yet. Tap “Check emails now”." /> : null}
+    </Screen>
+  );
+}
+
+function ProposalCard({ p, canAct }: { p: StatementProposal; canAct: boolean }) {
+  const { svc, showToast } = useVault();
+  const kind = p.kind === 'demat' ? 'demat' : 'bank';
+  const accounts = svc.assets.filter((a) => !a.deletedAt && a.categoryId === kind);
+  const [assetId, setAssetId] = useState<string | undefined>(p.assetId);
+  const [amount, setAmount] = useState('');
+  const asset = assetId ? svc.asset(assetId) : undefined;
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn();
+      showToast(ok);
+    } catch (e: any) {
+      showToast(e?.message ?? String(e));
+    }
+  };
+  return (
+    <Card testID={`stm-${p.status}`}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <View style={{ flex: 1 }}>
+          <T bold>{p.institution ?? 'Statement'}{p.accountHint ? ` · ${p.accountHint}` : ''}</T>
+          <T sub numberOfLines={1}>{p.subject}</T>
+        </View>
+        <Badge label={STATUS[p.status].label} tone={STATUS[p.status].tone} />
+      </Row>
+      <T sub>Received {formatDate(p.receivedAt)}{p.asOf ? ` · balance as on ${formatDate(p.asOf)}` : ''}{p.confidence !== 'none' ? ` · ${p.confidence} confidence` : ''}</T>
+      {p.balance != null ? <T size={20} bold>{formatMoney(p.balance)}</T> : null}
+      {p.assetTitle && p.status !== 'unmatched' ? <T>{p.status === 'applied' ? 'Updated' : 'Account'}: {p.assetTitle}{p.oldValue != null && p.status !== 'applied' ? ` (now ${formatMoney(p.oldValue)})` : ''}</T> : null}
+      <T sub>{p.note}</T>
+      {canAct ? (
+        <>
+          {p.status === 'unmatched' || p.status === 'unreadable' ? (
+            accounts.length ? <Chips label="Which account is this?" options={accounts.map((a) => ({ id: a.id, label: a.title }))} value={assetId} onChange={setAssetId} /> : <T sub>No {kind === 'bank' ? 'bank' : 'demat'} accounts in the vault yet. Add the account first.</T>
+          ) : null}
+          {p.status === 'unreadable' ? <Field label="Closing balance from the statement (₹)" value={amount} onChange={setAmount} keyboard="numeric" testID={`stm-amount-${p.id}`} /> : null}
+          <Row wrap>
+            <Btn
+              small
+              icon="✅"
+              label={asset ? `Update ${asset.title}` : 'Update balance'}
+              disabled={!asset || (p.status === 'unreadable' && !amount.trim())}
+              testID={`stm-apply-${p.id}`}
+              onPress={() => act(() => applyProposal(svc, p.id, assetId, p.status === 'unreadable' ? Number(amount.replace(/[₹,\s]/g, '')) : undefined), 'Balance updated. The family will be emailed.')}
+            />
+            <Btn small kind="ghost" label="Ignore" testID={`stm-ignore-${p.id}`} onPress={() => act(() => ignoreProposal(svc, p.id), 'Ignored')} />
+          </Row>
+        </>
+      ) : null}
+    </Card>
+  );
+}

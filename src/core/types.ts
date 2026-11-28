@@ -28,6 +28,8 @@ export interface HouseholdSettings {
   theme: 'system' | 'light' | 'dark';
   lastQuarterlyRun?: string; // e.g. "2026-Q3"
   netWorthSnapshots: { quarter: string; value: number }[];
+  /** Statement agent state: settings, proposals and hashes of emails already read (see core/statements.ts). */
+  statementAgent?: import('./statements').StatementAgentState;
 }
 
 export interface Member {
@@ -244,6 +246,8 @@ export interface QuarterlyReport {
   deleted: ActivityEntry[];
   pdfBase64: string;
   emailId?: ID;
+  /** True when the quarter had no additions or deletions, so no email was sent. */
+  emailSkipped?: boolean;
 }
 
 export interface Approval {

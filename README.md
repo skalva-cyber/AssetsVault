@@ -18,10 +18,11 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/lovable-prompts.md` | Four prompts to rebuild the app in Lovable |
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
-| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 16-slide deck with phone screenshots |
-| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 18-slide deck for the desktop version |
-| `media/AssetsVault-walkthrough.mp4` | 2-minute captioned walkthrough video |
-| `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900) |
+| `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 19-slide deck with phone screenshots, including the statement agent |
+| `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 21-slide deck for the desktop version, including the statement agent |
+| `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated video of the statement agent (voice + captions) |
+| `media/AssetsVault-walkthrough.mp4` | 2-minute captioned tour of the whole app |
+| `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
 Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 
@@ -29,12 +30,12 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 
 | Area | Where |
 | --- | --- |
-| Business rules (framework-free, fully tested) | `src/core/` – `service.ts`, `quarterly.ts`, `exports.ts`, `crypto.ts`, `categories.ts` |
+| Business rules (framework-free, fully tested) | `src/core/` – `service.ts`, `quarterly.ts`, `statements.ts` (statement agent), `exports.ts`, `crypto.ts`, `categories.ts` |
 | Offline backend that emulates Supabase (OTP auth, RLS, private storage, signed URLs) | `src/core/backend.ts` |
 | Supabase backend adapter | `src/backend/supabase.ts` |
 | Screens (Expo Router) | `src/app/` |
 | Database schema + RLS, cron | `supabase/migrations/` |
-| Edge Functions (Resend email, quarterly cron) | `supabase/functions/` |
+| Edge Functions (Resend email, quarterly cron: skips quarters with no additions or deletions) | `supabase/functions/` |
 | Tests | `tests/` (Jest), `supabase/tests/` (RLS on real Postgres), `e2e/` (browser) |
 
 ### Features
@@ -44,7 +45,8 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 - **Joint ownership** with % (must total 100%); joint assets counted once in the family total. Reassign between members.
 - **Driving licence and passport** per member (+ copies), masked numbers, expiry reminders emailed at 6, 3 and 1 month.
 - **Emails**: every add / update / delete of an asset, document, identity or member emails **all members** (minors via their guardians). One person's edits are grouped: an email goes out once that person has made **no further edits for 45 seconds** (so always within 1 minute of the last change), and a batch never waits more than 10 minutes. Emails never contain full account / ID numbers or document images. Failed sends retry 3 times, then show to admins. Delete alerts and the quarterly summary cannot be turned off.
-- **Quarterly summary** on 1 Jan / Apr / Jul / Oct at 09:00 IST: assets and documents added / deleted last quarter, grouped by member and category, with values, who did it, family net worth and change since last quarter, **PDF attached**, past reports kept in the app. "No changes this quarter" when empty. Can be run manually (Reports > Run now).
+- **Quarterly summary** on 1 Jan / Apr / Jul / Oct at 09:00 IST: assets and documents added / deleted last quarter, grouped by member and category, with values, who did it, family net worth and change since last quarter, **PDF attached**, past reports kept in the app. **Sent only when something was added or deleted that quarter**; a quiet quarter is saved in the app as "No changes this quarter" but nobody is emailed. Can be run manually (Reports > Run now).
+- **Statement agent** (🤖 on the Family tab): reads statement emails from banks (SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara, Union, IDFC FIRST, Yes, IndusInd, India Post) and brokers / depositories (Zerodha, Groww, Upstox, Angel One, ICICI Direct, HDFC Securities, Kotak Securities, 5paisa, Motilal Oswal, CDSL and NSDL consolidated statements). It reads the **closing balance or holdings value** from the email body or its PDF, matches it to the account by bank + last 4 digits or broker + client ID / DP ID, and updates the asset's value, so all members get the usual update email. See [Statement agent](#statement-agent) below.
 - **Recently Deleted** bin (30 days, restore), full **activity log** per member and family.
 - **Roles**: admins; adults edit their own assets and see others only when granted; minors have no login. Optional **second-admin approval** for deleting expensive assets or members.
 - **Simple sign-in**: the only check is a 6-digit code emailed to the address entered (no password, PIN, lock screen or family passphrase). New users either enter fresh details or **continue with Google / Gmail**. Each family's data is kept separate by Row Level Security; documents are still encrypted (AES-256-GCM) and the key is kept with the family's record. Screenshot blocking on Android, app-switcher blur on iOS, only last 4 digits of bank accounts stored, masked IDs.
@@ -53,6 +55,26 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 - **Installable & offline**: the web build is a Progressive Web App (manifest + service worker, `scripts/make-pwa.mjs`). On a phone or PC, open the site in Chrome / Edge and choose **Install** (iPhone: Share > Add to Home Screen). In offline mode all data stays in that device's browser storage.
 - **Exports**: PDF statement, Excel (one sheet per category), CSV, encrypted JSON backup (with documents), ZIP of all documents as `Member/Category/Asset/…`; per member, per category or whole family. **Imports**: JSON restore and Excel template.
 - Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), global search incl. document titles / numbers, nominee readiness checklist, value history, INR formatting, DD-MM-YYYY, multi-currency, light / dark, English + Hindi / Telugu / Tamil / Kannada labels, large touch targets.
+
+## Statement agent
+
+How it works (`src/core/statements.ts`, screen `src/app/statements.tsx`):
+1. **Find**: Gmail is searched read-only for emails from known bank and broker domains with words like "statement", "holdings" or "closing balance" (last 120 days). Forwarded emails are recognised by the bank name in the text.
+2. **Read**: the closing balance / portfolio value, the account's last 4 digits or client / DP ID, and the statement date are read from the email body and from text PDFs attached to it. Opening balances, dates and account numbers are never mistaken for the balance. Password-protected PDFs are flagged as "Enter the balance" instead of guessed.
+3. **Match**: *high* confidence = same bank / broker **and** same account number or client ID; *medium* = the only account at that bank / broker; otherwise the admin picks the account.
+4. **Update**: high-confidence matches are applied automatically (an admin can switch this off); everything else waits under **Needs you** with Update / Ignore buttons. An older statement never overwrites a newer one, and an email is never read twice.
+5. **Tell the family**: each update goes through the normal asset update, so every member is emailed and it shows in the activity log and value history.
+
+Privacy: read-only Gmail scope; the token stays in the browser tab and is never stored; only the extracted figures and a one-way hash of each message id are kept (never the email text or attachments); account numbers in subject lines are cut to the last 4 digits. Only a family admin can run it. It never sends, changes or deletes email and never moves money.
+
+**Demo**: in offline mode, Statement agent > **Check emails now** reads a sample inbox for the demo family (SBI PDF statement, HDFC and Groww emails, Zerodha PDF, a password-protected ICICI PDF, a Kotak statement for an account not in the vault, an older SBI statement and a promotion). You can also paste or upload a statement yourself.
+
+**Connect real Gmail** (web):
+1. Google Cloud Console: create a project, enable the **Gmail API**, set up the OAuth consent screen (add your family's Gmail addresses as test users while it is in testing), and create an **OAuth client ID** of type *Web application* with your site as an authorised JavaScript origin (e.g. `https://assetsvault.vercel.app`).
+2. Add `EXPO_PUBLIC_GOOGLE_CLIENT_ID=<client id>` (Vercel: Settings > Environment Variables) and redeploy. A **Connect Gmail (read-only)** button appears on the Statement agent page.
+3. `gmail.readonly` is a restricted Google scope: up to 100 test users work straight away; opening it to the public needs Google's app verification.
+
+With Gmail connected, the agent checks when you open its page (if the last check is over 6 hours old) and whenever you tap **Check emails now**.
 
 ## Run it
 
@@ -89,14 +111,15 @@ Tap **"Try the demo family"** to load Ravi, Lakshmi and their 5 children with as
 ## Tests
 
 ```bash
-npm test             # 66 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 89 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
-npm run build:web && npm run e2e   # 26 end-to-end checks in Chromium against the real web build
+npm run build:web && npm run e2e   # 27 end-to-end checks in Chromium against the real web build
 ```
 
 ## Known limits
 - Camera "auto-crop" uses the system crop step after capture; automatic edge detection needs a native document-scanner module (e.g. `react-native-document-scanner-plugin`) in a custom dev build.
 - The Supabase adapter and Edge Functions are written against the documented APIs but were not run against a live Supabase project (no credentials were provided). The SQL and RLS policies were tested on real Postgres.
+- The statement agent runs in the browser while the app is open (on opening its page or on demand). A fully unattended daily run needs a server job holding a Gmail refresh token, which also needs Google's verification for the restricted Gmail scope. Statements that are scanned images, or PDFs whose fonts don't expose text, can't be read automatically; the agent then asks for the balance.
 - In the web demo the session lives in browser storage; on phones it is in the Keychain / Keystore.
 - Because sign-in no longer uses a family passphrase, anyone who controls a member's email inbox can open that family's vault, and the document key is stored with the family record (protected by RLS) rather than known only to the family.
 - The landing-page illustrations were cropped from the supplied design screenshots, so they are low resolution (about 440 px wide). Replace `assets/landing/*.jpg` and regenerate `src/components/landingImages.ts` with full-size art.

@@ -124,8 +124,12 @@ EMAILS (Supabase Edge Function "send-email" using Resend; ask me for RESEND_API_
 - Expiry reminders for licence, passport, insurance, PUC and documents at 6, 3 and 1 month before (never sent twice).
 
 QUARTERLY SUMMARY (Edge Function "quarterly-summary" + pg_cron '30 3 1 1,4,7,10 *' = 09:00 IST on 1 Jan / Apr / Jul / Oct):
-- Assets and documents added and deleted last quarter, grouped by member and category, with values and who did it; family net worth and change since last quarter; "No changes this quarter" if empty.
+- Assets and documents added and deleted last quarter, grouped by member and category, with values and who did it; family net worth and change since last quarter. Send the email ONLY if something was added or deleted that quarter; otherwise just save the report in the app as "No changes this quarter" and email nobody.
 - Attach a PDF (AssetsVault-2026-Q3.pdf), email it to all members, keep past reports on a "Quarterly reports" page, and let admins "Run now". Skip families created after the run time.
+
+STATEMENT AGENT (admins only, a "Statement agent" page linked from the Family tab):
+- reads statement emails from banks (SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara, Union, IDFC FIRST, Yes, IndusInd, India Post) and brokers / depositories (Zerodha, Groww, Upstox, Angel One, ICICI Direct, HDFC Securities, Kotak Securities, 5paisa, Motilal Oswal, CDSL / NSDL CAS). Find them in Gmail with the read-only scope (Google Identity Services token in the browser, never stored; search by sender domain + "statement / holdings / closing balance", last 120 days); forwarded emails are recognised by the bank name. Read the closing balance or holdings value, the last 4 digits / client ID / DP ID and the statement date from the email body and from text PDFs (pdf-lib content streams); never take an opening balance, a date or an account number as the balance; flag password-protected PDFs as "Enter the balance". Match: high = same institution AND same account number / client ID, medium = the only account at that institution, else the admin picks. Apply high matches automatically (switchable), the rest wait under "Needs you" with Update / Ignore (and a balance field for locked PDFs). Never read an email twice (keep only a SHA-256 hash of message ids), never let an older statement overwrite a newer one, keep only the extracted figures (mask account numbers in subjects to the last 4 digits). Every update goes through the normal asset update so all members are emailed. Offline demo mode reads a sample inbox for the demo family (SBI PDF, HDFC, Zerodha PDF, Groww, locked ICICI PDF, Kotak with no matching account, an older SBI statement, a promotion). Admins can also paste or upload a statement.
+- Ask me for the Google OAuth client ID (VITE_GOOGLE_CLIENT_ID) and use Google Identity Services in the browser for the gmail.readonly token.
 
 OTHER PAGES:
 - Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), Search (assets, documents, document numbers; never sensitive fields), Activity log (family and per member), Recently deleted.
@@ -146,5 +150,7 @@ FINAL CHECKS (fix anything that fails, then tell me the results):
 5. The quarterly report runs and emails a PDF.
 6. The PDF, Excel and ZIP exports open correctly and the ZIP has every document.
 7. A user from another family cannot see or open anything of this family (test with two accounts).
+9. The quarterly job sends no email for a quarter with no additions or deletions.
+10. The statement agent updates the demo SBI, HDFC and Zerodha balances automatically, leaves Groww for review, asks for the balance of the locked ICICI PDF, and reads nothing twice.
 8. Every signed-in page shows "Go back to main page" and "Log out"; the category tiles are all the same size; it works at 375px phone width and on desktop with no horizontal scrolling.
 ```

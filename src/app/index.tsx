@@ -99,6 +99,7 @@ function Shortcuts() {
     ['⏰', t('reminders', lang), '/reminders'],
     ['📤', 'Export / Import', '/exports'],
     ['📊', 'Quarterly reports', '/reports'],
+    ['🤖', 'Statement agent', '/statements'],
     ['🗑️', 'Recently deleted', '/bin'],
     ['🕘', 'Activity log', '/activity'],
   ];

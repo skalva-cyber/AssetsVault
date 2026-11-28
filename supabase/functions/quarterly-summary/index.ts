@@ -1,5 +1,5 @@
 // Supabase Edge Function run by pg_cron at 03:30 UTC (= 09:00 IST) on 1 Jan/Apr/Jul/Oct.
-// For each household it emails every member the list of assets and documents ADDED or DELETED
+// For each household with at least one addition or deletion in the quarter, it emails every member the list of assets and documents ADDED or DELETED
 // in the previous quarter. It reads only the activity log (titles, values, who/when), so it never
 // needs the family's encryption key. The in-app job (Reports > Run now) additionally attaches the
 // full PDF and is what the automated tests exercise.
@@ -47,18 +47,21 @@ Deno.serve(async (req) => {
     const prev = h.data?.settings?.netWorthSnapshots?.slice(-1)[0]?.value;
     const li = (e: any) => `<li>${esc(e.at.slice(0, 10).split('-').reverse().join('-'))} – ${esc(e.entityTitle)} (${esc(e.memberIds.map(name).join(' & '))})${e.value != null && e.entityType === 'asset' ? ' – ' + inr(e.value) : ''} by ${esc(name(e.actorId))}</li>`;
     const nothing = !added.length && !deleted.length;
+    const saveRun = async () => {
+      const settings = { ...(h.data?.settings ?? {}), lastQuarterlyRun: q.key, netWorthSnapshots: [...(h.data?.settings?.netWorthSnapshots ?? []), { quarter: q.key, value: Math.round(netWorth) }] };
+      await db.from('households').update({ data: { ...h.data, settings } }).eq('id', h.id);
+    };
+    // No additions or deletions this quarter: send nothing, just record the run.
+    if (nothing) { await saveRun(); results.push({ household: h.id, status: 'skipped-no-changes' }); continue; }
     const html = `<h2>${esc(h.name)} – Quarterly summary ${q.key}</h2><p><b>Family net worth: ${inr(netWorth)}</b>${prev != null ? `<br>Change since last quarter: ${inr(netWorth - prev)}` : ''}</p>` +
-      (nothing ? '<h3>No changes this quarter</h3>' : `<h3>Added (${added.length})</h3><ul>${added.map(li).join('')}</ul><h3>Deleted (${deleted.length})</h3><ul>${deleted.map(li).join('')}</ul>`) +
+      (`<h3>Added (${added.length})</h3><ul>${added.map(li).join('')}</ul><h3>Deleted (${deleted.length})</h3><ul>${deleted.map(li).join('')}</ul>`) +
       '<p>Open AssetsVault > Reports for the PDF version.</p>';
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: Deno.env.get('EMAIL_FROM') ?? 'AssetsVault <onboarding@resend.dev>', to: [...to], subject: `${h.name}: quarterly summary ${q.key}${nothing ? ' – No changes this quarter' : ''}`, html }),
+      body: JSON.stringify({ from: Deno.env.get('EMAIL_FROM') ?? 'AssetsVault <onboarding@resend.dev>', to: [...to], subject: `${h.name}: quarterly summary ${q.key} – ${added.length} added, ${deleted.length} deleted`, html }),
     });
-    if (res.ok) {
-      const settings = { ...(h.data?.settings ?? {}), lastQuarterlyRun: q.key, netWorthSnapshots: [...(h.data?.settings?.netWorthSnapshots ?? []), { quarter: q.key, value: Math.round(netWorth) }] };
-      await db.from('households').update({ data: { ...h.data, settings } }).eq('id', h.id);
-    }
+    if (res.ok) await saveRun();
     results.push({ household: h.id, status: res.status });
   }
   return Response.json({ quarter: q.key, results });

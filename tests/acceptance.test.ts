@@ -308,7 +308,7 @@ describe('AC5: the quarterly job can be triggered manually and produces the corr
     expect(svc.reports[0].quarter).toBe('2026-Q3');
   });
 
-  test('"No changes this quarter" and change since last quarter', async () => {
+  test('No email when a quarter has no additions or deletions; change since last quarter', async () => {
     const cloud = makeCloud(new Clock('2026-05-10T05:00:00Z'));
     const svc = await newHousehold(cloud);
     await svc.addAsset({ categoryId: 'cash', title: 'Cash', owners: [{ memberId: svc.me!.id, percent: 100 }], currentValue: 1000, fields: { location: 'x' } });
@@ -321,9 +321,12 @@ describe('AC5: the quarterly job can be triggered manually and produces the corr
     cloud.clock.set('2026-10-01T03:30:00Z');
     await svc.tick();
     expect(svc.reports[0].quarter).toBe('2026-Q3');
-    const em = cloud.mail.messages.find((m) => m.subject.includes('2026-Q3'))!;
-    expect(em.subject).toContain('No changes this quarter');
-    expect(pdfText(Buffer.from(em.attachments![0].base64, 'base64'))).toContain('No changes this quarter');
+    // Q2 had an addition, so it was emailed. Q3 had no additions or deletions, so no email at all.
+    expect(cloud.mail.messages.some((m) => m.subject.includes('2026-Q2'))).toBe(true);
+    expect(cloud.mail.messages.some((m) => m.subject.includes('2026-Q3'))).toBe(false);
+    expect(svc.reports[0].emailSkipped).toBe(true);
+    expect(svc.reports[0].emailId).toBeUndefined();
+    expect(pdfText(Buffer.from(svc.reports[0].pdfBase64, 'base64'))).toContain('No changes this quarter');
     expect(svc.reports[0].previousNetWorth).toBe(1000);
     await svc.tick(); // idempotent
     expect(svc.reports).toHaveLength(2);

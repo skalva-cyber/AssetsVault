@@ -12,7 +12,7 @@ export default function Reports() {
     <Screen title="Quarterly reports">
       <Card>
         <H>Automatic quarterly summary</H>
-        <T sub>On 1 Jan, 1 Apr, 1 Jul and 1 Oct at 9:00 AM IST every member is emailed the assets and documents added or deleted in the previous quarter, with family net worth and a PDF report.</T>
+        <T sub>On 1 Jan, 1 Apr, 1 Jul and 1 Oct at 9:00 AM IST every member is emailed the assets and documents added or deleted in the previous quarter, with family net worth and a PDF report. If nothing was added or deleted, no email is sent and the report is only kept here.</T>
         <T>Next run: {formatDateTime(nextQuarterlyRun(svc.now()).toISOString())}</T>
         {isAdmin ? (
           <Btn
@@ -21,7 +21,7 @@ export default function Reports() {
             testID="run-quarterly"
             onPress={async () => {
               const r = await runQuarterly(svc, { manual: true });
-              showToast(`Report ${r.quarter} emailed to all members`);
+              showToast(r.emailSkipped ? `Report ${r.quarter} saved. No additions or deletions, so no email was sent` : `Report ${r.quarter} emailed to all members`);
             }}
           />
         ) : null}

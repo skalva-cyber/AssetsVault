@@ -238,14 +238,16 @@ await check('AC4: deleted asset appears in the bin and can be restored', async (
   assert(s.some((x) => /deleted asset "Joint test flat"|made \d+ changes/.test(x)), 'no delete email');
 });
 
-await check('AC5: quarterly job runs manually and emails a PDF report', async () => {
+await check('AC5: quarterly job runs manually; a quarter with no additions or deletions is saved but NOT emailed', async () => {
+  // The demo data was all added this quarter, so the previous quarter has no additions or deletions.
   await nav('/reports');
   await id('run-quarterly').click();
   await page.getByText(/^\d{4}-Q\d$/).first().waitFor({ timeout: 15000 });
+  await page.getByText(/no email was sent/).first().waitFor();
+  await page.getByText('No changes this quarter').first().waitFor();
   const s = await mailSubjects();
-  assert(s.some((x) => x.includes('quarterly summary') && x.includes('manual run')), 'quarterly email missing');
-  const item = page.getByTestId('mail-item').filter({ hasText: 'quarterly summary' }).first();
-  assert((await item.innerText()).includes('.pdf'), 'no PDF attachment');
+  assert(!s.some((x) => x.includes('quarterly summary')), 'a quarterly email was sent for a quarter with no changes');
+  // (A quarter WITH additions or deletions emails every member a PDF: covered by the Jest acceptance tests.)
 });
 
 await check('AC6: PDF statement opens in a PDF reader (poppler)', async () => {
@@ -446,6 +448,39 @@ await check('Add-asset screen: 17 category tiles (incl. Diamonds), all exactly t
   await id('cat-diamond').click();
   await page.getByText('Certificate number').first().waitFor();
   await page.getByText('Clarity').first().waitFor();
+});
+
+await check('Statement agent reads bank and demat statement emails and updates closing balances', async () => {
+  await nav('/');
+  const start = money(await id('family-total').innerText());
+  await id('go-statements').click();
+  await id('run-statement-agent').click();
+  await page.getByText('Read 8 new emails: 3 balances updated, 3 need you').waitFor({ timeout: 20000 });
+  assert((await page.locator('[data-testid="stm-applied"]').filter({ visible: true }).count()) === 3, 'expected 3 balances updated automatically');
+  await page.getByText('Needs you (3)').waitFor();
+  // Groww: only one Groww account but no client ID in the email, so it waits for an OK.
+  const groww = page.locator('[data-testid="stm-review"]').filter({ hasText: 'Groww' });
+  await groww.locator('[data-testid^="stm-apply-"]').click();
+  await page.getByText('Balance updated. The family will be emailed.').first().waitFor();
+  // Password-protected ICICI PDF: the admin types the closing balance.
+  const icici = page.locator('[data-testid="stm-unreadable"]').filter({ hasText: 'ICICI' });
+  await icici.locator('input').fill('51,234.50');
+  await icici.locator('[data-testid^="stm-apply-"]').click();
+  await page.getByText('Needs you (1)').waitFor();
+  // Checking again reads nothing twice.
+  await id('run-statement-agent').click();
+  await page.getByText('No new statement emails').waitFor();
+  await id('go-main-page').click();
+  await id('family-total').waitFor();
+  const expected = Math.round(start + (438512.4 - 425000) + (226940.15 - 210000) + (1942300 - 1850000) + (658250.75 - 640000) + (51234.5 - 45000));
+  const got = money(await id('family-total').innerText());
+  assert(got === expected, `family total ${got}, expected ${expected}`);
+  // The updates are emailed to all members like any other change.
+  await id('nav-mailbox').click();
+  await id('flush-emails').click();
+  // 3 automatic updates + Groww + ICICI = one grouped email about 5 changes, to every member.
+  await page.getByTestId('mail-item').filter({ hasText: 'made 5 changes' }).first().waitFor({ timeout: 15000 });
+  await id('go-main-page').click();
 });
 
 await check('No uncaught page errors', async () => {

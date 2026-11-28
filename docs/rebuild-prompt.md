@@ -80,7 +80,8 @@ Every asset also has: title, owners with % (must total 100%, "Split equally" but
 ### 7. Quarterly summary
 
 - Runs at 09:00 IST on 1 Jan, 1 Apr, 1 Jul and 1 Oct (pg\_cron `30 3 1 1,4,7,10 *` UTC calling an Edge Function). Skip a household created after that run time.
-- Lists assets and documents added and deleted last quarter, grouped by member and category, with values and who did it, oldest first. Shows family net worth and the change since last quarter; "No changes this quarter" when empty.
+- Lists assets and documents added and deleted last quarter, grouped by member and category, with values and who did it, oldest first. Shows family net worth and the change since last quarter.
+- Send the email ONLY when at least one asset or document was added or deleted in that quarter. A quarter with no additions or deletions is saved in the app as "No changes this quarter" (with the net-worth snapshot) but nobody is emailed.
 - Attach a PDF (`AssetsVault-2026-Q3.pdf`), email it to all members, keep past reports in the app, store a net-worth snapshot. Admins can "Run now" (a manual run does not count as the scheduled run).
 
 ### 8. Sign-in (simple, email code only)
@@ -119,6 +120,7 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 
 ### 12. Other features
 
+- Statement agent (🤖 "Statement agent" shortcut on the Family tab, admins only): reads statement emails from banks (SBI, HDFC, ICICI, Axis, Kotak, PNB, Bank of Baroda, Canara, Union, IDFC FIRST, Yes, IndusInd, India Post) and brokers / depositories (Zerodha, Groww, Upstox, Angel One, ICICI Direct, HDFC Securities, Kotak Securities, 5paisa, Motilal Oswal, CDSL / NSDL CAS). Find them in Gmail with the read-only scope (Google Identity Services token in the browser, never stored; search by sender domain + "statement / holdings / closing balance", last 120 days); forwarded emails are recognised by the bank name. Read the closing balance or holdings value, the last 4 digits / client ID / DP ID and the statement date from the email body and from text PDFs (pdf-lib content streams); never take an opening balance, a date or an account number as the balance; flag password-protected PDFs as "Enter the balance". Match: high = same institution AND same account number / client ID, medium = the only account at that institution, else the admin picks. Apply high matches automatically (switchable), the rest wait under "Needs you" with Update / Ignore (and a balance field for locked PDFs). Never read an email twice (keep only a SHA-256 hash of message ids), never let an older statement overwrite a newer one, keep only the extracted figures (mask account numbers in subjects to the last 4 digits). Every update goes through the normal asset update so all members are emailed. Offline demo mode reads a sample inbox for the demo family (SBI PDF, HDFC, Zerodha PDF, Groww, locked ICICI PDF, Kotak with no matching account, an older SBI statement, a promotion). Admins can also paste or upload a statement.
 - Recently deleted bin (30 days, restore; admins can purge). Optional second-admin approval for deleting assets above a value threshold or deleting a member.
 - Full activity log per member and for the family. Reassign an asset to another member.
 - Reminders screen (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry). Global search across assets, documents and document numbers, excluding sensitive fields.
