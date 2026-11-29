@@ -45,7 +45,7 @@ Use this only for a version you build in Lovable with the four Lovable prompts. 
 
 ## Loom demo (under 5 minutes)
 
-**Published (earlier version):** https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426. The new 4 min 56 s video with the AI segment is `media/AssetsVault-walkthrough.mp4`; upload it the same way and replace this link.
+**Published:** https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426 (`media/AssetsVault-walkthrough.mp4`, 4 min 56 s with the AI section, access: Public).
 
 The ready-made video is `media/AssetsVault-walkthrough.mp4`: 4 min 22 s with a voice-over and on-screen captions. It explains the app first (for any family, anywhere), shows where it runs (web, phone, and the Windows installer creating its own desktop app), then every feature, including Antiques, transfers by the head of household, every screen in 10 languages and the family's own currency, then the easier-to-use features on a phone (3-step setup, one sentence fills the form, snap a document, simple mode, nominee hand-over, backup reminder), then the statement agent, and ends with a concluding statement. The voice is computer-generated (an English text-to-speech voice), so you may prefer to record your own using the script below. `media/AssetsVault-statement-agent-walkthrough.mp4` is a longer look at the agent alone.
 
