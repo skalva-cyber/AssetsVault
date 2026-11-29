@@ -9,10 +9,10 @@ related documents. **10 languages** and **15 currencies**. Tracking only: no tra
 - Live app: https://assetsvault.vercel.app
 - Demo video: https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426
 - Product plan (PDF): https://github.com/skalva-cyber/AssetsVault/blob/main/docs/AssetsVault-Plan.pdf
-- Windows installer: https://github.com/skalva-cyber/AssetsVault/raw/main/installer/AssetsVault-Setup-1.0.0.exe
+- Windows installer: https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe
 
 Runs on the web (https://assetsvault.vercel.app, also on any phone), installs on a phone's home screen, and installs on a **Windows laptop as its own app** from a setup file:
-**[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/raw/main/installer/AssetsVault-Setup-1.0.0.exe)** (see [Desktop app](#desktop-app-windows-installer)).
+**[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (see [Desktop app](#desktop-app-windows-installer)).
 
 **✨ AI-powered**: AI fills in the forms from a spoken sentence or a photo of a document, and an AI agent reads bank and broker
 statement emails to propose new balances. See [How AI is used](#how-ai-is-used). The whole app was designed, coded, tested and
@@ -147,7 +147,7 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 
 ## Desktop app (Windows installer)
 
-Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/raw/main/installer/AssetsVault-Setup-1.0.0.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
+Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
 
 - The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info > Run anyway**.
 - The app is the same web build packaged with Electron (`desktop/`), served from inside the app (no internet needed in offline mode). Each laptop keeps its own data unless cloud mode (Supabase) is configured.
