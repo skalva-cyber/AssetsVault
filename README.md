@@ -5,8 +5,14 @@ related documents. **10 languages** and **15 currencies**. Tracking only: no tra
 
 **▶ Watch the 5-minute demo on Loom (with the AI section): https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426**
 
+**Links for judges**
+- Live app: https://assetsvault.vercel.app
+- Demo video: https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426
+- Product plan (PDF): https://github.com/skalva-cyber/AssetsVault/blob/main/docs/AssetsVault-Plan.pdf
+- Windows installer: https://github.com/skalva-cyber/AssetsVault/raw/main/installer/AssetsVault-Setup-1.0.0.exe
+
 Runs on the web (https://assetsvault.vercel.app, also on any phone), installs on a phone's home screen, and installs on a **Windows laptop as its own app** from a setup file:
-**[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/latest/download/AssetsVault-Setup-1.0.0.exe)** (see [Desktop app](#desktop-app-windows-installer)).
+**[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/raw/main/installer/AssetsVault-Setup-1.0.0.exe)** (see [Desktop app](#desktop-app-windows-installer)).
 
 **✨ AI-powered**: AI fills in the forms from a spoken sentence or a photo of a document, and an AI agent reads bank and broker
 statement emails to propose new balances. See [How AI is used](#how-ai-is-used). The whole app was designed, coded, tested and
@@ -27,6 +33,8 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/lovable-prompts.md` | Four prompts to rebuild the app in Lovable |
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
 | `desktop/` | Desktop app (Electron) and the Windows setup script `installer.nsi` |
+| `docs/AssetsVault-Plan.pdf` (+ `.docx`) | Product plan: problem, users, features, AI, architecture, security, status, roadmap, metrics, risks |
+| `installer/AssetsVault-Setup-1.0.0.exe` | Windows installer (about 90 MB) |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
 | `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 26-slide deck with phone screenshots: any family, transfers, Antiques, full translations, guided setup, say-or-snap quick add, simple mode, nominee hand-over, the Windows app, and the statement agent |
 | `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 29-slide deck for the desktop version, incl. the easier-to-use features, the Windows installer, transfers, languages and the statement agent |
@@ -34,7 +42,6 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
-Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 
 ## What's inside
 
@@ -140,7 +147,7 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 
 ## Desktop app (Windows installer)
 
-Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/latest/download/AssetsVault-Setup-1.0.0.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
+Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/raw/main/installer/AssetsVault-Setup-1.0.0.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
 
 - The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info > Run anyway**.
 - The app is the same web build packaged with Electron (`desktop/`), served from inside the app (no internet needed in offline mode). Each laptop keeps its own data unless cloud mode (Supabase) is configured.
@@ -175,7 +182,6 @@ npm run build:web && npm run e2e   # 37 end-to-end checks in Chromium against th
 | Google Cloud client ID (Gmail read-only, Drive) | "Continue with Gmail", the statement agent on a real inbox, direct Drive backup |
 | Supabase cron (or any server) | Daily statement check, nominee inactivity emails, quarterly summary |
 | GitHub token with Models: read (`GITHUB_MODELS_TOKEN`) or Anthropic key (`ANTHROPIC_API_KEY`), optional | Online AI for any wording and unusual statements; the on-device AI works without it |
-| GitHub Release v1.0.0 with `AssetsVault-Setup-1.0.0.exe` | The download link above |
 | Code-signing certificate; Apple and Google Play developer accounts | No SmartScreen warning; store apps for iPhone and Android |
 | Domain (getassetsvault.com) | Point it at Vercel when you are ready |
 - Camera "auto-crop" uses the system crop step after capture; automatic edge detection needs a native document-scanner module (e.g. `react-native-document-scanner-plugin`) in a custom dev build.
