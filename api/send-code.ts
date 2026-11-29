@@ -14,9 +14,12 @@ const WINDOW_MS = 10 * 60_000;
 const recent = new Map<string, number[]>();
 
 type Provider = 'gmail' | 'brevo' | 'resend' | null;
+// Accept the common misspelling "BRAVO_" too, so a typo in the Vercel settings still works.
+const BREVO_KEY = () => process.env.BREVO_API_KEY || process.env.BRAVO_API_KEY;
+const BREVO_SENDER = () => process.env.BREVO_FROM || process.env.BRAVO_FROM;
 function provider(): Provider {
   if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) return 'gmail';
-  if (process.env.BREVO_API_KEY && process.env.BREVO_FROM) return 'brevo';
+  if (BREVO_KEY() && BREVO_SENDER()) return 'brevo';
   if (process.env.RESEND_API_KEY && process.env.RESEND_FROM) return 'resend';
   return null;
 }
@@ -84,8 +87,8 @@ export async function POST(req: Request) {
     } else if (p === 'brevo') {
       const r = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
-        headers: { 'api-key': String(process.env.BREVO_API_KEY), 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ sender: { name: 'AssetsVault', email: process.env.BREVO_FROM }, to: [{ email }], subject, textContent: text, htmlContent: html }),
+        headers: { 'api-key': String(BREVO_KEY()), 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sender: { name: 'AssetsVault', email: BREVO_SENDER() }, to: [{ email }], subject, textContent: text, htmlContent: html }),
       });
       if (!r.ok) throw new Error(`brevo ${r.status}`);
     } else {
