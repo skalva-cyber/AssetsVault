@@ -2,6 +2,8 @@
 
 Nov 28, 2026 · Srinivas Kalva
 
+Live app: https://assetsvault.vercel.app · Demo video: https://www.loom.com/share/1c391556aac14257b2ac97093379d0a8
+
 ## How to use this prompt
 
 This is the complete prompt, from start to finish, for building AssetsVault and everything delivered with it: the app (web, phone and Windows), tests, publishing, decks and the demo video. Copy everything under "The build prompt" into a coding assistant (for example Claude Code) in an empty folder. It describes the AssetsVault app exactly as built on 28-11-2026, so the result should match it screen for screen.

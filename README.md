@@ -3,6 +3,8 @@
 A secure family vault for **any family, anywhere in the world** to **track and document** every asset of a household, with full copies of all
 related documents. **10 languages** and **15 currencies**. Tracking only: no trading, payments or money movement. No medical data.
 
+**▶ Watch the 4-minute demo on Loom: https://www.loom.com/share/1c391556aac14257b2ac97093379d0a8**
+
 Runs on the web (https://assetsvault.vercel.app, also on any phone), installs on a phone's home screen, and installs on a **Windows laptop as its own app** from a setup file:
 **[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/latest/download/AssetsVault-Setup-1.0.0.exe)** (see [Desktop app](#desktop-app-windows-installer)).
 
@@ -24,7 +26,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
 | `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 26-slide deck with phone screenshots: any family, transfers, Antiques, full translations, guided setup, say-or-snap quick add, simple mode, nominee hand-over, the Windows app, and the statement agent |
 | `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 29-slide deck for the desktop version, incl. the easier-to-use features, the Windows installer, transfers, languages and the statement agent |
-| `media/AssetsVault-walkthrough.mp4` | 4 min 22 s narrated demo (voice + captions): what the app is, where it runs (web, phone, Windows installer), every feature incl. Antiques, transfers, every screen in 10 languages and the family's own currency, the easier-to-use features on a phone (3-step setup, say or type one sentence, snap a document, simple mode, nominee hand-over, backup reminder), then the statement agent and a concluding statement |
+| `media/AssetsVault-walkthrough.mp4` | Also on Loom: https://www.loom.com/share/1c391556aac14257b2ac97093379d0a8. 4 min 22 s narrated demo (voice + captions): what the app is, where it runs (web, phone, Windows installer), every feature incl. Antiques, transfers, every screen in 10 languages and the family's own currency, the easier-to-use features on a phone (3-step setup, say or type one sentence, snap a document, simple mode, nominee hand-over, backup reminder), then the statement agent and a concluding statement |
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
