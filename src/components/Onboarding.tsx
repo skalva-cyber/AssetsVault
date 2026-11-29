@@ -1,3 +1,4 @@
+import { realCodeEmail } from '../lib/codeMail';
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { BUILTIN_CATEGORIES } from '../core/categories';
@@ -50,6 +51,10 @@ export function SignIn() {
   const local = rt?.mode === 'local';
   const googleReady = !!rt?.backend.signInWithGoogle;
   const devCode = rt?.devOtps.get(email.trim().toLowerCase());
+  const [realMail, setRealMail] = useState(false);
+  useEffect(() => {
+    void realCodeEmail().then(setRealMail);
+  }, []);
 
   /** After the email is verified: open the family vault, or ask for details to create one. */
   const afterVerified = async (hs: Household[]) => {
@@ -134,7 +139,13 @@ export function SignIn() {
               </>
             )}
           </Card>
-          {local ? (
+          {local && realMail ? (
+            <Card>
+              <T bold>Email sign-in</T>
+              <T sub>Your data stays on this device. Sign-in codes are emailed to your real inbox; change alerts and quarterly reports go to the in-app mailbox.</T>
+            </Card>
+          ) : null}
+          {local && !realMail ? (
             <Card>
               <T bold>Offline demo mode</T>
               <T sub>No cloud account is set up yet, so data stays on this device and every email (sign-in codes, change alerts, quarterly reports) goes to the in-app mailbox. Add Supabase keys to send real emails (see README).</T>

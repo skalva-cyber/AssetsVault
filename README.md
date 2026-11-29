@@ -120,6 +120,8 @@ Rules for the AI (`src/core/aiFill.ts`, `src/lib/ai.ts`):
 
 **Turn on online AI (optional)**: GitHub Models is free and rate-limited. On GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token; under *Account permissions* set **Models** to **Read-only**; generate and copy it. In Vercel: Project > Settings > Environment Variables, add `GITHUB_MODELS_TOKEN` (Production), then redeploy. Settings > AI help then shows "GitHub Models". For Claude, add `ANTHROPIC_API_KEY` instead; it takes priority.
 
+**Email sign-in codes to the real inbox**: without a cloud account the 6-digit code is shown on screen. To email it instead, add Gmail in Vercel (Project > Settings > Environment Variables, Production): `GMAIL_USER` (the Gmail address that sends) and `GMAIL_APP_PASSWORD` (a Google app password: Google Account > Security > 2-Step Verification on > App passwords; never the normal password). Redeploy. The sign-in page then says "Email sign-in" and the code is no longer shown. Resend also works (`RESEND_API_KEY` + `RESEND_FROM`, with a verified sending domain). The function `api/send-code.ts` sends only a fixed message with a 6-digit code, only from this site, at most 5 codes per address per 10 minutes. The demo family (`@example.com`) still shows its code on screen.
+
 ## Run it
 
 ```bash
@@ -181,6 +183,7 @@ npm run build:web && npm run e2e   # 37 end-to-end checks in Chromium against th
 | Supabase project (URL + anon key) and Resend API key | Real email codes, cloud storage and real family emails |
 | Google Cloud client ID (Gmail read-only, Drive) | "Continue with Gmail", the statement agent on a real inbox, direct Drive backup |
 | Supabase cron (or any server) | Daily statement check, nominee inactivity emails, quarterly summary |
+| Gmail address + Google app password (`GMAIL_USER`, `GMAIL_APP_PASSWORD`), optional | Emails sign-in codes to the real inbox instead of showing them on screen |
 | GitHub token with Models: read (`GITHUB_MODELS_TOKEN`) or Anthropic key (`ANTHROPIC_API_KEY`), optional | Online AI for any wording and unusual statements; the on-device AI works without it |
 | Code-signing certificate; Apple and Google Play developer accounts | No SmartScreen warning; store apps for iPhone and Android |
 | Domain (getassetsvault.com) | Point it at Vercel when you are ready |

@@ -1,5 +1,6 @@
 // Wires the app together: picks the backend (offline dev backend or Supabase) and the email
 // transport (in-app Dev Mailbox or Supabase Edge Function → Resend) from configuration.
+import { sendCodeEmail } from './codeMail';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomValues } from 'expo-crypto';
 import { SupabaseBackend } from '../backend/supabase';
@@ -86,6 +87,11 @@ export async function createRuntime(): Promise<Runtime> {
       });
     },
     deliverOtp: async (email, code) => {
+      // Real inbox when the site has email set up (the code is then never shown on screen).
+      if (await sendCodeEmail(email, code)) {
+        devOtps.delete(email);
+        return;
+      }
       devOtps.set(email, code);
       await mailbox.send({ to: [email], subject: 'Your AssetsVault sign-in code', text: `Your one-time code is ${code}. It expires in 10 minutes.`, html: `<p>Your one-time code is <b>${code}</b>.</p>` });
     },

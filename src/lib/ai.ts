@@ -21,7 +21,7 @@ let serverState: Promise<{ enabled: boolean; provider?: 'claude' | 'github' | nu
 let devicePipe: Promise<any> | undefined;
 
 /** Base URL of the AI server: the site itself on the web; the live site from the desktop app. */
-function apiBase(): string {
+export function apiBase(): string {
   if (!isWeb) return 'https://assetsvault.vercel.app';
   const { protocol, origin } = window.location;
   return protocol === 'http:' || protocol === 'https:' ? origin : 'https://assetsvault.vercel.app';
