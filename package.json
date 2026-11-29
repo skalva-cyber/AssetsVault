@@ -54,7 +54,8 @@
     "typecheck": "tsc --noEmit",
     "build:web": "expo export --platform web && node scripts/make-pwa.mjs dist",
     "e2e": "node e2e/run.mjs",
-    "test:all": "bash scripts/test-all.sh"
+    "test:all": "bash scripts/test-all.sh",
+    "e2e:families": "node e2e/families.mjs"
   },
   "private": true,
   "engines": {
