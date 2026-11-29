@@ -90,7 +90,13 @@ export async function POST(req: Request) {
         headers: { 'api-key': String(BREVO_KEY()), 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ sender: { name: 'AssetsVault', email: BREVO_SENDER() }, to: [{ email }], subject, textContent: text, htmlContent: html }),
       });
-      if (!r.ok) throw new Error(`brevo ${r.status}`);
+      if (!r.ok) {
+        let why = '';
+        try {
+          why = String((await r.json()).message ?? '').slice(0, 200);
+        } catch {}
+        throw new Error(`brevo ${r.status} ${why}`.trim());
+      }
     } else {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -100,8 +106,10 @@ export async function POST(req: Request) {
       if (!r.ok) throw new Error(`resend ${r.status}`);
     }
   } catch (e) {
-    console.error('send-code failed', (e as Error).message);
-    return json({ error: 'Could not send the email. Try again.' }, 502);
+    const why = (e as Error).message;
+    console.error('send-code failed', why);
+    // The provider's reason (never the key) helps the owner fix the setup.
+    return json({ error: 'Could not send the email. Try again.', detail: why.slice(0, 240) }, 502);
   }
   return json({ sent: true });
 }
