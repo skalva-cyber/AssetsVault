@@ -182,7 +182,6 @@ npm run build:web && npm run e2e   # 37 end-to-end checks in Chromium against th
 | Google Cloud client ID (Gmail read-only, Drive) | "Continue with Gmail", the statement agent on a real inbox, direct Drive backup |
 | Supabase cron (or any server) | Daily statement check, nominee inactivity emails, quarterly summary |
 | GitHub token with Models: read (`GITHUB_MODELS_TOKEN`) or Anthropic key (`ANTHROPIC_API_KEY`), optional | Online AI for any wording and unusual statements; the on-device AI works without it |
-| GitHub Release v1.0.0 with `AssetsVault-Setup-1.0.0.exe` | The download link above |
 | Code-signing certificate; Apple and Google Play developer accounts | No SmartScreen warning; store apps for iPhone and Android |
 | Domain (getassetsvault.com) | Point it at Vercel when you are ready |
 - Camera "auto-crop" uses the system crop step after capture; automatic edge detection needs a native document-scanner module (e.g. `react-native-document-scanner-plugin`) in a custom dev build.
