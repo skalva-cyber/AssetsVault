@@ -106,6 +106,39 @@ export function mergeAiAsset(rules: SmartFill, ai: AiAsset, categories: Category
   return out;
 }
 
+/** Plain-English descriptions the on-device model compares a sentence or document with (custom categories use their label and fields). */
+const CATEGORY_HINTS: Record<string, string> = {
+  land: 'Land or plot: a piece of land, site, plot, survey number, layout plot in a town',
+  agri_land: 'Agricultural land: farm land, acres, fields, crops, paddy, patta, pattadar passbook',
+  apartment: 'Apartment: a flat in a building or society, BHK, tower, floor',
+  house: 'House: an independent house, villa, home, bungalow, building we own',
+  demat: 'Shares and mutual funds: stocks, demat account, broker, portfolio, Zerodha, Groww',
+  bank: 'Bank account: savings account, current account, fixed deposit, balance in a bank, passbook',
+  loan_individual: 'Money lent to a person: a loan given to a friend or relative who will pay back, hand loan, promissory note',
+  loan_company: 'Money lent to a company: a loan or deposit given to a business or firm',
+  jewelry: 'Jewellery: gold or silver ornaments like bangles, chains, necklaces, earrings, rings',
+  diamond: 'Diamond: a loose diamond or diamond ring, carat, cut, clarity, GIA or IGI certificate',
+  antique: 'Antique or artwork: an old painting, idol, heirloom object, collectible',
+  watch: 'Watch: a wrist watch like Rolex, Titan, Omega',
+  locker: 'Bank locker: a safe deposit locker in a bank, locker number, locker key',
+  cash: 'Cash at home: money kept in cash, notes, cash balance',
+  vehicle: 'Vehicle: a car, motorbike, scooter, bike, truck, registration RC',
+  term_insurance: 'Term insurance: a term life plan that pays only on death, sum assured',
+  accident_insurance: 'Accident insurance: personal accident cover, accidental death or disability policy',
+  life_insurance: 'Life insurance: an endowment or money-back policy, LIC policy, maturity value',
+};
+
+export function categoryHint(c: CategoryDef): string {
+  return CATEGORY_HINTS[c.id] ?? `${c.label}: ${c.fields.map((f) => f.label).join(', ')}`;
+}
+
+/** Cosine similarity of two normalised vectors. */
+export function similarity(a: number[], b: number[]): number {
+  let s = 0;
+  for (let i = 0; i < a.length && i < b.length; i++) s += a[i] * b[i];
+  return s;
+}
+
 /** Category scores from an on-device zero-shot model: take the top one only when it is clearly ahead. */
 export function pickDeviceCategory(scores: { id: string; score: number }[], minScore = 0.35, minLead = 0.1): string | undefined {
   const s = [...scores].sort((a, b) => b.score - a.score);

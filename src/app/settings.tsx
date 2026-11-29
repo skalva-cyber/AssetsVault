@@ -158,7 +158,7 @@ function AiHelp() {
         testID="ai-help"
       />
       <T sub testID="ai-engine">{engine ? aiEngineLabel(engine) : '…'}</T>
-      <T sub>If the app owner has added an AI key on the server (Claude by Anthropic, or GitHub Models), the text is sent there to be understood and is not stored. Otherwise a small AI model (Google's MobileBERT) runs in your browser, about 25 MB, downloaded once. Built-in rules always check the AI's answer, and the AI never updates a balance without your OK.</T>
+      <T sub>If the app owner has added an AI key on the server (Claude by Anthropic, or GitHub Models), the text is sent there to be understood and is not stored. Otherwise a small AI model (Microsoft's MiniLM) runs in your browser, about 25 MB, downloaded once. Built-in rules always check the AI's answer, and the AI never updates a balance without your OK.</T>
     </>
   );
 }

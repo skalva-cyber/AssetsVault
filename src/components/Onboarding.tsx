@@ -362,7 +362,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
             ['🎤', 'Say it', 'Speak one sentence. Speech recognition turns it into text, an AI model on your device works out the kind of asset, and the form fills itself.'],
             ['📷', 'Snap a document', 'Photograph a deed, RC or policy. Neural-network OCR (Tesseract) reads it on your phone and the AI picks the document type and fills the details.'],
             ['🤖', 'Statement agent', 'An AI agent reads bank and broker statement emails, matches each to the right account and proposes the new balance for you to approve.'],
-            ['🛡️', 'AI you can trust', "Models from Google, OpenAI and Anthropic only. Every AI answer is checked against your own data. Online AI (Claude or GitHub Models) is optional; nothing is stored."],
+            ['🛡️', 'AI you can trust', "Models from Microsoft, OpenAI and Anthropic only. Every AI answer is checked against your own data. Online AI (Claude or GitHub Models) is optional; nothing is stored."],
             ['🛠️', 'Built with AI', 'AssetsVault was designed, coded, tested and translated into 10 languages with Claude Code by Anthropic.'],
           ].map(([i, t, d]) => (
             <View key={t} testID={`landing-ai-${t.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: 240, backgroundColor: c.card, borderRadius: 18, borderWidth: 1, borderColor: '#5B3FD0', padding: 20, gap: 8 }}>

@@ -1,18 +1,19 @@
 // Which AI reads sentences, documents and statements, and how to call it.
 // 1. Through the app's own server (/api/ai): Claude when the owner has set ANTHROPIC_API_KEY on Vercel, or
 //    GitHub Models (free, rate-limited) when GITHUB_MODELS_TOKEN is set.
-// 2. Otherwise a small open model that runs in the browser (zero-shot classification with Transformers.js),
-//    downloaded once (about 25 MB) and cached. It picks the kind of asset and the document type.
+// 2. Otherwise a small open model that runs in the browser: all-MiniLM-L6-v2 (Microsoft's MiniLM, trained for
+//    sentence similarity by the sentence-transformers team), run with Transformers.js, downloaded once (about 23 MB)
+//    and cached. It compares the text with a description of each kind of asset and each document type.
 // 3. The built-in rules always run too, and fill anything the AI leaves empty.
 // Settings > "AI help" can switch the AI off; then only the rules are used.
 import { Platform } from 'react-native';
-import { aiToStatement, categoriesForAi, mergeAiAsset, pickDeviceCategory, type AiAsset, type AiEngine, type AiStatement } from '../core/aiFill';
+import { aiToStatement, categoriesForAi, categoryHint, mergeAiAsset, pickDeviceCategory, similarity, type AiAsset, type AiEngine, type AiStatement } from '../core/aiFill';
 import type { SmartFill } from '../core/smartfill';
 import { INSTITUTIONS, type InboxMessage, type ParsedStatement } from '../core/statements';
 import type { CategoryDef, Member } from '../core/types';
 
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
-const DEVICE_MODEL = 'Xenova/mobilebert-uncased-mnli';
+const DEVICE_MODEL = 'Xenova/all-MiniLM-L6-v2';
 const PREF_KEY = 'av.aiHelp';
 const isWeb = Platform.OS === 'web' && typeof window !== 'undefined';
 
@@ -84,7 +85,7 @@ async function loadDeviceModel() {
     // Loaded at run time from the CDN so the app bundle stays small; the model files are cached by the browser.
     const load = new Function('u', 'return import(u)') as (u: string) => Promise<any>;
     const tf = await load(TRANSFORMERS);
-    return tf.pipeline('zero-shot-classification', DEVICE_MODEL);
+    return tf.pipeline('feature-extraction', DEVICE_MODEL);
   })();
   try {
     return await devicePipe;
@@ -104,27 +105,28 @@ export function warmUpAi() {
 }
 
 /**
- * The on-device model fills what the rules could not: the kind of asset when no keyword matched, and the
+ * The on-device model (sentence similarity) fills what the rules could not: the kind of asset when no keyword matched, and the
  * document type of an uploaded document. The rules' own answers are kept (they are exact keyword matches).
  */
 async function deviceAsset(text: string, rules: SmartFill, categories: CategoryDef[], members: Member[]): Promise<SmartFill> {
   const needCategory = !rules.categoryId;
   const isDoc = text.length > 80;
   if (!needCategory && (!isDoc || rules.docType)) return rules;
-  const clf = await loadDeviceModel();
+  const embed = await loadDeviceModel();
   deviceReady = true;
-  const snippet = text.slice(0, 1200);
+  const vecs = async (texts: string[]): Promise<number[][]> => (await embed(texts, { pooling: 'mean', normalize: true })).tolist();
+  const [v] = await vecs([text.slice(0, 1000)]);
   let categoryId = rules.categoryId;
   if (needCategory) {
-    const res = await clf(snippet, categories.map((c) => c.label), { multi_label: false, hypothesis_template: 'This is about {}.' });
-    const scores = (res.labels as string[]).map((l, i) => ({ id: categories.find((c) => c.label === l)!.id, score: res.scores[i] as number }));
-    categoryId = pickDeviceCategory(scores);
+    const cv = await vecs(categories.map(categoryHint));
+    categoryId = pickDeviceCategory(categories.map((c, i) => ({ id: c.id, score: similarity(v, cv[i]) })), 0.2, 0.04);
   }
   let docType = rules.docType;
   const cat = categories.find((c) => c.id === categoryId);
   if (cat && !docType && isDoc && cat.docTypes.length > 1) {
-    const d = await clf(snippet, cat.docTypes, { hypothesis_template: 'This document is a {}.' });
-    if ((d.scores[0] as number) > 0.4) docType = d.labels[0];
+    const dv = await vecs(cat.docTypes);
+    const best = pickDeviceCategory(cat.docTypes.map((d, i) => ({ id: d, score: similarity(v, dv[i]) })), 0.25, 0.04);
+    if (best) docType = best;
   }
   if (categoryId === rules.categoryId && docType === rules.docType) return rules;
   const ai: AiAsset = { categoryId: categoryId ?? null, title: null, owner: null, currentValue: null, fields: [], docType: docType ?? null, docNumber: null, issueDate: null, expiryDate: null };

@@ -143,6 +143,11 @@ EASIER TO USE:
 - Nominee hand-over (`/handover`, admins): nominees (name, relation, email), "Tell nominees if no admin opens the app for" Off / 60 / 90 / 180 days, where the pack and original papers are kept, a note. Record each admin opening; when the limit passes, email the nominees where the papers are (server cron in cloud mode). "Make hand-over pack" builds one self-contained HTML file (optionally with document copies) encrypted with AES-256-GCM from a passphrase (PBKDF2); it opens offline in any browser only with that passphrase.
 - Backup reminder (Settings: Off / Month / 3 months): the Family tab shows "Time for a backup" with a one-tap encrypted JSON backup; mark it done only when the file was actually saved or shared.
 
+AI HELP (never use AI models from Chinese companies):
+- On the device, by default: Transformers.js with Xenova/all-MiniLM-L6-v2 (Microsoft's MiniLM) compares a sentence or document text with a one-line description of each category (and document type) when the keyword rules found none; take the top one only when it is clearly ahead.
+- Optional online AI in a Supabase Edge Function "ai" (ask me for a GitHub token with Models: read, GITHUB_MODELS_TOKEN, model openai/gpt-4.1-mini; or ANTHROPIC_API_KEY for Claude): returns one JSON object for an asset or a statement. Check every value against the family's own categories, members, options and banks before it reaches a form; never auto-apply an AI-read statement balance.
+- Show a purple "✨ AI-powered" label on Quick add and the Statement agent, a "✨ AI fills in the forms for you" pill on the home page hero and a "How AI helps" section (Say it, Snap a document, Statement agent, AI you can trust, Built with AI), and a Settings "AI help" toggle that shows which AI is in use.
+
 EXPORTS / IMPORTS (per member, per category or whole family): PDF statement; Excel with a Summary sheet, one sheet per category and a Members sheet; CSV (protect against formula injection); JSON backup including documents (optionally passphrase-encrypted); ZIP of all documents as Member/Category/Asset/file with a Joint folder and INDEX.csv. Import a JSON backup and an Excel template.
 
 SAMPLE DATA:

@@ -8,6 +8,10 @@ related documents. **10 languages** and **15 currencies**. Tracking only: no tra
 Runs on the web (https://assetsvault.vercel.app, also on any phone), installs on a phone's home screen, and installs on a **Windows laptop as its own app** from a setup file:
 **[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/latest/download/AssetsVault-Setup-1.0.0.exe)** (see [Desktop app](#desktop-app-windows-installer)).
 
+**✨ AI-powered**: AI fills in the forms from a spoken sentence or a photo of a document, and an AI agent reads bank and broker
+statement emails to propose new balances. See [How AI is used](#how-ai-is-used). The whole app was designed, coded, tested and
+translated with **Claude Code** (Anthropic).
+
 Built with **Expo (React Native + TypeScript)** for Android, iOS and web, and **Supabase**
 (Postgres + Row Level Security, Auth, Storage, Edge Functions, cron) for the cloud.
 
@@ -53,7 +57,7 @@ Live preview: https://claude.ai/artifact/SER2ghm5csmh3GYLdba2Bd
 - **Any family, any language, any currency**: **every screen, form, field and option** is translated into English, हिन्दी, తెలుగు, தமிழ், ಕನ್ನಡ, Español, Français, Deutsch, Português and 中文 (each device picks its own in Settings or on the home page; demo data and emails stay as typed / in English). The family picks its own **base currency** (INR, USD, EUR, GBP, AED, SGD, CAD, AUD, JPY, CNY, SAR, CHF, ZAR, NZD, MYR); all totals convert at the family's own rates, with Indian digit grouping only for rupees.
 - **Easier to use**:
   - **Guided setup** (Settings > Guided setup, offered on an empty vault): 3 steps (who is in your family, what kinds of assets you own, add the first one). The Family tab then shows a **"Still to add"** list until each kind is recorded.
-  - **Quick add**: type or **say** one sentence ("Gold chain 40 grams 22 carat worth 3 lakh for Lakshmi") and the form fills itself: category, owner, value, weight, purity and more. Voice uses the browser's speech recognition (Chrome / Edge).
+  - **Quick add**: type or **say** one sentence ("Gold chain 40 grams 22 carat worth 3 lakh for Lakshmi") and the form fills itself (✨ AI: an on-device model works out the kind of asset; see [How AI is used](#how-ai-is-used)): category, owner, value, weight, purity and more. Voice uses the browser's speech recognition (Chrome / Edge).
   - **Snap or upload a document**: a photo or PDF of an RC, policy, sale deed, patta, passbook, GIA / IGI report or bill is read on the device (PDF text, or OCR for photos), the form is pre-filled, and the document is attached on save. You always check before saving.
   - **Simple mode** (Settings): bigger text and buttons, only the essentials, plus **Say it**, **Snap a document** and **Ask family for help** (emails the other adults).
   - **Nominee hand-over** (Settings, admins): nominees, where the papers are kept, and an **inactivity check** (60 / 90 / 180 days without an admin opening the app). A **sealed hand-over pack** is one HTML file that opens in any browser, offline, only with your passphrase (AES-256-GCM).
@@ -90,6 +94,24 @@ Privacy: read-only Gmail scope; the token stays in the browser tab and is never 
 3. `gmail.readonly` is a restricted Google scope: up to 100 test users work straight away; opening it to the public needs Google's app verification.
 
 With Gmail connected, the agent checks when you open its page (if the last check is over 6 hours old) and whenever you tap **Check emails now**.
+
+## How AI is used
+
+| Where | What the AI does | Which AI (maker) | Runs where |
+| --- | --- | --- | --- |
+| **Say it** (quick add, simple mode) | Turns speech into text, then works out the kind of asset; rules pick out value, owner, weight, purity, last 4 digits | Browser speech recognition; **all-MiniLM-L6-v2** sentence-similarity model (MiniLM by **Microsoft**, trained by the sentence-transformers team at TU Darmstadt), via Hugging Face Transformers.js | On the device |
+| **Snap a document** | Reads a photo of a deed, RC, policy, passbook or bill, then picks the kind of asset and the document type and fills the form | **Tesseract** neural-network (LSTM) OCR; all-MiniLM-L6-v2 (Microsoft) | On the device; the photo is never uploaded |
+| **Statement agent** | An agent that finds statement emails, reads the closing balance, matches the account and proposes the update | Built-in reader; plus **online AI** for statements the rules can't read | Device; online AI through the app's own server |
+| **Online AI (optional)** | Understands any wording for say it / snap it and reads unusual statements | **Claude** (**Anthropic**) when `ANTHROPIC_API_KEY` is set on Vercel, else **GitHub Models** (default `openai/gpt-4.1-mini`, **OpenAI**) when `GITHUB_MODELS_TOKEN` is set | Vercel function `api/ai.ts`; nothing is stored |
+| **Building the app** | Design, code, tests, translations into 10 languages, video script and decks | **Claude Code** (**Anthropic**) | Development |
+
+Rules for the AI (`src/core/aiFill.ts`, `src/lib/ai.ts`):
+- **AI proposes, you decide.** Every AI answer is checked against the family's own categories, members, dropdown options, dates and known banks; anything that doesn't fit is dropped. The form is shown to you before saving. An AI-read statement balance is **never applied automatically**, even with auto-update on.
+- **No models from Chinese companies.** On-device: Microsoft's MiniLM (all-MiniLM-L6-v2). Online: Anthropic's Claude, or GitHub Models limited in code to OpenAI, Microsoft, Meta or Mistral models.
+- **Works without any key.** The on-device model is the default; with no internet or with AI switched off (Settings > AI help) the built-in rules still fill the form.
+- The screens that use AI carry an **✨ AI-powered** label, and the home page has a **How AI helps** section.
+
+**Turn on online AI (optional)**: GitHub Models is free and rate-limited. On GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token; under *Account permissions* set **Models** to **Read-only**; generate and copy it. In Vercel: Project > Settings > Environment Variables, add `GITHUB_MODELS_TOKEN` (Production), then redeploy. Settings > AI help then shows "GitHub Models". For Claude, add `ANTHROPIC_API_KEY` instead; it takes priority.
 
 ## Run it
 
@@ -135,13 +157,14 @@ Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsV
 ## Tests
 
 ```bash
-npm test             # 152 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 159 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
-npm run build:web && npm run e2e   # 36 end-to-end checks in Chromium against the real web build (incl. a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
+npm run build:web && npm run e2e   # 37 end-to-end checks in Chromium against the real web build (incl. the AI path with a stand-in AI server, a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
 ```
 
 ## Known limits
 - **Translations** were written by hand for every screen; emails, PDFs and Excel exports are still in English, and demo data is not translated. Native speakers should review the wording before launch.
+- **On-device AI** downloads its model (about 25 MB) from the Hugging Face CDN the first time and only picks the kind of asset and document type (it compares the text with a description of each kind, and leaves the choice to you when two are close); it can't read figures from statements. **GitHub Models and Claude** were not run live from this build environment (no key was provided); the server code follows their documented APIs and the app path is tested with a stand-in server.
 - **Document reading** uses PDF text on the device and Tesseract OCR (loaded from a CDN) for photos; blurred photos or scanned PDFs may only fill a few fields. **Voice** needs Chrome or Edge.
 - The **inactivity check** and **unattended statement agent** need a server job (Supabase cron) to email nominees or read Gmail when nobody opens the app; in this build they run when the app is opened. **Google Drive / OneDrive backup** saves a file you then put there yourself; direct upload needs a Google / Microsoft client ID.
 
@@ -151,6 +174,7 @@ npm run build:web && npm run e2e   # 36 end-to-end checks in Chromium against th
 | Supabase project (URL + anon key) and Resend API key | Real email codes, cloud storage and real family emails |
 | Google Cloud client ID (Gmail read-only, Drive) | "Continue with Gmail", the statement agent on a real inbox, direct Drive backup |
 | Supabase cron (or any server) | Daily statement check, nominee inactivity emails, quarterly summary |
+| GitHub token with Models: read (`GITHUB_MODELS_TOKEN`) or Anthropic key (`ANTHROPIC_API_KEY`), optional | Online AI for any wording and unusual statements; the on-device AI works without it |
 | GitHub Release v1.0.0 with `AssetsVault-Setup-1.0.0.exe` | The download link above |
 | Code-signing certificate; Apple and Google Play developer accounts | No SmartScreen warning; store apps for iPhone and Android |
 | Domain (getassetsvault.com) | Point it at Vercel when you are ready |

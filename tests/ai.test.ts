@@ -80,3 +80,17 @@ describe('AI reading of statement emails', () => {
     expect(r.applied).toBe(0);
   });
 });
+
+describe('On-device model', () => {
+  test('every built-in kind of asset has a plain description to compare with; custom ones use their fields', async () => {
+    const { categoryHint } = await import('../src/core/aiFill');
+    const { svc } = await demoHousehold();
+    for (const c of svc.categories) expect(categoryHint(c).length).toBeGreaterThan(10);
+    expect(categoryHint({ id: 'x1', label: 'Art', fields: [{ key: 'artist', label: 'Artist', type: 'text' }], docTypes: [] } as any)).toBe('Art: Artist');
+  });
+  test('similarity of normalised vectors', async () => {
+    const { similarity } = await import('../src/core/aiFill');
+    expect(similarity([1, 0], [1, 0])).toBe(1);
+    expect(similarity([1, 0], [0, 1])).toBe(0);
+  });
+});
