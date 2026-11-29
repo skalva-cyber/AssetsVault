@@ -157,6 +157,7 @@ export function SignIn() {
         <Card>
           <H>Check your email</H>
           <T sub>We sent a 6-digit code to {email.trim().toLowerCase()}. It expires in 10 minutes.</T>
+          {local && realMail ? <T sub testID="spam-hint">Not in your inbox? Check your Spam or Junk folder.</T> : null}
           {local && devCode ? <T testID="dev-code">Code (offline demo mailbox): {devCode}</T> : null}
           <Field label="6-digit code" value={code} onChange={setCode} keyboard="numeric" testID="code-input" autoFocus />
           <Btn
