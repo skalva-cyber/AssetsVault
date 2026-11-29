@@ -2,7 +2,7 @@
 
 Nov 28, 2026 · Srinivas Kalva
 
-Live app: https://assetsvault.vercel.app · Demo video: https://www.loom.com/share/1c391556aac14257b2ac97093379d0a8
+Live app: https://assetsvault.vercel.app · Demo video: https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426
 
 ## How to use this prompt
 
