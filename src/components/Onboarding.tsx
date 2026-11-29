@@ -1,6 +1,6 @@
 import { realCodeEmail } from '../lib/codeMail';
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { BUILTIN_CATEGORIES } from '../core/categories';
 import { seedDemo } from '../core/seed';
 import { Household } from '../core/types';
@@ -385,6 +385,19 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
           ))}
         </View>
         <TrText style={{ color: c.sub, fontSize: FONT.small, textAlign: 'center' }}>Tracking only. No trading, payments or money movement. Emails go to every family member whenever something changes.</TrText>
+        {/* Contact */}
+        <View testID="landing-contact" style={{ alignItems: 'center', gap: 4, paddingTop: 8, paddingBottom: 12, borderTopWidth: 1, borderTopColor: c.border, marginTop: 8 }}>
+          <TrText style={{ color: c.text, fontSize: FONT.body, fontWeight: '700', textAlign: 'center', paddingTop: 14 }}>Have any questions? Contact</TrText>
+          <Text style={{ color: c.text, fontSize: FONT.body, textAlign: 'center' }}>Srinivas Kalva</Text>
+          <Text
+            testID="contact-email"
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL('mailto:skalva@gmail.com?subject=AssetsVault%20question')}
+            style={{ color: c.primary, fontSize: FONT.body, textDecorationLine: 'underline', textAlign: 'center' }}
+          >
+            skalva@gmail.com
+          </Text>
+        </View>
       </View>
     </ScrollView>
   );
