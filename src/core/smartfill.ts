@@ -15,6 +15,8 @@ export interface SmartFill {
   expiryDate?: string;
   /** Short list of what was understood, shown to the user before saving. */
   found: string[];
+  /** Who understood it: the built-in rules, Claude or GitHub Models (through the server), or the on-device AI model. */
+  readBy?: 'rules' | 'claude' | 'github' | 'device';
 }
 
 const NUM_WORDS: Record<string, number> = {

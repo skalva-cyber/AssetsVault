@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Btn, Card, Chips, Field, H, Row, Screen, T, Toggle, useGo } from '../components/ui';
 import { CURRENCIES, currencySymbol, formatDateTime, formatMoney } from '../core/util';
+import { aiEngine, aiEngineLabel, aiHelpOn, setAiHelp } from '../lib/ai';
+import type { AiEngine } from '../core/aiFill';
 import { LANGUAGES, t } from '../lib/i18n';
 import { confirmAsync } from '../lib/platform';
 import { wipeLocalData } from '../lib/runtime';
@@ -65,6 +67,7 @@ export default function Settings() {
         <Chips label={t('theme')} options={[{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={s.theme} onChange={(v) => svc.setLocalPreference({ theme: v as any })} testID="theme" />
         <Chips label={t('language')} options={LANGUAGES} value={s.language} onChange={(v) => svc.setLocalPreference({ language: v as any })} testID="language" />
         <Toggle label="Simple mode: bigger text and buttons, fewer choices" value={!!s.simple} onChange={(v) => svc.setLocalPreference({ simple: v })} testID="simple-mode" />
+        <AiHelp />
         <T sub>Dates are shown as DD-MM-YYYY. Amounts are shown in the family currency, e.g. {formatMoney(1234567)}.</T>
       </Card>
       {isAdmin ? (
@@ -129,5 +132,33 @@ export default function Settings() {
       </Card>
       <Btn kind="ghost" label={t('logOut')} onPress={signOut} testID="sign-out" />
     </Screen>
+  );
+}
+
+/** AI help: Claude when the server has a key, else an on-device model, else rules only. */
+function AiHelp() {
+  const [on, setOn] = useState(aiHelpOn());
+  const [engine, setEngine] = useState<AiEngine | undefined>();
+  useEffect(() => {
+    let live = true;
+    aiEngine().then((e) => live && setEngine(e));
+    return () => {
+      live = false;
+    };
+  }, [on]);
+  return (
+    <>
+      <Toggle
+        label="AI help: understand sentences, documents and statements"
+        value={on}
+        onChange={(v) => {
+          setAiHelp(v);
+          setOn(v);
+        }}
+        testID="ai-help"
+      />
+      <T sub testID="ai-engine">{engine ? aiEngineLabel(engine) : '…'}</T>
+      <T sub>If the app owner has added an AI key on the server (Claude by Anthropic, or GitHub Models), the text is sent there to be understood and is not stored. Otherwise a small AI model (Google's MobileBERT) runs in your browser, about 25 MB, downloaded once. Built-in rules always check the AI's answer, and the AI never updates a balance without your OK.</T>
+    </>
   );
 }

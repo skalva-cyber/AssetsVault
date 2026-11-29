@@ -40,6 +40,11 @@ const id = (x) => page.getByTestId(x);
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, acceptDownloads: true });
+// No real AI in the tests: the AI server says "not set up" and the on-device model's library can't load,
+// so the built-in rules are what's tested, except in the AI check below, which uses a stand-in AI server.
+let aiServer = null;
+await ctx.route('**/api/ai', (r) => (aiServer ? aiServer(r) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, provider: null, model: null }) })));
+await ctx.route('https://cdn.jsdelivr.net/npm/@huggingface/**', (r) => r.abort());
 page = await ctx.newPage();
 page.setDefaultTimeout(12000);
 const pageErrors = [];
@@ -78,6 +83,8 @@ await check('Home page (before sign-in) matches the design and leads to sign-in'
   await page.goto(BASE + '/');
   await page.getByText('Every asset your family owns. Every paper that proves it.').waitFor({ timeout: 20000 });
   for (const g of ['Real', 'Valuables', 'Banking', 'Mobility']) await id(`landing-group-${g}`).waitFor();
+  for (const a of ['Say', 'Snap', 'Statement', 'AI', 'Built']) await id(`landing-ai-${a}`).waitFor(); // How AI helps
+  await id('hero-ai').waitFor();
   for (const t of ['A tab for each member', 'Document vault', 'Family net worth', 'Ancestral land', 'kinds of assets, one vault']) await page.getByText(t).first().waitFor();
   const imgs = await page.locator('[data-testid="landing"] img').evaluateAll((els) => els.map((e) => e.naturalWidth));
   assert(imgs.length >= 5 && imgs.every((w) => w > 100), `illustrations not loaded: ${imgs}`);
@@ -454,6 +461,7 @@ await check('Statement agent reads bank and demat statement emails and updates c
   await nav('/');
   const start = money(await id('family-total').innerText());
   await id('go-statements').click();
+  await id('ai-badge-statements').waitFor();
   await id('run-statement-agent').click();
   await page.getByText('Read 8 new emails: 3 balances updated, 3 need you').waitFor({ timeout: 20000 });
   assert((await page.locator('[data-testid="stm-applied"]').filter({ visible: true }).count()) === 3, 'expected 3 balances updated automatically');
@@ -553,6 +561,29 @@ await check('Quick add: one typed sentence fills the asset form (category, owner
   assert(/gold chain/i.test(await id('asset-title').inputValue()), 'title not filled');
   await id('save-asset').click();
   await page.getByText('Lakshmi 100%').first().waitFor({ timeout: 15000 });
+});
+
+await check('AI help: a sentence with no keywords is understood by the AI server and checked before it fills the form', async () => {
+  const posted = [];
+  aiServer = async (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, provider: 'github', model: 'openai/gpt-4.1-mini' }) });
+    posted.push(JSON.parse(r.request().postData()));
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, provider: 'github', result: { categoryId: 'jewelry', title: 'Grandmother’s bangles', owner: 'Lakshmi', currentValue: 450000, fields: [{ key: 'metal', value: 'gold' }, { key: 'madeUp', value: 'x' }], docType: null, docNumber: null, issueDate: null, expiryDate: null } }) });
+  };
+  try {
+    await nav('/settings');
+    await id('ai-engine').filter({ hasText: /GitHub Models/ }).waitFor();
+    await nav('/asset/new');
+    await id('ai-badge-quick').waitFor();
+    await id('quick-line').fill('the bangles my grandmother left, about four and a half lakh, for Lakshmi');
+    await id('quick-go').click();
+    await id('prefill-readby').filter({ hasText: /GitHub Models/ }).waitFor({ timeout: 15000 });
+    assert((await id('asset-value').inputValue()) === '450000', 'AI value not filled');
+    assert(/bangles/i.test(await id('asset-title').inputValue()), 'AI title not filled');
+    assert(posted.length === 1 && posted[0].task === 'asset' && posted[0].members.includes('Lakshmi'), 'AI request not as expected');
+  } finally {
+    aiServer = null;
+  }
 });
 
 await check('Snap / upload a document: a vehicle RC PDF pre-fills the form and is attached on save', async () => {

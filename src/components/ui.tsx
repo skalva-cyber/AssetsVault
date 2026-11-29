@@ -222,6 +222,19 @@ export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neut
   );
 }
 
+/** Marks a feature that uses AI, with a short honest note on which AI does what. */
+export function AiBadge({ note, testID }: { note: string; testID?: string }) {
+  const c = useTheme();
+  return (
+    <View testID={testID ?? 'ai-badge'} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      <View style={{ borderRadius: 10, backgroundColor: '#5B3FD0', paddingHorizontal: 9, paddingVertical: 3 }}>
+        <Text style={{ color: '#FFFFFF', fontSize: FONT.small - 1, fontWeight: '700' }}>{tr('✨ AI-powered')}</Text>
+      </View>
+      <Text style={{ color: c.sub, fontSize: FONT.small - 1, flexShrink: 1 }}>{tr(note)}</Text>
+    </View>
+  );
+}
+
 export function Bars({ rows }: { rows: { label: string; value: number; sub?: string }[] }) {
   const c = useTheme();
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));

@@ -143,6 +143,7 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
         <Card testID="prefill-note">
           <T bold>✨ We filled in what we could understand. Please check every field before saving.</T>
           {prefill?.found.length ? <T sub>{prefill.found.map((x) => x.replace(/^(\w+): /, (m, k) => `${category.fields.find((f) => f.key === k)?.label ?? k}: `)).join(' · ')}</T> : null}
+          {prefill?.readBy && prefill.readBy !== 'rules' ? <T sub testID="prefill-readby">{prefill.readBy === 'claude' ? tr('Understood by Claude (AI)') : prefill.readBy === 'github' ? tr('Understood by AI (GitHub Models)') : tr('Understood by the on-device AI model')}</T> : null}
           {sourceFile ? <T sub>{trf('The document “{file}” will be attached when you save.', { file: sourceFile.name })}</T> : null}
         </Card>
       ) : null}

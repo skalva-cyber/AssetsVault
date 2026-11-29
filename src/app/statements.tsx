@@ -1,10 +1,11 @@
 // Statement agent screen: reads bank and demat / broker statement emails and updates closing balances.
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Badge, Btn, Card, Chips, Empty, Field, H, Row, Screen, T, Toggle } from '../components/ui';
+import { AiBadge, Badge, Btn, Card, Chips, Empty, Field, H, Row, Screen, T, Toggle } from '../components/ui';
 import { demoMailSource, textAttachment } from '../core/statementDemo';
 import { agentState, applyProposal, ignoreProposal, manualMessage, MailSource, runStatementAgent, setAutoApply, StatementProposal } from '../core/statements';
 import { currencySymbol, formatDate, formatDateTime, formatMoney } from '../core/util';
+import { statementAiReader } from '../lib/ai';
 import { t } from '../lib/i18n';
 import { connectGmail, disconnectGmail, gmailConfigured, gmailConnection, gmailSource } from '../lib/gmail';
 import { pickDocuments } from '../lib/platform';
@@ -32,7 +33,7 @@ export default function Statements() {
   const run = async (source: MailSource) => {
     setBusy(true);
     try {
-      const r = await runStatementAgent(svc, source);
+      const r = await runStatementAgent(svc, source, { ai: await statementAiReader() });
       showToast(
         r.read === 0
           ? 'No new statement emails'
@@ -61,6 +62,7 @@ export default function Statements() {
     <Screen title={t('statementAgent')}>
       <Card testID="statement-agent">
         <H>🤖 Reads your statement emails, updates closing balances</H>
+        <AiBadge testID="ai-badge-statements" note="An AI agent: it reads each statement, matches the account and proposes the new balance. Online AI reads the ones the rules can't" />
         <T sub>
           The agent looks only for statement emails from banks (SBI, HDFC, ICICI, Axis, Kotak and others) and brokers or depositories (Zerodha, Groww, Upstox, Angel One, CDSL, NSDL and others). It reads the closing balance or holdings value from the email or its PDF, matches it to the right account by bank and last 4 digits or client ID, and updates the value. Everyone in the family gets the usual update email.
         </T>

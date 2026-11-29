@@ -347,6 +347,23 @@ const STATEMENT_WORDS = /statement|e-?stmt|holding|portfolio|closing balance|bal
 const ALERT_WORDS = /\botp\b|one[- ]time password|transaction alert|\btxn\b|has been (debited|credited)|\b(debited|credited) (from|to|with|by)\b|\bupi\b|\bneft\b|\bimps\b/i;
 const STRONG_STATEMENT = /statement|e-?stmt|holdings?\b|portfolio|consolidated account|\bcas\b/i;
 
+/** The email's text plus the text of its PDF / text attachments (what an AI reader is given). */
+export async function messageText(msg: InboxMessage): Promise<{ text: string; locked: boolean }> {
+  const parts = [`${msg.subject}\n${msg.text}`];
+  let locked = false;
+  for (const a of msg.attachments) {
+    if (a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.filename)) {
+      const r = await extractPdfText(a.bytes);
+      if (r.encrypted) locked = true;
+      else if (r.text.trim()) parts.push(`--- ${a.filename} ---\n${r.text}`);
+    } else if (/^text\//.test(a.mimeType)) parts.push(`--- ${a.filename} ---\n${utf8Decode(a.bytes)}`);
+  }
+  return { text: parts.join('\n').slice(0, 20_000), locked };
+}
+
+/** Optional AI reader for emails the rules could not read (see core/aiFill.ts). */
+export type StatementAiReader = (msg: InboxMessage, text: string) => Promise<ParsedStatement | undefined>;
+
 /** Read one email (and its PDF attachments) and pull out the statement figures. */
 export async function parseMessage(msg: InboxMessage): Promise<ParseOutcome> {
   const pieces: { text: string; attachment?: string }[] = [{ text: `${msg.subject}\n${msg.text}` }];
@@ -501,7 +518,7 @@ export interface AgentRunResult {
  * Read new emails from the source, turn statements into proposals, and apply high-confidence ones
  * when auto-apply is on. Messages already read are skipped, so running it again is safe.
  */
-export async function runStatementAgent(svc: VaultService, source: MailSource): Promise<AgentRunResult> {
+export async function runStatementAgent(svc: VaultService, source: MailSource, opts: { ai?: StatementAiReader } = {}): Promise<AgentRunResult> {
   if (!svc.isOpen) throw new Error('Open the vault first');
   requireAdmin(svc);
   const st = agentState(svc);
@@ -515,7 +532,21 @@ export async function runStatementAgent(svc: VaultService, source: MailSource): 
     seen.add(h);
     st.processed.push(h);
     read++;
-    const r = await parseMessage(msg);
+    let r = await parseMessage(msg);
+    let byAi = false;
+    // The rules could not read it: let the AI try (it never applies a balance on its own; see below).
+    if (!r.ok && opts.ai && (r.reason === 'no-balance' || r.reason === 'unknown-institution')) {
+      try {
+        const { text, locked } = await messageText(msg);
+        const s = locked && text.length < 200 ? undefined : await opts.ai(msg, text);
+        if (s) {
+          r = { ok: true, statement: s };
+          byAi = true;
+        }
+      } catch {
+        /* AI unavailable: keep the rules' answer */
+      }
+    }
     const base = { id: uid('stm'), messageHash: h, receivedAt: msg.date, from: msg.from.replace(/^.*<([^>]+)>.*$/, '$1'), subject: maskNumbers(msg.subject).slice(0, 140), createdAt: svc.nowIso() };
     if (!r.ok) {
       if (r.reason === 'not-a-statement' || r.reason === 'unknown-institution') continue; // not ours: nothing kept
@@ -527,6 +558,11 @@ export async function runStatementAgent(svc: VaultService, source: MailSource): 
     }
     const s = r.statement;
     const m = matchStatement(svc, s);
+    if (byAi) {
+      // An AI reading is never applied automatically: it always waits for the person's OK.
+      if (m.confidence === 'high') m.confidence = 'medium';
+      m.why = `Read by AI: please check the figure before updating. ${m.why}`;
+    }
     const p: StatementProposal = {
       ...base,
       institution: s.institution.name,

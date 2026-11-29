@@ -56,7 +56,9 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  // Only the app's own files are cached; the AI server's answers (/api/...) always come fresh.
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('${base}/api/')) return;
   if (req.mode === 'navigate') {
     // Any app page (deep links too) opens the app shell, online or offline.
     e.respondWith(fetch(req).catch(() => caches.match('${base}/index.html')));

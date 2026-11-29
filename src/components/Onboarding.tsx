@@ -264,9 +264,14 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
         {/* Hero */}
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 28, alignItems: wide ? 'center' : 'stretch', paddingTop: wide ? 24 : 4 }}>
           <View style={{ flex: wide ? 1 : undefined, gap: 18 }}>
-            <View style={{ alignSelf: 'flex-start', backgroundColor: '#F0C98A', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
-              <TrText style={{ color: '#3A2A10', fontSize: FONT.small, fontWeight: '600' }}>Private family vault</TrText>
-            </View>
+            <Row wrap style={{ gap: 8 }}>
+              <View style={{ backgroundColor: '#F0C98A', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
+                <TrText style={{ color: '#3A2A10', fontSize: FONT.small, fontWeight: '600' }}>Private family vault</TrText>
+              </View>
+              <View testID="hero-ai" style={{ backgroundColor: '#5B3FD0', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
+                <TrText style={{ color: '#FFFFFF', fontSize: FONT.small, fontWeight: '700' }}>✨ AI fills in the forms for you</TrText>
+              </View>
+            </Row>
             <TrText accessibilityRole="header" style={[serif, { fontSize: headline, lineHeight: headline * 1.08 }]}>Every asset your family owns. Every paper that proves it.</TrText>
             <TrText style={{ color: c.sub, fontSize: FONT.body + 1, lineHeight: 27 }}>
               Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves.
@@ -338,6 +343,29 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
             ['📊', 'Family net worth', 'One consolidated view, joint assets counted once.'],
           ].map(([i, t, d]) => (
             <View key={t} style={{ flexGrow: 1, flexBasis: 240, backgroundColor: c.card, borderRadius: 18, borderWidth: 1, borderColor: c.border, padding: 20, gap: 8 }}>
+              <TrText style={{ fontSize: 24 }}>{i}</TrText>
+              <TrText style={[serif, { fontSize: 19 }]}>{t}</TrText>
+              <TrText style={{ color: c.sub, fontSize: FONT.body - 1, lineHeight: 23 }}>{d}</TrText>
+            </View>
+          ))}
+        </View>
+        {/* How AI helps */}
+        <View testID="landing-ai" style={{ gap: 8, paddingTop: 12 }}>
+          <View style={{ alignSelf: 'flex-start', backgroundColor: '#5B3FD0', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
+            <TrText style={{ color: '#FFFFFF', fontSize: FONT.small, fontWeight: '700' }}>✨ AI-powered</TrText>
+          </View>
+          <TrText accessibilityRole="header" style={[serif, { fontSize: wide ? 34 : 28 }]}>How AI helps</TrText>
+          <TrText style={{ color: c.sub, fontSize: FONT.body }}>AI does the typing and reading for you. You check, then save. AI never changes a figure without your OK.</TrText>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+          {[
+            ['🎤', 'Say it', 'Speak one sentence. Speech recognition turns it into text, an AI model on your device works out the kind of asset, and the form fills itself.'],
+            ['📷', 'Snap a document', 'Photograph a deed, RC or policy. Neural-network OCR (Tesseract) reads it on your phone and the AI picks the document type and fills the details.'],
+            ['🤖', 'Statement agent', 'An AI agent reads bank and broker statement emails, matches each to the right account and proposes the new balance for you to approve.'],
+            ['🛡️', 'AI you can trust', "Models from Google, OpenAI and Anthropic only. Every AI answer is checked against your own data. Online AI (Claude or GitHub Models) is optional; nothing is stored."],
+            ['🛠️', 'Built with AI', 'AssetsVault was designed, coded, tested and translated into 10 languages with Claude Code by Anthropic.'],
+          ].map(([i, t, d]) => (
+            <View key={t} testID={`landing-ai-${t.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: 240, backgroundColor: c.card, borderRadius: 18, borderWidth: 1, borderColor: '#5B3FD0', padding: 20, gap: 8 }}>
               <TrText style={{ fontSize: 24 }}>{i}</TrText>
               <TrText style={[serif, { fontSize: 19 }]}>{t}</TrText>
               <TrText style={{ color: c.sub, fontSize: FONT.body - 1, lineHeight: 23 }}>{d}</TrText>
