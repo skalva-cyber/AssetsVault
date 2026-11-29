@@ -3,11 +3,11 @@
 A secure family vault for **any family, anywhere in the world** to **track and document** every asset of a household, with full copies of all
 related documents. **10 languages** and **15 currencies**. Tracking only: no trading, payments or money movement. No medical data.
 
-**▶ Watch the 5-minute demo on Loom (with the AI section): https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426**
+**▶ Watch the 5-minute demo on Loom (with the AI section): https://www.loom.com/share/562f1e46d0744edbbb6b0dc399438d4d**
 
 **Links for judges**
 - Live app: https://assetsvault.vercel.app
-- Demo video: https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426
+- Demo video: https://www.loom.com/share/562f1e46d0744edbbb6b0dc399438d4d
 - Product plan (PDF): https://github.com/skalva-cyber/AssetsVault/blob/main/docs/AssetsVault-Plan.pdf
 - Windows installer: https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe
 
@@ -38,7 +38,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
 | `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 26-slide deck with phone screenshots: any family, transfers, Antiques, full translations, guided setup, say-or-snap quick add, simple mode, nominee hand-over, the Windows app, and the statement agent |
 | `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 29-slide deck for the desktop version, incl. the easier-to-use features, the Windows installer, transfers, languages and the statement agent |
-| `media/AssetsVault-walkthrough.mp4` | 4 min 58 s narrated demo (voice + captions): what the app is, the problem it solves, where it runs (web, phone, Windows installer), every feature, the easier-to-use features on a phone, the statement agent, then **how AI is used** (the on-device AI understanding a sentence with no keyword, which models and makers, optional online AI, AI never changes a balance on its own) then what's next, and a concluding statement. On Loom (earlier cut): https://www.loom.com/share/00aff14702e140c2a8c7fd379577a426 |
+| `media/AssetsVault-walkthrough.mp4` | 4 min 58 s narrated demo (voice + captions): what the app is, the problem it solves, where it runs (web, phone, Windows installer), every feature, the easier-to-use features on a phone, the statement agent, then **how AI is used** (the on-device AI understanding a sentence with no keyword, which models and makers, optional online AI, AI never changes a balance on its own) then what's next, and a concluding statement. On Loom: https://www.loom.com/share/562f1e46d0744edbbb6b0dc399438d4d |
 | `media/AssetsVault-statement-agent-walkthrough.mp4` | 4 min 20 s narrated deep-dive on the statement agent only |
 | `media/screenshots/mobile/`, `media/screenshots/desktop/` | Screenshots of every screen (phone 400×860, desktop 1440×900); `agent-*.png` show the statement agent |
 
