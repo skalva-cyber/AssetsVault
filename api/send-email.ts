@@ -40,7 +40,8 @@ export async function POST(req: Request) {
   const acc = await fetch(`${url}/rest/v1/household_access?select=email`, { headers: { apikey: key, authorization: auth } });
   if (!acc.ok) return json({ error: 'could not check recipients' }, 500);
   const allowed = new Set(((await acc.json()) as { email: string }[]).map((r) => r.email.toLowerCase()));
-  const to = [...new Set((Array.isArray(msg?.to) ? msg.to : []).map((e: unknown) => String(e).trim().toLowerCase()))].filter((e) => allowed.has(e as string)) as string[];
+  // Demo-family addresses (example.com/.org/.net) never get real email.
+  const to = [...new Set((Array.isArray(msg?.to) ? msg.to : []).map((e: unknown) => String(e).trim().toLowerCase()))].filter((e) => allowed.has(e as string) && !/@example\.(com|org|net)$/i.test(e as string)) as string[];
   if (!to.length) return json({ error: 'No permitted recipients' }, 400);
   if (limited(String(user.id))) return json({ error: 'Too many emails. Try again later.' }, 429);
   const subject = String(msg.subject ?? '').slice(0, 300);

@@ -690,7 +690,7 @@ function htmlToText(html: string) {
  * Google sign-in in the browser and is never stored by AssetsVault.
  */
 export class GmailSource implements MailSource {
-  constructor(private token: string, public label: string, private fetchImpl: Fetch = (globalThis as any).fetch, private days = 120, private max = 50) {}
+  constructor(private token: string, public label: string, private fetchImpl: Fetch = (input: any, init?: any) => (globalThis as any).fetch(input, init), private days = 120, private max = 50) {}
 
   private async get(path: string) {
     const res = await this.fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, { headers: { Authorization: `Bearer ${this.token}` } });

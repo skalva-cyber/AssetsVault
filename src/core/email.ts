@@ -64,7 +64,7 @@ export class DevMailbox implements EmailTransport {
 
 export class ResendTransport implements EmailTransport {
   readonly name = 'resend';
-  constructor(private apiKey: string, private from: string, private fetchImpl: typeof fetch = fetch) {}
+  constructor(private apiKey: string, private from: string, private fetchImpl: typeof fetch = (input, init) => fetch(input, init)) {}
   async send(msg: OutgoingEmail) {
     const res = await this.fetchImpl('https://api.resend.com/emails', {
       method: 'POST',
@@ -86,7 +86,7 @@ export class ResendTransport implements EmailTransport {
 
 export class EdgeFunctionTransport implements EmailTransport {
   readonly name = 'supabase-edge';
-  constructor(private functionsUrl: string, private getAccessToken: () => Promise<string | undefined>, private fetchImpl: typeof fetch = fetch) {}
+  constructor(private functionsUrl: string, private getAccessToken: () => Promise<string | undefined>, private fetchImpl: typeof fetch = (input, init) => fetch(input, init)) {}
   async send(msg: OutgoingEmail) {
     const token = await this.getAccessToken();
     const res = await this.fetchImpl(`${this.functionsUrl}/send-email`, {

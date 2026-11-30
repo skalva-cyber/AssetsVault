@@ -35,3 +35,18 @@ describe('cloud family email function', () => {
     expect(calls.some((c) => c.url.includes('brevo'))).toBe(false);
   });
 });
+
+test('the browser transport calls fetch unbound (no "Illegal invocation")', async () => {
+  const { EdgeFunctionTransport } = await import('../src/core/email');
+  const real = globalThis.fetch;
+  (globalThis as any).fetch = function (this: unknown) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    return Promise.resolve(new Response('{"sent":true}'));
+  };
+  try {
+    const t = new EdgeFunctionTransport('https://site/api', async () => 'tok');
+    await expect(t.send({ to: ['a@b.com'], subject: 's', text: 't' } as any)).resolves.toEqual({ sent: true });
+  } finally {
+    (globalThis as any).fetch = real;
+  }
+});
