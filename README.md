@@ -152,8 +152,8 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
 
 - The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info > Run anyway**.
-- The app is the same web build packaged with Electron (`desktop/`), served from inside the app (no internet needed in offline mode). Each laptop keeps its own data unless cloud mode (Supabase) is configured.
-- "Continue with Google" needs a web address, so in the desktop app use the emailed 6-digit code (Gmail addresses work that way too).
+- The app is the same web build packaged with Electron (`desktop/`). It uses the same cloud vault as the website and the phone: sign in with the emailed 6-digit code or "Continue with Google", and your family's data is the same everywhere. Build it with the live site's `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` in a git-ignored `.env.local`.
+- Data this app saved on the laptop before the move to the cloud: menu **AssetsVault > Open data saved on this computer (before the cloud)**, back it up there, then **Open cloud vault (sign in)** and restore it.
 - Build it yourself on Windows, macOS or Linux (needs Node and NSIS's `makensis`): `cd desktop && npm install && ./build-installer.sh`. A Mac `.dmg` or Linux AppImage: `npm run dist:mac` / `npm run dist:linux`.
 
 ## Publish on the web (GitHub + Vercel)
