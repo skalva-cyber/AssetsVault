@@ -310,7 +310,8 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
             {!install && isIos() && !isInstalled() ? <TrText style={{ color: c.sub, fontSize: FONT.small }}>To install on iPhone: tap Share, then "Add to Home Screen".</TrText> : null}
             {onDemo ? <TrText style={{ color: c.sub, fontSize: FONT.small }}>Your data is stored only on this device. Nothing is sent to a server.</TrText> : null}
           </View>
-          <View style={{ flex: wide ? 1 : undefined, paddingBottom: 40 }}>
+          {/* The illustrations are 436 px wide: on big screens keep them near that size so they stay sharp. */}
+          <View style={{ flex: wide && !xl ? 1 : undefined, width: xl ? 500 : undefined, paddingBottom: 40 }}>
             <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: c.heroBg }}>
               <Image source={{ uri: IMG.land }} accessibilityLabel="Illustration of family land, a house and an apartment" style={{ width: '100%', aspectRatio: 436 / 329 }} resizeMode="cover" />
             </View>
@@ -340,7 +341,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
           {GROUPS.map((g) => (
-            <View key={g.title} testID={`landing-group-${g.title.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: xl ? 300 : wide ? 420 : 300, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
+            <View key={g.title} testID={`landing-group-${g.title.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: xl ? 300 : wide ? 420 : 300, maxWidth: xl ? 500 : undefined, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
               <Image source={{ uri: g.image }} accessibilityLabel={`${g.title} illustration`} style={{ width: '100%', aspectRatio: 436 / 329, backgroundColor: c.heroBg }} resizeMode="cover" />
               <View style={{ padding: 18, gap: 10 }}>
                 <TrText style={[serif, { fontSize: 21 }]}>{g.title}</TrText>
