@@ -24,7 +24,7 @@ export class SupabaseBackend implements Backend {
   readonly client: SupabaseClient;
   private user: AuthUser | null = null;
 
-  constructor(url: string, anonKey: string, storage?: any) {
+  constructor(private readonly url: string, private readonly anonKey: string, storage?: any) {
     this.client = createClient(url, anonKey, { auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web', flowType: 'pkce' } });
   }
 
@@ -50,6 +50,16 @@ export class SupabaseBackend implements Backend {
     if (error || !data.session) throw new Error(error?.message ?? 'Incorrect code');
     this.user = { userId: data.session.user.id, email: data.session.user.email!.toLowerCase(), token: data.session.access_token };
     return this.user;
+  }
+
+  /** True only when the Google provider is switched on in Supabase (Auth > Providers). */
+  async googleAvailable(): Promise<boolean> {
+    try {
+      const r = await fetch(`${this.url}/auth/v1/settings`, { headers: { apikey: this.anonKey } });
+      return !!(await r.json())?.external?.google;
+    } catch {
+      return false;
+    }
   }
 
   /** Google sign-in (Gmail account). Web: full-page redirect, the session is picked up on return.

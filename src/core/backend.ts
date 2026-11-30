@@ -38,6 +38,8 @@ export interface Backend {
   /** "Continue with Google": signs in with the user's Google (Gmail) account. Only available with a
    *  cloud backend that has the Google provider switched on. Returns null if the user cancelled. */
   signInWithGoogle?(): Promise<AuthUser | null>;
+  /** Whether Google sign-in is actually switched on (cloud). */
+  googleAvailable?(): Promise<boolean>;
   signOut(): Promise<void>;
   currentUser(): AuthUser | null;
 

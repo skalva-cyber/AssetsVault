@@ -49,7 +49,16 @@ export function SignIn() {
   const [pass, setPass] = useState('');
   const [form, setForm] = useState({ family: '', name: '', relation: 'Husband', mobile: '' });
   const local = rt?.mode === 'local';
-  const googleReady = !!rt?.backend.signInWithGoogle;
+  // Show "Continue with Google" only when Google is switched on in Supabase; otherwise the Gmail code path.
+  const [googleOn, setGoogleOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void rt?.backend.googleAvailable?.().then((on) => live && setGoogleOn(on));
+    return () => {
+      live = false;
+    };
+  }, [rt]);
+  const googleReady = !!rt?.backend.signInWithGoogle && googleOn;
   const devCode = rt?.devOtps.get(email.trim().toLowerCase());
   const [realMail, setRealMail] = useState(false);
   useEffect(() => {
