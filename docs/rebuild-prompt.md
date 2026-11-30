@@ -1,6 +1,6 @@
 # Prompt for creating AssetsVault
 
-Nov 28, 2026 (updated Nov 29, 2026) · Srinivas Kalva
+Nov 28, 2026 (updated Nov 30, 2026) · Srinivas Kalva
 
 Live app: https://assetsvault.vercel.app · Demo video: https://www.loom.com/share/562f1e46d0744edbbb6b0dc399438d4d
 
@@ -31,7 +31,7 @@ Who it is for: a whole family or one individual; people spread across countries 
 
 - Expo (React Native + TypeScript, strict), Expo Router with routes in `src/app/`, react-native-web for the browser. One codebase for Android, iOS and web.
 - Put all business rules in framework-free TypeScript under `src/core/` so they can be unit-tested without a UI.
-- Cloud: Supabase (Postgres with Row Level Security, email OTP auth, private Storage bucket `vault`, Edge Functions, pg\_cron). Email: Resend through an Edge Function.
+- Cloud: Supabase (Postgres with Row Level Security, email OTP auth, private Storage bucket `vault`, Edge Functions, pg\_cron). Email: in cloud mode, family emails go through the site's own Vercel function `api/send-email` using the same mail provider as the sign-in codes (Brevo, Gmail or Resend; shared helper `api/_mail.ts`).
 - Define a `Backend` interface with two implementations. `MemoryBackend` is an offline backend that emulates Supabase: OTP auth (hashed codes, 10-minute expiry, 5 attempts), RLS-style isolation between households, private storage with 60-second signed URLs and a 25 MB file limit. `SupabaseBackend` is the real one.
 - With no `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` set, the app runs in offline demo mode. Data is persisted on the device (localStorage + IndexedDB on web, AsyncStorage + files on phones). Every email goes to an in-app "Dev Mailbox" (📬) instead of being sent.
 - Libraries: @noble/ciphers (AES-256-GCM), @noble/hashes (PBKDF2-SHA256, SHA-256), pdf-lib, jszip, xlsx, expo-file-system, expo-secure-store, expo-image-picker, expo-document-picker, expo-sharing, expo-screen-capture, expo-web-browser, expo-linking.
@@ -168,7 +168,11 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 
 - Tables `households` and `household_access`, plus `members`, `assets`, `documents`, `identities`, `activity`, `emails`, `reports`, `approvals`, `categories`, each `(id, household_id, data jsonb)`.
 - Security-definer helpers: `current_email`, `is_household_member`, `current_member_id`, `is_household_admin`, `can_write_asset`. A `create_household` RPC that inserts the household, the access row and the first admin.
-- RLS on every table and on the storage bucket so no family can read or write another family's rows or files. Edge Functions `send-email` and `quarterly-summary` (Resend).
+- RLS on every table and on the storage bucket so no family can read or write another family's rows or files. Edge Function `quarterly-summary`.
+- `api/send-email` (POST, same-site only): checks the caller's Supabase token (`/auth/v1/user`), reads the allowed recipients from `household_access` with that token (so RLS limits it to the caller's own family), drops @example.com/.org/.net demo addresses, caps 200 emails per user per hour, then sends. GET returns `{enabled}`. Call `fetch` bound (`(i, o) => fetch(i, o)`), never as a stored method, or browsers throw "Illegal invocation".
+- Supabase Auth email OTP: 6-digit code, 3600 s expiry, custom SMTP through Brevo (smtp-relay.brevo.com:587, sender address in lowercase), templates "Magic link or OTP" and "Confirm sign up" both titled "Your AssetsVault sign-in code" showing `{{ .Token }}`.
+- Vercel: `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` (type Config, not Secret) on Production and Preview. Test on a Preview deployment first (second family must see 0 rows/files of the first; wiped browser restores everything) before turning them on for Production.
+- Moving to the cloud: data a browser saved in offline mode stays reachable at `/?local=1` (forces the offline backend), so it can be backed up there and restored into the cloud vault after signing in.
 
 ### 17. Tests (run every phase; the full suite at least 5 times at the end)
 
