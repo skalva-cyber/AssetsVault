@@ -248,8 +248,9 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
   // Big office / desktop monitors: use more of the screen instead of a narrow centre column.
   const xl = width >= 1500;
   const pad = width < 420 ? 16 : xl ? 48 : 28;
-  const headline = xl ? 66 : wide ? 52 : width < 420 ? 34 : 42;
-  const maxW = xl ? Math.min(1440, Math.round(width * 0.82)) : 1040;
+  // Scales with the window: wider screens get a wider page and a bigger headline.
+  const headline = xl ? Math.min(84, Math.round(width / 30)) : wide ? 52 : width < 420 ? 34 : 42;
+  const maxW = xl ? Math.min(1900, Math.round(width * 0.84)) : 1040;
   const serif = { fontFamily: SERIF, color: c.text, fontWeight: '700' as const };
   const tag = (label: string) => (
     <View key={label} style={{ backgroundColor: c.tag, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
@@ -334,7 +335,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
 
         {/* Categories */}
         <View style={{ gap: 8, paddingTop: 12 }}>
-          <TrText accessibilityRole="header" style={[serif, { fontSize: xl ? 42 : wide ? 34 : 28 }]}>{count} kinds of assets, one vault</TrText>
+          <TrText accessibilityRole="header" style={[serif, { fontSize: xl ? Math.round(headline * 0.62) : wide ? 34 : 28 }]}>{count} kinds of assets, one vault</TrText>
           <TrText style={{ color: c.sub, fontSize: FONT.body }}>Each category knows which papers matter, so AssetsVault can flag what's missing. You can add your own categories too.</TrText>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
@@ -369,7 +370,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
           <View style={{ alignSelf: 'flex-start', backgroundColor: '#5B3FD0', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
             <TrText style={{ color: '#FFFFFF', fontSize: FONT.small, fontWeight: '700' }}>✨ AI-powered</TrText>
           </View>
-          <TrText accessibilityRole="header" style={[serif, { fontSize: xl ? 42 : wide ? 34 : 28 }]}>How AI helps</TrText>
+          <TrText accessibilityRole="header" style={[serif, { fontSize: xl ? Math.round(headline * 0.62) : wide ? 34 : 28 }]}>How AI helps</TrText>
           <TrText style={{ color: c.sub, fontSize: FONT.body }}>AI does the typing and reading for you. You check, then save. AI never changes a figure without your OK.</TrText>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
