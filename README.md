@@ -138,7 +138,7 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 1. Create a Supabase project. Run `supabase/migrations/*.sql` (SQL editor or `supabase db push`). Enable `pg_cron` and `pg_net`, then set
    `alter database postgres set app.functions_url = 'https://<ref>.functions.supabase.co'; alter database postgres set app.cron_secret = '<random>';`
 2. Auth > Providers > Email: enable "Email OTP" (6-digit code). For "Continue with Google": Auth > Providers > Google, paste a Google Cloud OAuth client ID / secret, and add your web address and `assetsvault://auth` (phones) to the redirect URLs. Without it, the app offers "Continue with Gmail", which verifies the Gmail address with an emailed code.
-3. Deploy functions: `supabase functions deploy send-email` and `supabase functions deploy quarterly-summary --no-verify-jwt`; set secrets
+3. Family change emails go through this site's `/api/send-email` (same Brevo/Gmail/Resend settings as the sign-in codes), so the `send-email` edge function is optional. Deploy functions: `supabase functions deploy send-email` and `supabase functions deploy quarterly-summary --no-verify-jwt`; set secrets
    `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` (same value as `app.cron_secret`).
 4. Create `.env` in the app:
    ```
