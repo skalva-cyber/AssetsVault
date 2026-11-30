@@ -212,3 +212,6 @@ export function findCategory(custom: CategoryDef[], id: string): CategoryDef | u
 }
 
 export const CUSTOM_FIELD_TYPES = ['text', 'number', 'date', 'currency', 'phone', 'email', 'link', 'file', 'dropdown'] as const;
+
+/** Bank accounts and loans are opened or lent, not bought, inherited or gifted: their form has no acquisition section (nominee is kept). */
+export const NO_ACQUISITION = ['bank', 'loan_individual', 'loan_company'];

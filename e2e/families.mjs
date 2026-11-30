@@ -302,6 +302,31 @@ for (const F of FAMILIES) {
     assert((await total()) === expected, `total ${await total()} expected ${expected}`);
   });
 
+  await check('Bank and loan forms keep Nominee but have no Purchased/Inherited/Gifted', async () => {
+    for (const cat of ['bank', 'loan_individual', 'loan_company']) {
+      await nav('/asset/new');
+      await id(`cat-${cat}`).click();
+      await id('asset-nominee').waitFor();
+      assert((await id('acq').count()) === 0, `${cat} still shows acquisition chips`);
+      assert((await page.getByText('Acquisition value').count()) === 0, `${cat} still shows acquisition value`);
+    }
+    await nav('/asset/new');
+    await id('cat-land').click();
+    await id('acq').first().waitFor();
+  });
+
+  await check('Custom category can be deleted with the bin icon once empty', async () => {
+    await nav('/categories');
+    await id('cat-name').fill('Temp category');
+    await id('create-category').click();
+    await id('delete-cat-Temp category').waitFor();
+    page.once('dialog', (d) => d.accept());
+    await id('delete-cat-Temp category').click();
+    const ok = page.getByRole('button', { name: /^Delete$/ });
+    if (await ok.count()) await ok.last().click();
+    await id('delete-cat-Temp category').waitFor({ state: 'detached', timeout: 5000 });
+  });
+
   await check('Search finds assets and document numbers', async () => {
     await nav('/search');
     await id('search-input').fill('SD-4471');

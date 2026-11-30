@@ -64,7 +64,7 @@ Categories are configuration in `src/core/categories.ts`. Each has fields, docum
 | Other | Vehicles | Type, make / model, registration no., insurance and PUC expiry (reminders) | RC, Insurance policy |
 | Insurance | Term, Accidental, Life Insurance | Insurer, policy no., insured member, sum assured, premium + frequency, next premium date (reminder), start / maturity | Policy document |
 
-Every asset also has: title, owners with % (must total 100%, "Split equally" button), current value + currency (multi-currency with FX rates to INR), acquisition (Purchased / Inherited / Gifted, from whom, value, date), nominee, notes, tags, links, value history, created / updated by. A loan's value is its outstanding amount. Admins can add custom categories with custom fields (text, number, currency, %, date, phone, email, link, dropdown, yes/no, last 4 digits).
+Every asset also has: title, owners with % (must total 100%, "Split equally" button), current value + currency (multi-currency with FX rates to INR), acquisition (Purchased / Inherited / Gifted, from whom, value, date; not shown for bank accounts, loans to individuals and loans to companies, which keep only the nominee), nominee, notes, tags, links, value history, created / updated by. A loan's value is its outstanding amount. Admins can add custom categories (each with a 🗑️ delete icon, refused while any asset still uses it) with custom fields (text, number, currency, %, date, phone, email, link, dropdown, yes/no, last 4 digits).
 
 ### 5. Document vault
 

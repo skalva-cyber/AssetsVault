@@ -1,3 +1,4 @@
+import { NO_ACQUISITION } from '../core/categories';
 import { SmartFill } from '../core/smartfill';
 import { tr, trf } from '../lib/i18n';
 import { PickedFile } from '../lib/platform';
@@ -92,6 +93,7 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
   const [subItems, setSubItems] = useState(initial?.subItems ?? []);
   const [linked, setLinked] = useState<string[]>(initial?.linkedAssetIds ?? []);
   const isLoan = category.id.startsWith('loan_');
+  const noAcquisition = NO_ACQUISITION.includes(category.id);
   const total = owners.reduce((s, o) => s + (o.percent || 0), 0);
 
   const setOwnerPct = (memberId: string, pct: number | null) => {
@@ -108,10 +110,10 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
       owners,
       currentValue: isLoan ? undefined : Number(value || 0),
       currency,
-      acquisitionType: acqType,
-      acquiredFrom: acqFrom || undefined,
-      acquisitionValue: acqValue ? Number(acqValue) : undefined,
-      acquisitionDate: acqDate,
+      acquisitionType: noAcquisition ? undefined : acqType,
+      acquiredFrom: noAcquisition ? undefined : acqFrom || undefined,
+      acquisitionValue: noAcquisition ? undefined : acqValue ? Number(acqValue) : undefined,
+      acquisitionDate: noAcquisition ? undefined : acqDate,
       nominee: nominee || undefined,
       notes: notes || undefined,
       tags: tags.split(',').map((s) => s.trim()).filter(Boolean),
@@ -228,11 +230,16 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
         </Card>
       ) : null}
       <Card>
-        <H>Acquisition & nominee</H>
-        <Chips label="How was it acquired?" options={['Purchased', 'Inherited', 'Gifted'].map((x) => ({ id: x as any, label: x }))} value={acqType} onChange={setAcqType} testID="acq" />
-        {acqType && acqType !== 'Purchased' ? <Field label={`${acqType} from (whom)`} value={acqFrom} onChange={setAcqFrom} /> : null}
-        <Field label="Acquisition value" value={acqValue} onChange={(v) => setAcqValue(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" />
-        <DateField label="Acquisition date" value={acqDate} onChange={setAcqDate} />
+        {/* Bank accounts and loans are opened or lent, not bought, inherited or gifted: nominee only (owner's rule). */}
+        <H>{noAcquisition ? 'Nominee' : 'Acquisition & nominee'}</H>
+        {noAcquisition ? null : (
+          <>
+            <Chips label="How was it acquired?" options={['Purchased', 'Inherited', 'Gifted'].map((x) => ({ id: x as any, label: x }))} value={acqType} onChange={setAcqType} testID="acq" />
+            {acqType && acqType !== 'Purchased' ? <Field label={`${acqType} from (whom)`} value={acqFrom} onChange={setAcqFrom} /> : null}
+            <Field label="Acquisition value" value={acqValue} onChange={(v) => setAcqValue(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" />
+            <DateField label="Acquisition date" value={acqDate} onChange={setAcqDate} />
+          </>
+        )}
         <Field label="Nominee" value={nominee} onChange={setNominee} testID="asset-nominee" />
         <Field label="Notes" value={notes} onChange={setNotes} multiline />
         <Field label="Tags (comma separated)" value={tags} onChange={setTags} />

@@ -74,7 +74,7 @@ export function H({ children, testID }: { children: React.ReactNode; testID?: st
   );
 }
 
-export function Btn({ label, onPress, kind = 'primary', icon, disabled, busy, testID, small }: { label: string; onPress: () => unknown; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; icon?: string; disabled?: boolean; busy?: boolean; testID?: string; small?: boolean }) {
+export function Btn({ label, onPress, kind = 'primary', icon, disabled, busy, testID, small, accessibilityLabel }: { label: string; accessibilityLabel?: string; onPress: () => unknown; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; icon?: string; disabled?: boolean; busy?: boolean; testID?: string; small?: boolean }) {
   const c = useTheme();
   const [running, setRunning] = React.useState(false);
   const { showToast } = useVault();
@@ -85,7 +85,7 @@ export function Btn({ label, onPress, kind = 'primary', icon, disabled, busy, te
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ? tr(accessibilityLabel) : label}
       testID={testID}
       disabled={disabled || isBusy}
       onPress={async () => {

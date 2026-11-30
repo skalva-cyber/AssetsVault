@@ -472,6 +472,20 @@ export class VaultService {
     return c;
   }
 
+  /** Deletes a custom category (built-in ones cannot be deleted). Refused while any asset still uses it. */
+  async deleteCustomCategory(id: string) {
+    this.requireAdmin();
+    const c = this.customCategories.find((x) => x.id === id && !(x as any).deletedAt);
+    if (!c) throw new Error('Only custom categories can be deleted');
+    const inUse = this.assets.filter((a) => !a.deletedAt && a.categoryId === id).length;
+    if (inUse) throw new Error(`“${c.label}” still has ${inUse} asset${inUse === 1 ? '' : 's'}. Move or delete ${inUse === 1 ? 'it' : 'them'} first.`);
+    const next = { ...c, deletedAt: this.nowIso() } as CategoryDef & { householdId: string };
+    await this.backend.upsert('categories', next as unknown as Row);
+    this.customCategories = this.customCategories.map((x) => (x.id === id ? next : x));
+    await this.log('delete', 'category', c.id, c.label, [], []);
+    this.changed();
+  }
+
   // ======================= Members =======================
 
   private buildMember(input: MemberInput): Member {

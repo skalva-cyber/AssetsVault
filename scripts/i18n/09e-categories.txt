@@ -1,0 +1,3 @@
+Delete category | श्रेणी हटाएँ | వర్గాన్ని తొలగించండి | வகையை நீக்கு | ವರ್ಗ ಅಳಿಸಿ | Eliminar categoría | Supprimer la catégorie | Kategorie löschen | Excluir categoria | 删除类别
+Delete the category “{label}”? | “{label}” श्रेणी हटाएँ? | “{label}” వర్గాన్ని తొలగించాలా? | “{label}” வகையை நீக்கவா? | “{label}” ವರ್ಗವನ್ನು ಅಳಿಸಬೇಕೇ? | ¿Eliminar la categoría “{label}”? | Supprimer la catégorie « {label} » ? | Kategorie „{label}“ löschen? | Excluir a categoria “{label}”? | 删除类别“{label}”？
+Category “{label}” deleted | श्रेणी “{label}” हटाई गई | “{label}” వర్గం తొలగించబడింది | “{label}” வகை நீக்கப்பட்டது | “{label}” ವರ್ಗ ಅಳಿಸಲಾಗಿದೆ | Categoría “{label}” eliminada | Catégorie « {label} » supprimée | Kategorie „{label}“ gelöscht | Categoria “{label}” excluída | 已删除类别“{label}”

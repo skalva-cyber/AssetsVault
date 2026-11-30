@@ -3,6 +3,7 @@ import { Btn, Card, Chips, Field, H, Row, Screen, T } from '../components/ui';
 import { CUSTOM_FIELD_TYPES } from '../core/categories';
 import { FieldDef } from '../core/types';
 import { useVault } from '../lib/VaultContext';
+import { confirmAsync } from '../lib/platform';
 
 export default function Categories() {
   const { svc, showToast } = useVault();
@@ -15,9 +16,23 @@ export default function Categories() {
   const [opts, setOpts] = useState('');
   return (
     <Screen title="Custom categories">
-      {svc.customCategories.map((c) => (
+      {svc.customCategories.filter((c) => !(c as any).deletedAt).map((c) => (
         <Card key={c.id}>
-          <T bold>{c.icon} {c.label}</T>
+          <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <T bold style={{ flex: 1 }}>{c.icon} {c.label}</T>
+            <Btn
+              small
+              kind="ghost"
+              label="🗑️"
+              accessibilityLabel="Delete category"
+              testID={`delete-cat-${c.label}`}
+              onPress={async () => {
+                if (!(await confirmAsync('Delete category', `Delete the category “${c.label}”?`, 'Delete'))) return;
+                await svc.deleteCustomCategory(c.id);
+                showToast(`Category “${c.label}” deleted`);
+              }}
+            />
+          </Row>
           <T sub>{c.fields.map((f) => `${f.label} (${f.type})`).join(' · ') || 'No extra fields'}</T>
         </Card>
       ))}
