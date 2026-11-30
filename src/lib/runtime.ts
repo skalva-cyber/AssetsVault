@@ -56,7 +56,10 @@ export async function createRuntime(): Promise<Runtime> {
   } catch {
     /* keep English */
   }
-  if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+  // `?local=1` opens the data this browser saved before the site moved to the cloud, so it can
+  // still be backed up and then restored into the cloud vault.
+  const wantLocal = isWeb && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('local') === '1';
+  if (SUPABASE_URL && SUPABASE_ANON_KEY && !wantLocal) {
     const backend = new SupabaseBackend(SUPABASE_URL, SUPABASE_ANON_KEY, isWeb ? undefined : AsyncStorage);
     await backend.restore();
     // Family emails go through this site's /api/send-email (same mail provider as the sign-in codes).
