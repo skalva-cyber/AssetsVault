@@ -1,6 +1,7 @@
 // Wires the app together: picks the backend (offline dev backend or Supabase) and the email
 // transport (in-app Dev Mailbox or Supabase Edge Function → Resend) from configuration.
 import { sendCodeEmail } from './codeMail';
+import { apiBase } from './ai';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomValues } from 'expo-crypto';
 import { SupabaseBackend } from '../backend/supabase';
@@ -58,7 +59,8 @@ export async function createRuntime(): Promise<Runtime> {
   if (SUPABASE_URL && SUPABASE_ANON_KEY) {
     const backend = new SupabaseBackend(SUPABASE_URL, SUPABASE_ANON_KEY, isWeb ? undefined : AsyncStorage);
     await backend.restore();
-    const mail: EmailTransport = new EdgeFunctionTransport(`${SUPABASE_URL}/functions/v1`, () => backend.accessToken());
+    // Family emails go through this site's /api/send-email (same mail provider as the sign-in codes).
+    const mail: EmailTransport = new EdgeFunctionTransport(`${apiBase()}/api`, () => backend.accessToken());
     const svc = new VaultService({ backend, mail, appUrl: appUrl() });
     installQuarterlySchedule(svc);
     return { mode: 'supabase', svc, backend, mailbox: null, devOtps };
