@@ -245,8 +245,11 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
   const c = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= 820;
-  const pad = width < 420 ? 16 : 28;
-  const headline = wide ? 52 : width < 420 ? 34 : 42;
+  // Big office / desktop monitors: use more of the screen instead of a narrow centre column.
+  const xl = width >= 1500;
+  const pad = width < 420 ? 16 : xl ? 48 : 28;
+  const headline = xl ? 66 : wide ? 52 : width < 420 ? 34 : 42;
+  const maxW = xl ? Math.min(1440, Math.round(width * 0.82)) : 1040;
   const serif = { fontFamily: SERIF, color: c.text, fontWeight: '700' as const };
   const tag = (label: string) => (
     <View key={label} style={{ backgroundColor: c.tag, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
@@ -259,7 +262,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
   const count = BUILTIN_CATEGORIES.length;
   return (
     <ScrollView testID="landing" style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
-      <View style={{ maxWidth: 1040, width: '100%', alignSelf: 'center', paddingHorizontal: pad, gap: 28 }}>
+      <View style={{ maxWidth: maxW, width: '100%', alignSelf: 'center', paddingHorizontal: pad, gap: xl ? 36 : 28 }}>
         {/* Top bar */}
         <Row style={{ justifyContent: 'space-between', paddingTop: 18 }}>
           <Row style={{ gap: 10 }}>
@@ -285,7 +288,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
               </View>
             </Row>
             <TrText accessibilityRole="header" style={[serif, { fontSize: headline, lineHeight: headline * 1.08 }]}>Every asset your family owns. Every paper that proves it.</TrText>
-            <TrText style={{ color: c.sub, fontSize: FONT.body + 1, lineHeight: 27 }}>
+            <TrText style={{ color: c.sub, fontSize: xl ? FONT.body + 4 : FONT.body + 1, lineHeight: xl ? 31 : 27 }}>
               Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves.
             </TrText>
             <Row wrap style={{ gap: 12 }}>
@@ -331,12 +334,12 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
 
         {/* Categories */}
         <View style={{ gap: 8, paddingTop: 12 }}>
-          <TrText accessibilityRole="header" style={[serif, { fontSize: wide ? 34 : 28 }]}>{count} kinds of assets, one vault</TrText>
+          <TrText accessibilityRole="header" style={[serif, { fontSize: xl ? 42 : wide ? 34 : 28 }]}>{count} kinds of assets, one vault</TrText>
           <TrText style={{ color: c.sub, fontSize: FONT.body }}>Each category knows which papers matter, so AssetsVault can flag what's missing. You can add your own categories too.</TrText>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
           {GROUPS.map((g) => (
-            <View key={g.title} testID={`landing-group-${g.title.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: wide ? 420 : 300, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
+            <View key={g.title} testID={`landing-group-${g.title.split(' ')[0]}`} style={{ flexGrow: 1, flexBasis: xl ? 300 : wide ? 420 : 300, backgroundColor: c.card, borderRadius: 20, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
               <Image source={{ uri: g.image }} accessibilityLabel={`${g.title} illustration`} style={{ width: '100%', aspectRatio: 436 / 329, backgroundColor: c.heroBg }} resizeMode="cover" />
               <View style={{ padding: 18, gap: 10 }}>
                 <TrText style={[serif, { fontSize: 21 }]}>{g.title}</TrText>
@@ -366,7 +369,7 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
           <View style={{ alignSelf: 'flex-start', backgroundColor: '#5B3FD0', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 }}>
             <TrText style={{ color: '#FFFFFF', fontSize: FONT.small, fontWeight: '700' }}>✨ AI-powered</TrText>
           </View>
-          <TrText accessibilityRole="header" style={[serif, { fontSize: wide ? 34 : 28 }]}>How AI helps</TrText>
+          <TrText accessibilityRole="header" style={[serif, { fontSize: xl ? 42 : wide ? 34 : 28 }]}>How AI helps</TrText>
           <TrText style={{ color: c.sub, fontSize: FONT.body }}>AI does the typing and reading for you. You check, then save. AI never changes a figure without your OK.</TrText>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
