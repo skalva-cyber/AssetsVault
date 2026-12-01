@@ -111,9 +111,12 @@ else {
       { label: 'AssetsVault', submenu: [
         { label: 'Open cloud vault (sign in)', click: () => openIn(HOME) },
         { label: 'Open data saved on this computer (before the cloud)', click: () => openIn(`${HOME}?local=1`) },
+        { label: 'Open the web app in your browser', click: () => shell.openExternal(`${SITE}/`) },
         { type: 'separator' },
         { role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'quit' },
       ] },
+      // One click to the same vault in the web browser (useful for sharing a link or printing).
+      { label: 'Open web app', click: () => shell.openExternal(`${SITE}/`) },
       { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
       { label: 'View', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
     ]));
