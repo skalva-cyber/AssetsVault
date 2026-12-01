@@ -167,6 +167,9 @@ d('cloud vault: add, edit and delete on every tab under the real security rules'
       await step('guardian deletes child asset', () => adult.deleteAsset(kidAsset));
       await step('guardian adds child passport', () => adult.saveIdentity(kid, 'passport', { number: 'K1234567', expiryDate: '2030-01-01' } as any));
       await step('guardian adds child profile doc', () => adult.addDocument({ parentType: 'member', parentId: kid, docType: 'Photo', title: 'photo', fileName: 'p.txt', mimeType: 'text/plain', bytes: utf8Encode('x') }));
+      // The owner picker offers a guardian only themselves and the children they look after.
+      expect(adult.ownerChoices().map((m) => m.id).sort()).toEqual([a, kid].sort());
+      expect(admin.ownerChoices().length).toBe(admin.activeMembers.length);
       // Refused with a clear message (not a database error).
       await expect(adult.updateMember(a, { email: 'other@example.com' })).rejects.toThrow(/admin/);
       await expect(adult.updateMember(kid, { name: 'x' })).rejects.toThrow(/own profile/);
