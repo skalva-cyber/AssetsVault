@@ -41,6 +41,8 @@ const PIN_KEY = 'fv.pin.v1';
 const MAILBOX_KEY = 'fv.devmailbox.v1';
 
 function appUrl() {
+  // Emails sent from the desktop app link to the website, which opens the same cloud vault.
+  if (isWeb && typeof window !== 'undefined' && window.location.protocol === 'app:') return 'https://assetsvault.vercel.app/';
   if (isWeb && typeof window !== 'undefined') return `${window.location.origin}${(process.env.EXPO_PUBLIC_BASE_PATH ?? '').replace(/\/$/, '')}/`;
   return 'assetsvault://';
 }

@@ -35,6 +35,7 @@ VIAddVersionKey "LegalCopyright" "MIT licence"
 !insertmacro MUI_LANGUAGE "English"
 
 Section "Install"
+  SetShellVarContext current ; shortcuts for this Windows user only
   SetOutPath "$INSTDIR"
   File /r "release\win-unpacked\*.*"
   File "icon.ico"
@@ -56,6 +57,7 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
+  SetShellVarContext current
   ; The family's data lives in the app's own storage (and the cloud, if used); it is not in this folder.
   Delete "$DESKTOP\${APP}.lnk"
   RMDir /r "$SMPROGRAMS\${APP}"

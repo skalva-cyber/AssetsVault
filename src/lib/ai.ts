@@ -20,10 +20,12 @@ const isWeb = Platform.OS === 'web' && typeof window !== 'undefined';
 let serverState: Promise<{ enabled: boolean; provider?: 'claude' | 'github' | null; model: string | null }> | undefined;
 let devicePipe: Promise<any> | undefined;
 
-/** Base URL of the AI server: the site itself on the web; the live site from the desktop app. */
+/** Base URL of the site's API: the site itself on the web; on the Windows/desktop app (app://assetsvault)
+ *  the app's own origin, whose /api/* the desktop shell forwards to the live site (no cross-site request). */
 export function apiBase(): string {
   if (!isWeb) return 'https://assetsvault.vercel.app';
   const { protocol, origin } = window.location;
+  if (protocol === 'app:') return origin;
   return protocol === 'http:' || protocol === 'https:' ? origin : 'https://assetsvault.vercel.app';
 }
 
