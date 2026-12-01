@@ -7,6 +7,16 @@ import { useVault } from '../lib/VaultContext';
 
 const RELATIONS = ['Husband', 'Wife', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 
+// "What describes you?" picks sensible asset kinds (and ready-made templates) so the next step is mostly ticked.
+export const PROFILES: { id: string; label: string; types: string[]; templates?: string[] }[] = [
+  { id: 'family', label: '👨‍👩‍👧 A family', types: ['land', 'apartment', 'bank', 'demat', 'jewelry', 'vehicle', 'life_insurance', 'liability'] },
+  { id: 'individual', label: '🙋 Just me', types: ['bank', 'demat', 'life_insurance', 'vehicle', 'liability'] },
+  { id: 'jewellery_owner', label: '💍 My jewellery', types: ['jewelry', 'diamond', 'watch', 'locker'] },
+  { id: 'builder', label: '🏗️ Builder', types: ['land', 'bank'], templates: ['tpl_site_flats'] },
+  { id: 'landowner', label: '📐 Landowner', types: ['land', 'agri_land'], templates: ['tpl_layout_plots'] },
+  { id: 'jeweller', label: '🪙 Jeweller', types: ['locker', 'bank'], templates: ['tpl_jewellery_stock'] },
+];
+
 export default function Setup() {
   const { svc, showToast } = useVault();
   const go = useGo();
@@ -17,6 +27,13 @@ export default function Setup() {
   const [email, setEmail] = useState('');
   const [types, setTypes] = useState<string[]>(svc.household?.settings.setup?.types ?? []);
   const others = svc.activeMembers.filter((m) => m.id !== svc.me?.id);
+  const [profile, setProfile] = useState<string>(svc.household?.settings.setup?.profile ?? '');
+  const pickProfile = async (id: string) => {
+    const pr = PROFILES.find((x) => x.id === id)!;
+    setProfile(id);
+    for (const t of pr.templates ?? []) await svc.addTemplateCategory(t);
+    setTypes((cur) => [...new Set([...cur, ...pr.types.filter((t) => svc.category(t)), ...(pr.templates ?? [])])]);
+  };
   const toggle = (id: string) => setTypes((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
   return (
     <Screen title="Set up your family" testID="setup">
@@ -64,6 +81,7 @@ export default function Setup() {
       {step === 2 ? (
         <Card>
           <H>🏠 Step 2: What kinds of assets does your family have?</H>
+          <Chips label="What describes you best?" options={PROFILES.map((x) => ({ id: x.id, label: x.label }))} value={profile} onChange={(v) => void pickProfile(v)} testID="setup-profile" />
           <T sub>Tick everything that applies. We will remind you of anything not added yet.</T>
           <Row wrap>
             {svc.categories.map((c) => (
@@ -76,7 +94,7 @@ export default function Setup() {
             label="Next: add the first one"
             testID="setup-next-2"
             onPress={async () => {
-              await svc.saveSetup(types, false);
+              await svc.saveSetup(types, false, profile || undefined);
               setStep(3);
             }}
           />

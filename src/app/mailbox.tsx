@@ -1,4 +1,4 @@
-// Dev Mailbox: in offline mode every email the app sends lands here, so the notification
+// Sample emails: in offline mode every email the app sends lands here, so the notification
 // rules can be checked without an email provider.
 import React, { useState } from 'react';
 import { Badge, Btn, Card, Empty, Row, Screen, T } from '../components/ui';
@@ -11,8 +11,8 @@ export default function Mailbox() {
   const [open, setOpen] = useState<string | null>(null);
   const msgs = [...(rt?.mailbox?.messages ?? [])].reverse();
   return (
-    <Screen title="Dev mailbox">
-      <T sub>Offline mode: emails are delivered here instead of real inboxes. {svc.pendingNotificationCount ? `${svc.pendingNotificationCount} change(s) waiting to be grouped into the next email (sent after 45 seconds without edits).` : ''}</T>
+    <Screen title="Sample emails">
+      <T sub>These are the emails the app would send. In offline mode they are delivered here instead of real inboxes. {svc.pendingNotificationCount ? `${svc.pendingNotificationCount} change(s) waiting to be grouped into the next email (sent after 45 seconds without edits).` : ''}</T>
       <Btn small kind="secondary" label="Send pending emails now" onPress={() => svc.flushAll()} testID="flush-emails" />
       {!msgs.length ? <Empty text="No emails yet." /> : null}
       {msgs.map((m) => (

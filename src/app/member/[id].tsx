@@ -109,8 +109,25 @@ export default function MemberScreen() {
       {m.email ? (
         <Card>
           <H>Email alerts</H>
-          <Toggle label="Emails for additions and edits" value={m.notificationPrefs?.updates !== false} disabled={!canEdit} onChange={(v) => void svc.updateMember(m.id, { notificationPrefs: { updates: v } })} />
+          <Toggle label="Emails for additions and edits" value={m.notificationPrefs?.updates !== false} disabled={!canEdit} onChange={(v) => void svc.updateMember(m.id, { notificationPrefs: { ...m.notificationPrefs, updates: v } })} />
+          {m.notificationPrefs?.updates !== false ? (
+            <Toggle
+              label="Group them into one email a day (daily digest)"
+              value={!!m.notificationPrefs?.digest}
+              disabled={!canEdit}
+              testID="digest-toggle"
+              onChange={(v) => void svc.updateMember(m.id, { notificationPrefs: { ...m.notificationPrefs, updates: true, digest: v } })}
+            />
+          ) : null}
           <T sub>Delete alerts and the quarterly summary are always sent and cannot be turned off.</T>
+        </Card>
+      ) : null}
+      {isAdmin && m.role === 'adult' ? (
+        <Card testID="member-permissions">
+          <H>What they can do</H>
+          <Toggle label="View only (can look, cannot add, edit or delete)" value={!!m.viewOnly} testID="view-only-toggle" onChange={(v) => void svc.updateMember(m.id, { viewOnly: v })} />
+          <Toggle label="Hide amounts from them (values show as ••••)" value={!!m.hideValues} testID="hide-values-toggle" onChange={(v) => void svc.updateMember(m.id, { hideValues: v })} />
+          <T sub>Useful for a child, an accountant or a helper who only needs to see what exists and where the papers are.</T>
         </Card>
       ) : null}
       {isAdmin && m.role === 'adult' ? (

@@ -10,6 +10,10 @@ import { DocParentType } from '../../core/types';
 import { toBase64 } from '../../core/util';
 import { PickedFile, pickDocuments, pickImages, takePhoto } from '../../lib/platform';
 import { useVault } from '../../lib/VaultContext';
+import { guessDocMeta } from '../../core/docmeta';
+import { formatDate } from '../../core/util';
+import { readDocumentText } from '../../lib/ocr';
+import { currentLanguage, tr } from '../../lib/i18n';
 
 export default function AddDocument() {
   const { svc, showToast } = useVault();
@@ -17,6 +21,8 @@ export default function AddDocument() {
   const p = useLocalSearchParams<{ parentType: DocParentType; parentId: string }>();
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [scanPages, setScanPages] = useState<PickedFile[]>([]);
+  const [text, setText] = useState('');
+  const [reading, setReading] = useState('');
   const [meta, setMeta] = useState({ docType: '', title: '', docNumber: '', issueDate: undefined as string | undefined, expiryDate: undefined as string | undefined, notes: '' });
 
   let docTypes: string[] = ['Other'];
@@ -51,6 +57,7 @@ export default function AddDocument() {
         issueDate: meta.issueDate,
         expiryDate: meta.expiryDate,
         notes: meta.notes || undefined,
+        text: i === 0 && text ? text : undefined,
         fileName: f.name,
         mimeType: f.mimeType,
         bytes: f.bytes,
@@ -107,6 +114,32 @@ export default function AddDocument() {
           </Row>
         ))}
       </Card>
+      {files.length ? (
+        <Card testID="read-doc">
+          <Btn
+            small
+            kind="secondary"
+            icon="🔎"
+            label="Read the dates and number for me"
+            busy={!!reading}
+            testID="read-doc-text"
+            onPress={async () => {
+              setReading(tr('Reading…'));
+              try {
+                const t = await readDocumentText(files[0], currentLanguage(), (pc) => setReading(`${tr('Reading…')} ${pc}%`));
+                setText(t);
+                const g = guessDocMeta(t);
+                setMeta((m) => ({ ...m, docNumber: m.docNumber || g.docNumber || '', issueDate: m.issueDate ?? g.issueDate, expiryDate: m.expiryDate ?? g.expiryDate }));
+                const found = [g.docNumber && `number ${g.docNumber}`, g.issueDate && `issued ${formatDate(g.issueDate)}`, g.expiryDate && `expires ${formatDate(g.expiryDate)}`].filter(Boolean);
+                showToast(found.length ? `Found ${found.join(', ')}. Please check.` : 'Read the text (it will be searchable) but found no dates.');
+              } finally {
+                setReading('');
+              }
+            }}
+          />
+          <T sub>{text ? '✓ The text is saved encrypted, so Search can find words inside this document.' : 'Reads the file on this device. Nothing is uploaded to read it.'}</T>
+        </Card>
+      ) : null}
       <Card>
         <H>2. Describe it</H>
         <Chips label="Document type" options={docTypes.map((d) => ({ id: d, label: d }))} value={meta.docType || docTypes[0]} onChange={(v) => setMeta({ ...meta, docType: v })} testID="doc-type" />

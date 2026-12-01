@@ -412,12 +412,15 @@ for (const F of FAMILIES) {
     const inr = (await home(), await total());
     await nav('/settings');
     await id('language-te').click();
+    await vis(id('settings-tab-household')).click();
     await vis(id('base-currency').getByText('$ USD', { exact: true })).click();
     await home();
     const usd = await vis(id('family-total')).innerText();
     assert(usd.startsWith('$') && Math.abs(money(usd) - inr / 84) < 2, `USD total ${usd}`);
     await nav('/settings');
+    await vis(id('settings-tab-household')).click();
     await vis(id('base-currency').getByText('₹ INR', { exact: true })).click();
+    await vis(id('settings-tab-you')).click();
     await id('language-en').click();
     await home();
     assert(Math.abs((await total()) - inr) <= 1, 'INR total changed');

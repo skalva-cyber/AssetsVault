@@ -7,6 +7,10 @@ import { LANGUAGES, t } from '../lib/i18n';
 import { confirmAsync } from '../lib/platform';
 import { wipeLocalData } from '../lib/runtime';
 import { useVault } from '../lib/VaultContext';
+import { SecuritySettings } from '../components/Security';
+import { fetchLiveRates, RATE_SOURCE_NAME } from '../core/rates';
+import { tr } from '../lib/i18n';
+import { useLocalSearchParams } from 'expo-router';
 
 export default function Settings() {
   const { svc, rt, signOut, showToast } = useVault();
@@ -24,13 +28,32 @@ export default function Settings() {
   }, [s.baseCurrency]);
   const approvals = svc.pendingApprovals();
   const failed = svc.failedEmails();
+  const p = useLocalSearchParams<{ tab?: string }>();
+  // One long page split into four sections: You / Household / Security / Data.
+  const [tab, setTab] = useState<'you' | 'household' | 'security' | 'data'>((p.tab as any) ?? 'you');
+  const mr = s.metalRates ?? {};
+  const [metal, setMetal] = useState<Record<string, string>>({});
+  const mv = (k: keyof typeof mr) => metal[k] ?? (mr[k] != null ? String(mr[k]) : '');
   return (
     <Screen title={t('settings')}>
-      <Card>
-        <H>Signed in</H>
-        <T>{svc.me?.name} · {svc.me?.email} · {svc.me?.role === 'admin' ? 'Admin' : 'Adult'}</T>
-        <T sub>Backend: {rt?.mode === 'supabase' ? 'Supabase cloud' : 'Offline on this device (emails go to the Dev Mailbox)'}</T>
-      </Card>
+      <Chips
+        options={[
+          { id: 'you', label: '👤 You' },
+          ...(isAdmin ? [{ id: 'household', label: '🏠 Household' }] : []),
+          { id: 'security', label: '🔐 Security' },
+          { id: 'data', label: '💾 Data' },
+        ]}
+        value={tab}
+        onChange={(v) => setTab(v as any)}
+        testID="settings-tab"
+      />
+      {tab === 'you' ? (
+        <Card>
+          <H>Signed in</H>
+          <T>{svc.me?.name} · {svc.me?.email} · {svc.me?.role === 'admin' ? 'Admin' : 'Adult'}</T>
+          <T sub>Backend: {rt?.mode === 'supabase' ? 'Supabase cloud' : 'Offline on this device (emails go to Sample emails)'}</T>
+        </Card>
+      ) : null}
       {approvals.length ? (
         <Card testID="approvals">
           <H>Approvals waiting</H>
@@ -50,7 +73,7 @@ export default function Settings() {
           ))}
         </Card>
       ) : null}
-      {isAdmin && failed.length ? (
+      {isAdmin && failed.length && tab === 'data' ? (
         <Card>
           <H>Failed emails</H>
           {failed.map((e) => (
@@ -62,6 +85,7 @@ export default function Settings() {
           ))}
         </Card>
       ) : null}
+      {tab === 'you' ? (
       <Card>
         <H>{t('display')}</H>
         <Chips label={t('theme')} options={[{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} value={s.theme} onChange={(v) => svc.setLocalPreference({ theme: v as any })} testID="theme" />
@@ -70,7 +94,8 @@ export default function Settings() {
         <AiHelp />
         <T sub>Dates are shown as DD-MM-YYYY. Amounts are shown in the family currency, e.g. {formatMoney(1234567)}.</T>
       </Card>
-      {isAdmin ? (
+      ) : null}
+      {isAdmin && tab === 'household' ? (
         <Card>
           <H>Household</H>
           <Btn kind="secondary" icon="👤" label="Add family member" onPress={() => go('/member/edit')} />
@@ -102,6 +127,24 @@ export default function Settings() {
           {used.map((c) => (
             <Field key={c} label={`${c} rate (${currencySymbol()} per 1 ${c})`} value={rates[c] ?? ''} onChange={(v) => setRates({ ...rates, [c]: v.replace(/[^0-9.]/g, '') })} keyboard="numeric" testID={`rate-${c}`} />
           ))}
+          {s.fxUpdatedAt ? (
+            <T sub testID="fx-updated" raw>
+              {tr('Rates fetched')} {formatDateTime(s.fxUpdatedAt)} · {s.fxSource}
+            </T>
+          ) : null}
+          <Btn
+            small
+            kind="secondary"
+            icon="🌐"
+            label="Get today's exchange rates"
+            testID="fetch-fx"
+            onPress={async () => {
+              const live = await fetchLiveRates(s.baseCurrency, [...new Set([...CURRENCIES, ...svc.assets.map((a) => a.currency)])]);
+              await svc.setLiveFxRates(live.fx, `${RATE_SOURCE_NAME}, ${live.date}`);
+              setRates(Object.fromEntries(used.map((c) => [c, live.fx[c] != null ? String(+live.fx[c].toPrecision(6)) : rates[c] ?? ''])));
+              showToast('Exchange rates updated');
+            }}
+          />
           <Btn
             label="Save household settings"
             onPress={async () => {
@@ -111,10 +154,58 @@ export default function Settings() {
           />
         </Card>
       ) : null}
-      <Card>
-        <H>Security</H>
-        <T sub>Sign-in with a one-time code emailed to you (or your Google / Gmail account) · documents encrypted on the device (AES-256-GCM) · each family's data kept separate by the server · screenshots blocked on Android.</T>
-      </Card>
+      {isAdmin && tab === 'household' ? (
+        <Card testID="metal-rates">
+          <H>Gold, silver and diamond rates</H>
+          <T sub>Jewellery is valued from its weight × purity × today's rate, and diamonds from carats × rate. Rates are per gram (per carat for diamonds) in the family currency. Shop rates include making charges and taxes, so type your jeweller's rate if you prefer.</T>
+          {(
+            [
+              ['gold24', 'Gold 24K (per gram)'],
+              ['silver', 'Silver (per gram)'],
+              ['platinum', 'Platinum (per gram)'],
+              ['diamondPerCarat', 'Natural diamond (per carat)'],
+              ['labDiamondPerCarat', 'Lab-grown diamond (per carat)'],
+            ] as const
+          ).map(([k, label]) => (
+            <Field key={k} label={`${label} ${currencySymbol()}`} value={mv(k)} onChange={(v) => setMetal({ ...metal, [k]: v.replace(/[^0-9.]/g, '') })} keyboard="numeric" testID={`metal-${k}`} />
+          ))}
+          {mr.updatedAt ? (
+            <T sub raw>
+              {tr('Last updated')} {formatDateTime(mr.updatedAt)}
+              {mr.source ? ` · ${mr.source}` : ''}
+            </T>
+          ) : null}
+          <Row wrap>
+            <Btn
+              small
+              kind="secondary"
+              icon="🌐"
+              label="Get today's spot prices"
+              testID="fetch-metals"
+              onPress={async () => {
+                const live = await fetchLiveRates(s.baseCurrency, []);
+                setMetal({ ...metal, ...Object.fromEntries(Object.entries(live.metals).filter(([, v]) => v).map(([k, v]) => [k, String(v)])) });
+                showToast('Spot prices filled in. Check them, then save.');
+              }}
+            />
+            <Btn
+              small
+              label="Save rates and re-value jewellery"
+              testID="save-metals"
+              onPress={async () => {
+                const keys = ['gold24', 'silver', 'platinum', 'diamondPerCarat', 'labDiamondPerCarat'] as const;
+                const next = Object.fromEntries(keys.filter((k) => Number(mv(k)) > 0).map((k) => [k, Number(mv(k))]));
+                await svc.setMetalRates({ ...next, source: Object.keys(metal).length ? 'Entered or fetched today' : mr.source });
+                const n = await svc.revalueFromRates();
+                setMetal({});
+                showToast(`Rates saved. ${n} item(s) re-valued.`);
+              }}
+            />
+          </Row>
+        </Card>
+      ) : null}
+      {tab === 'security' ? <SecuritySettings /> : null}
+      {tab === 'data' ? (
       <Card>
         <H>Privacy (DPDP Act 2023)</H>
         <T sub>Your data is used only to track your family's assets. No ads, no third-party sharing, no medical data. Export everything any time from Export & import.</T>
@@ -130,6 +221,7 @@ export default function Settings() {
           }}
         />
       </Card>
+      ) : null}
       <Btn kind="ghost" label={t('logOut')} onPress={signOut} testID="sign-out" />
     </Screen>
   );

@@ -7,6 +7,10 @@ import { VaultDocument } from '../../core/types';
 import { formatDate, mask, toBase64, utf8Decode } from '../../core/util';
 import { confirmAsync, isWeb, objectUrl, saveOrShare } from '../../lib/platform';
 import { useVault } from '../../lib/VaultContext';
+import { ShareCard } from '../../components/ShareCard';
+import { guessDocMeta } from '../../core/docmeta';
+import { readDocumentText } from '../../lib/ocr';
+import { currentLanguage } from '../../lib/i18n';
 
 export default function DocViewer() {
   const { svc, showToast } = useVault();
@@ -18,6 +22,7 @@ export default function DocViewer() {
   const [editing, setEditing] = useState(false);
   const [meta, setMeta] = useState<any>({});
   const [url, setUrl] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     let u: string | null = null;
@@ -116,6 +121,34 @@ export default function DocViewer() {
             <View style={{ flexGrow: 1 }}>
               <Btn kind="secondary" label="Edit details" onPress={() => setEditing(true)} />
             </View>
+            {!doc.textIndex && (isPdf || (isImage && doc.mimeType !== 'image/heic')) ? (
+              <View style={{ flexGrow: 1 }}>
+                <Btn
+                  kind="secondary"
+                  icon="🔎"
+                  label="Make searchable"
+                  busy={reading}
+                  testID="doc-make-searchable"
+                  onPress={async () => {
+                    setReading(true);
+                    try {
+                      const t = await readDocumentText({ bytes, mimeType: doc.mimeType }, currentLanguage());
+                      await svc.setDocumentText(doc.id, t);
+                      const g = guessDocMeta(t);
+                      const patch: any = {};
+                      if (!doc.expiryDate && g.expiryDate) patch.expiryDate = g.expiryDate;
+                      if (!doc.issueDate && g.issueDate) patch.issueDate = g.issueDate;
+                      if (!doc.docNumber && g.docNumber) patch.docNumber = g.docNumber;
+                      const d = Object.keys(patch).length ? await svc.updateDocumentMeta(doc.id, { ...meta, ...patch }) : svc.documents.find((x) => x.id === doc.id)!;
+                      setState({ doc: d, bytes });
+                      showToast(Object.keys(patch).length ? 'Searchable now. Filled in the dates found, please check.' : 'Searchable now');
+                    } finally {
+                      setReading(false);
+                    }
+                  }}
+                />
+              </View>
+            ) : null}
             <View style={{ flexGrow: 1 }}>
               <Btn
                 kind="danger"
@@ -132,6 +165,7 @@ export default function DocViewer() {
           </Row>
         )
       ) : null}
+      {svc.me?.role === 'admin' && !doc.deletedAt ? <ShareCard kind="document" targetId={doc.id} title={doc.title} /> : null}
     </Screen>
   );
 }

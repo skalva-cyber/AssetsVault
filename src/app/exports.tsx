@@ -4,12 +4,14 @@ import { excelTemplate, exportCsv, exportDocumentsZip, exportJsonBackup, exportP
 import { istDateString, utf8Decode } from '../core/util';
 import { confirmAsync, pickDocuments, saveOrShare } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
+import { buildNetWorthStatement } from '../core/networth';
 
 export default function Exports() {
   const { svc, showToast } = useVault();
   const [member, setMember] = useState('all');
   const [cat, setCat] = useState('all');
   const [pass, setPass] = useState('');
+  const [purpose, setPurpose] = useState('');
   const isAdmin = svc.me?.role === 'admin';
   const scope = { memberId: member === 'all' ? undefined : member, categoryId: cat === 'all' ? undefined : cat };
   const stamp = istDateString(svc.now());
@@ -25,6 +27,12 @@ export default function Exports() {
         <H>What to export</H>
         <Chips label="Member" options={[{ id: 'all', label: 'Whole family' }, ...svc.visibleMembers().map((m) => ({ id: m.id, label: m.name }))]} value={member} onChange={setMember} testID="export-member" />
         <Chips label="Category" options={[{ id: 'all', label: 'All categories' }, ...svc.categories.map((c) => ({ id: c.id, label: c.label }))]} value={cat} onChange={setCat} />
+      </Card>
+      <Card testID="networth-statement">
+        <H>Net worth statement</H>
+        <T sub>A dated, signable statement of what is owned and owed, with totals, for visa applications, loans and school fees. Uses the member chosen above.</T>
+        <Field label="Purpose (optional)" value={purpose} onChange={setPurpose} placeholder="e.g. Visa application for Priya" testID="statement-purpose" />
+        <Btn icon="📑" label="Make net worth statement (PDF)" testID="export-networth" onPress={async () => share(await buildNetWorthStatement(svc, { memberId: scope.memberId, purpose }), name('pdf').replace('AssetsVault-', 'Net-worth-statement-'), 'application/pdf')} />
       </Card>
       <Btn icon="📄" label="PDF asset statement" testID="export-pdf" onPress={async () => share(await exportPdfStatement(svc, scope), name('pdf'), 'application/pdf')} />
       <Btn icon="📊" label="Excel (one sheet per category)" testID="export-xlsx" onPress={async () => share(exportXlsx(svc, scope), name('xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />

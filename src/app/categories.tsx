@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Btn, Card, Chips, Field, H, Row, Screen, T } from '../components/ui';
-import { CUSTOM_FIELD_TYPES } from '../core/categories';
+import { CATEGORY_TEMPLATES, CUSTOM_FIELD_TYPES } from '../core/categories';
+import { useRouter } from 'expo-router';
 import { FieldDef } from '../core/types';
 import { useVault } from '../lib/VaultContext';
 import { confirmAsync } from '../lib/platform';
 
 export default function Categories() {
   const { svc, showToast } = useVault();
+  const router = useRouter();
+  const live = svc.customCategories.filter((c) => !(c as any).deletedAt);
   const [label, setLabel] = useState('');
   const [icon, setIcon] = useState('🧩');
   const [docTypes, setDocTypes] = useState('Certificate, Receipt, Photo, Other');
@@ -16,7 +19,32 @@ export default function Categories() {
   const [opts, setOpts] = useState('');
   return (
     <Screen title="Custom categories">
-      {svc.customCategories.filter((c) => !(c as any).deletedAt).map((c) => (
+      <Card testID="templates">
+        <H>Ready-made templates</H>
+        <T sub>One tap adds a category with the right fields and a status (unsold, booked, sold) so you can see what is left at a glance. Then add many units at once.</T>
+        {CATEGORY_TEMPLATES.map((tp) => {
+          const added = live.find((c) => c.id === tp.id);
+          return (
+            <Row key={tp.id} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <T style={{ flex: 1 }}>{tp.icon} {tp.label} · {tp.audience}</T>
+              {added ? (
+                <Btn small kind="secondary" label="Add many" testID={`bulk-${tp.id}`} onPress={() => router.push({ pathname: '/asset/bulk', params: { categoryId: added.id } })} />
+              ) : (
+                <Btn
+                  small
+                  label="+ Add"
+                  testID={`add-${tp.id}`}
+                  onPress={async () => {
+                    const c = await svc.addTemplateCategory(tp.id);
+                    showToast(`“${c.label}” added`);
+                  }}
+                />
+              )}
+            </Row>
+          );
+        })}
+      </Card>
+      {live.map((c) => (
         <Card key={c.id}>
           <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <T bold style={{ flex: 1 }}>{c.icon} {c.label}</T>

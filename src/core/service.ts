@@ -382,8 +382,9 @@ export class VaultService {
   // ======================= Guided setup, backups, hand-over =======================
 
   /** Saves the guided first-time setup (which kinds of assets the family has). */
-  async saveSetup(types: string[], done: boolean) {
-    await this.updateSettings({ setup: { types, done } });
+  async saveSetup(types: string[], done: boolean, profile?: string) {
+    const p = profile ?? this.household?.settings.setup?.profile;
+    await this.updateSettings({ setup: { types, done, ...(p ? { profile: p } : {}) } });
   }
 
   /** Asset kinds chosen in setup that have no asset yet (shown as "still to add" on the Family tab). */
@@ -421,7 +422,7 @@ export class VaultService {
 
   /**
    * The inactivity rule (core/handover.ts). The server runs this daily for every family
-   * (supabase/functions/inactivity-check): it warns the admins 14 days before, then emails the nominees.
+   * (supabase/functions/inactivity-check): it warns the admins 30, 14, 7 and 1 day before, then emails the nominees.
    * It never runs when an admin opens the app, because opening the app is the sign that all is well.
    */
   async runInactivityCheck() {

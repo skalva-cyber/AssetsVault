@@ -204,12 +204,88 @@ export function Toggle({ label, value, onChange, testID, disabled }: { label: st
   );
 }
 
-export function Money({ value, currency, size, bold, testID }: { value: number; currency?: string; size?: number; bold?: boolean; testID?: string }) {
+/** Amounts, or dots for members whose admin chose "hide amounts". */
+export function useMoney() {
+  const { svc } = useVault();
+  const hide = svc.hideValues;
+  return (value: number, currency?: string) => (hide ? '•••••' : formatMoney(value, currency));
+}
+
+export function Money({ value, currency, size, bold, testID, color }: { value: number; currency?: string; size?: number; bold?: boolean; testID?: string; color?: string }) {
+  const money = useMoney();
   return (
-    <T size={size} bold={bold} testID={testID}>
-      {formatMoney(value, currency)}
+    <T size={size} bold={bold} testID={testID} color={color} raw>
+      {money(value, currency)}
     </T>
   );
+}
+
+/** Net worth month by month as columns, with the first and last month labelled. */
+export function TrendChart({ points, testID }: { points: { date: string; value: number }[]; testID?: string }) {
+  const c = useTheme();
+  const money = useMoney();
+  if (points.length < 2) return null;
+  const vals = points.map((p) => p.value);
+  const max = Math.max(...vals, 0);
+  const min = Math.min(...vals, 0);
+  const span = Math.max(1, max - min);
+  const month = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  return (
+    <View testID={testID} style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 4 }}>
+        {points.map((p, i) => (
+          <View key={p.date} accessibilityLabel={`${month(p.date)}: ${money(p.value)}`} style={{ flex: 1, height: 6 + (Math.abs(p.value) / span) * 110, backgroundColor: p.value < 0 ? c.danger : c.primary, borderRadius: 4, opacity: 0.45 + (0.55 * (i + 1)) / points.length }} />
+        ))}
+      </View>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T sub raw>{month(points[0].date)}</T>
+        <T sub raw>{month(points[points.length - 1].date)}</T>
+      </Row>
+    </View>
+  );
+}
+
+/** Share of each kind of asset as one stacked bar with a legend (works the same on phones, web and desktop). */
+export function AllocationBar({ rows, testID }: { rows: { id: string; label: string; value: number; percent: number }[]; testID?: string }) {
+  const c = useTheme();
+  const money = useMoney();
+  if (!rows.length) return null;
+  return (
+    <View testID={testID} style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', height: 18, borderRadius: 9, overflow: 'hidden', backgroundColor: c.chip }}>
+        {rows.map((r, i) => (
+          <View key={r.id} style={{ width: `${r.percent}%`, backgroundColor: c.bar[i % c.bar.length] }} />
+        ))}
+      </View>
+      {rows.map((r, i) => (
+        <Row key={r.id} style={{ justifyContent: 'space-between' }}>
+          <Row style={{ flex: 1, gap: 8 }}>
+            <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.bar[i % c.bar.length] }} />
+            <T numberOfLines={1} style={{ flex: 1 }}>{r.label}</T>
+          </Row>
+          <T bold raw>
+            {r.percent}% · {money(r.value)}
+          </T>
+        </Row>
+      ))}
+    </View>
+  );
+}
+
+/** A simple progress bar (0-100). */
+export function Progress({ percent, testID }: { percent: number; testID?: string }) {
+  const c = useTheme();
+  const p = Math.max(0, Math.min(100, percent));
+  return (
+    <View testID={testID} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(p) }} style={{ height: 12, borderRadius: 6, backgroundColor: c.chip, overflow: 'hidden' }}>
+      <View style={{ width: `${p}%`, height: 12, backgroundColor: p >= 100 ? c.ok : c.primary, borderRadius: 6 }} />
+    </View>
+  );
+}
+
+/** "1 doc", "3 docs" (and other counted words). */
+export function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'warn' | 'danger' | 'ok' }) {
@@ -237,6 +313,7 @@ export function AiBadge({ note, testID }: { note: string; testID?: string }) {
 
 export function Bars({ rows }: { rows: { label: string; value: number; sub?: string }[] }) {
   const c = useTheme();
+  const money = useMoney();
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
   return (
     <View style={{ gap: 10 }}>
@@ -246,7 +323,7 @@ export function Bars({ rows }: { rows: { label: string; value: number; sub?: str
             <T numberOfLines={1} style={{ flex: 1 }}>
               {r.label}
             </T>
-            <T bold>{formatMoney(r.value)}</T>
+            <T bold raw>{money(r.value)}</T>
           </Row>
           <View style={{ height: 10, backgroundColor: c.chip, borderRadius: 5, overflow: 'hidden' }}>
             <View style={{ width: `${(Math.abs(r.value) / max) * 100}%`, height: 10, backgroundColor: c.bar[i % c.bar.length], borderRadius: 5 }} />
