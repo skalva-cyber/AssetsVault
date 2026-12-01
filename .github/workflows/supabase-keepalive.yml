@@ -29,12 +29,27 @@ jobs:
             echo "::error::Secret SUPABASE_ANON_KEY is missing. Add it in repo Settings > Secrets and variables > Actions > New repository secret."
             exit 1
           fi
+          # Trim stray spaces, newlines or quotes left over from pasting.
+          key=$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '[:space:]"'"'")
+          echo "::add-mask::$key"
           url="${SUPABASE_URL%/}/rest/v1/households?select=id&limit=1"
+          # A legacy anon key is a JWT (starts with eyJ) and goes in both headers.
+          # A new publishable key (sb_publishable_...) goes only in apikey; sending it
+          # as a Bearer token makes Supabase answer 401.
+          case "$key" in
+            eyJ*) echo "Key type: legacy anon JWT"; auth=(-H "Authorization: Bearer $key") ;;
+            sb_publishable_*) echo "Key type: publishable"; auth=() ;;
+            sb_secret_*) echo "::error::This is a secret key. Use the anon / publishable key instead."; exit 1 ;;
+            *) echo "::warning::Key does not look like a Supabase anon or publishable key."; auth=() ;;
+          esac
           code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "apikey: $key" "${auth[@]}" \
             "$url")
           echo "Supabase REST answered HTTP $code"
+          if [ "$code" != "200" ]; then
+            # Supabase error messages never contain the key.
+            echo "Supabase said: $(head -c 300 body.txt)"
+          fi
           rm -f body.txt
           if [ "$code" != "200" ]; then
             echo "::error::Supabase keep-alive got HTTP $code (expected 200). If the project is paused, restore it from the Supabase dashboard."
