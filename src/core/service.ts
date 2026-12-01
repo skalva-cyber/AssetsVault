@@ -584,9 +584,13 @@ export class VaultService {
     if (next.role === 'admin' && old.role !== 'admin' && !next.email) throw new Error('Admins need an email address');
     if (old.role === 'admin' && next.role !== 'admin' && this.activeMembers.filter((m) => m.role === 'admin').length < 2)
       throw new Error('The household needs at least one admin');
+    if (me.role !== 'admin' && old.email !== next.email) throw new AccessDenied('Ask a household admin to change your sign-in email');
     await this.backend.upsert('members', next as unknown as Row);
-    if (old.email !== next.email && old.email) await this.backend.revokeAccess(next.householdId, old.email);
-    if (next.email && next.role !== 'minor') await this.backend.grantAccess(next.householdId, next.email);
+    // Sign-in access only changes when the email or the minor/adult role changes (and only admins may grant it).
+    const hadAccess = !!old.email && old.role !== 'minor';
+    const hasAccess = !!next.email && next.role !== 'minor';
+    if (hadAccess && (!hasAccess || old.email !== next.email)) await this.backend.revokeAccess(next.householdId, old.email!);
+    if (hasAccess && (!hadAccess || old.email !== next.email)) await this.backend.grantAccess(next.householdId, next.email!);
     this.members = this.members.map((m) => (m.id === id ? next : m));
     if (this.me?.id === id) this.me = next;
     const changes = diffObjects(old as any, next as any, ['name', 'relation', 'role', 'dob', 'email', 'mobile', 'pan', 'aadhaar', 'viewOnly', 'hideValues'], {

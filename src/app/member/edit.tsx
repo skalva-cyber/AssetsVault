@@ -41,7 +41,11 @@ export default function EditMember() {
           />
         ) : null}
         <DateField label="Date of birth" value={f.dob} onChange={(v) => setF({ ...f, dob: v })} />
-        <Field label={f.role === 'minor' ? 'Email (optional – alerts go to parents if blank)' : 'Email * (for sign-in and alerts)'} value={f.email} onChange={(v) => setF({ ...f, email: v })} keyboard="email-address" testID="member-email" />
+        {isAdmin || !m ? (
+          <Field label={f.role === 'minor' ? 'Email (optional – alerts go to parents if blank)' : 'Email * (for sign-in and alerts)'} value={f.email} onChange={(v) => setF({ ...f, email: v })} keyboard="email-address" testID="member-email" />
+        ) : (
+          <T sub>Email: {f.email || '—'} (your sign-in email; ask a household admin to change it)</T>
+        )}
         <Field label="Mobile" value={f.mobile} onChange={(v) => setF({ ...f, mobile: v })} keyboard="phone-pad" />
         <Field label="PAN (optional, shown masked)" value={f.pan} onChange={(v) => setF({ ...f, pan: v.toUpperCase() })} />
         <Field label="Aadhaar (optional, shown masked)" value={f.aadhaar} onChange={(v) => setF({ ...f, aadhaar: v.replace(/\D/g, '') })} keyboard="numeric" />
