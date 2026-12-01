@@ -1,0 +1,64 @@
+# Every 6 days, emails a short reminder to check that the Supabase project is
+# awake and that the keep-alive job is still running. Sent through the same
+# Brevo account the app uses for sign-in codes.
+#
+# Needs (repo Settings > Secrets and variables > Actions > Secrets):
+#   BREVO_API_KEY   the Brevo API key (same value as in Vercel)
+#   REMINDER_EMAIL  the address to send to; also used as the sender, so it must be
+#                   a sender verified in Brevo (the same address as BREVO_FROM in Vercel)
+name: Supabase check reminder
+
+on:
+  schedule:
+    - cron: '0 14 * * *'   # checked daily at 14:00 UTC; only sends on every 6th day
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Send now even if today is not a 6th day'
+        type: boolean
+        default: true
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send reminder email through Brevo
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          REMINDER_EMAIL: ${{ secrets.REMINDER_EMAIL }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          RUNS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/supabase-keepalive.yml
+        run: |
+          day=$(( $(date -u +%s) / 86400 ))
+          if [ "$FORCE" != "true" ] && [ $(( day % 6 )) -ne 0 ]; then
+            echo "Not a reminder day (day $day). Next one in $(( 6 - day % 6 )) day(s)."
+            exit 0
+          fi
+          if [ -z "$BREVO_API_KEY" ] || [ -z "$REMINDER_EMAIL" ]; then
+            echo "::error::Secrets BREVO_API_KEY and REMINDER_EMAIL are needed. Add them in repo Settings > Secrets and variables > Actions > New repository secret."
+            exit 1
+          fi
+          text="Hi,
+
+          This is your AssetsVault reminder (every 6 days).
+
+          1. Open the Supabase dashboard (https://supabase.com/dashboard/projects) and check the AssetsVault project shows as active, not paused.
+          2. Check the latest keep-alive run is green: $RUNS_URL
+
+          If the project is paused, click Restore in the dashboard.
+
+          AssetsVault"
+          payload=$(jq -n --arg to "$REMINDER_EMAIL" --arg text "$text" '{
+            sender: {name: "AssetsVault", email: $to},
+            to: [{email: $to}],
+            subject: "Reminder: check Supabase and the keep-alive run",
+            textContent: $text
+          }')
+          code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
+            -X POST https://api.brevo.com/v3/smtp/email \
+            -H "api-key: $BREVO_API_KEY" -H 'content-type: application/json' -H 'accept: application/json' \
+            -d "$payload")
+          echo "Brevo answered HTTP $code"
+          if [ "$code" != "201" ] && [ "$code" != "200" ] && [ "$code" != "202" ]; then
+            cat body.txt; echo; exit 1
+          fi
