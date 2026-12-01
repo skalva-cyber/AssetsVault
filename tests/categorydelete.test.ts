@@ -18,6 +18,6 @@ describe('custom category delete', () => {
   });
 });
 
-test('bank accounts and loans have no acquisition section', () => {
-  expect(NO_ACQUISITION).toEqual(['bank', 'loan_individual', 'loan_company']);
+test('bank accounts and loans have no acquisition section (loans taken neither)', () => {
+  expect(NO_ACQUISITION).toEqual(['bank', 'loan_individual', 'loan_company', 'liability']);
 });

@@ -12,13 +12,17 @@ import { useVault } from '../../lib/VaultContext';
 export default function NewAsset() {
   const { svc } = useVault();
   const go = useGo();
-  const p = useLocalSearchParams<{ categoryId?: string; memberId?: string }>();
+  const p = useLocalSearchParams<{ categoryId?: string; memberId?: string; copyFrom?: string }>();
+  const copyOf = p.copyFrom ? svc.asset(p.copyFrom) : undefined;
   const [cat, setCat] = useState<CategoryDef | undefined>(p.categoryId ? svc.category(p.categoryId) : undefined);
   const [fill, setFill] = useState<{ f: SmartFill; file?: PickedFile } | undefined>();
   return (
     <Screen title={cat ? trf('Add {category}', { category: cat.label }) : 'Choose a category'}>
       {cat ? (
-        <AssetForm key={cat.id + (fill ? 'f' : '')} category={cat} defaultOwner={p.memberId} prefill={fill?.f} sourceFile={fill?.file} />
+        <>
+          <AssetForm key={cat.id + (fill ? 'f' : '') + (p.copyFrom ?? '')} category={cat} defaultOwner={p.memberId} prefill={fill?.f} sourceFile={fill?.file} copyOf={copyOf} />
+          {!fill ? <Btn kind="ghost" icon="📚" label="Add many at once (flats, plots, stock)" onPress={() => go('/asset/bulk', { categoryId: cat.id })} testID="go-bulk" /> : null}
+        </>
       ) : (
         <>
           <QuickAdd

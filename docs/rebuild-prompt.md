@@ -1,6 +1,6 @@
 # Prompt for creating AssetsVault
 
-Nov 28, 2026 (updated Nov 30, 2026) · Srinivas Kalva
+Nov 28, 2026 (updated Dec 1, 2026) · Srinivas Kalva
 
 Live app: https://assetsvault.vercel.app · Demo video: https://www.loom.com/share/562f1e46d0744edbbb6b0dc399438d4d
 
@@ -33,7 +33,7 @@ Who it is for: a whole family or one individual; people spread across countries 
 - Put all business rules in framework-free TypeScript under `src/core/` so they can be unit-tested without a UI.
 - Cloud: Supabase (Postgres with Row Level Security, email OTP auth, private Storage bucket `vault`, Edge Functions, pg\_cron). Email: in cloud mode, family emails go through the site's own Vercel function `api/send-email` using the same mail provider as the sign-in codes (Brevo, Gmail or Resend; shared helper `api/_mail.ts`).
 - Define a `Backend` interface with two implementations. `MemoryBackend` is an offline backend that emulates Supabase: OTP auth (hashed codes, 10-minute expiry, 5 attempts), RLS-style isolation between households, private storage with 60-second signed URLs and a 25 MB file limit. `SupabaseBackend` is the real one.
-- With no `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` set, the app runs in offline demo mode. Data is persisted on the device (localStorage + IndexedDB on web, AsyncStorage + files on phones). Every email goes to an in-app "Dev Mailbox" (📬) instead of being sent.
+- With no `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` set, the app runs in offline demo mode. Data is persisted on the device (localStorage + IndexedDB on web, AsyncStorage + files on phones). Every email goes to an in-app "Sample emails" screen (📬) instead of being sent.
 - Libraries: @noble/ciphers (AES-256-GCM), @noble/hashes (PBKDF2-SHA256, SHA-256), pdf-lib, jszip, xlsx, expo-file-system, expo-secure-store, expo-image-picker, expo-document-picker, expo-sharing, expo-screen-capture, expo-web-browser, expo-linking.
 
 ### 3. Members, roles and tabs
@@ -44,7 +44,7 @@ Who it is for: a whole family or one individual; people spread across countries 
 - Family tab: consolidated net worth (joint assets counted once, split by ownership %, insurance cover shown but not counted), bars by member and by category, upcoming reminders, and shortcut buttons: Documents checklist, Reminders, Export / Import, Quarterly reports, Recently deleted, Activity log.
 - Member tab: member total, licence and passport cards (masked number, expiry badge, "copies saved" / "copies missing"), assets grouped by category with a docs-count badge and a "Missing: …" badge, and that member's activity.
 
-### 4. Asset categories (18 built in, plus custom)
+### 4. Asset categories (19 built in, plus custom and ready-made templates)
 
 Categories are configuration in `src/core/categories.ts`. Each has fields, document types and "recommended documents" that drive the missing-documents badge. Fields can carry a reminder (a date field that creates a reminder).
 
@@ -63,8 +63,9 @@ Categories are configuration in `src/core/categories.ts`. Each has fields, docum
 | Valuables | Bank Lockers | Bank, branch, locker no., key holder, rent, renewal date (reminder); links to the jewellery stored inside | Locker agreement |
 | Other | Vehicles | Type, make / model, registration no., insurance and PUC expiry (reminders) | RC, Insurance policy |
 | Insurance | Term, Accidental, Life Insurance | Insurer, policy no., insured member, sum assured, premium + frequency, next premium date (reminder), start / maturity | Policy document |
+| Liabilities | Loans Taken (Debts) | Loan type (home, vehicle, gold, personal, education, loan against property, credit card, other), lender (required), last 4 digits, sanctioned amount, interest %, EMI, EMI date (reminder "EMI due"), end date (reminder "Loan ends"), secured against (links to the family's own assets) | Loan sanction letter |
 
-Every asset also has: title, owners with % (must total 100%, "Split equally" button), current value + currency (multi-currency with FX rates to INR), acquisition (Purchased / Inherited / Gifted, from whom, value, date; not shown for bank accounts, loans to individuals and loans to companies, which keep only the nominee), nominee, notes, tags, links, value history, created / updated by. A loan's value is its outstanding amount. Admins can add custom categories (each with a 🗑️ delete icon, refused while any asset still uses it) with custom fields (text, number, currency, %, date, phone, email, link, dropdown, yes/no, last 4 digits).
+Every asset also has: title, owners with % (must total 100%, "Split equally" button), current value + currency (multi-currency with FX rates to INR), acquisition (Purchased / Inherited / Gifted, from whom, value, date; not shown for bank accounts, loans to individuals, loans to companies and loans taken, which keep only the nominee; loans taken have no nominee either), nominee, notes, tags, links, value history, created / updated by. A loan's value is its outstanding amount. Admins can add custom categories (each with a 🗑️ delete icon, refused while any asset still uses it) with custom fields (text, number, currency, %, date, phone, email, link, dropdown, yes/no, last 4 digits).
 
 ### 5. Document vault
 
@@ -147,8 +148,35 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 - Full activity log per member and for the family. Reassign an asset to another member.
 - Reminders screen (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry). Global search across assets, documents and document numbers, excluding sensitive fields.
 - Transfers (head of household / admins only): on every asset a "Transfer to another member" card (member chips, confirm) gives the whole asset to that member at 100%, keeping details, documents and history; on every member page "Transfer all of X's assets" moves everything that member owns to another member in one step (`transferAssets(from, to, assetIds?)`: the receiver takes over the giver's share, merged if they were already joint owners). Each transfer is logged and emailed to all members like any update.
-- Settings: family base currency (chips) and FX rates for every currency in use, approval threshold in the base currency, language (10 languages, per member), light / dark / system theme, a security summary, privacy note (DPDP Act 2023), export my data, delete local data, log out.
+- Settings (four tabs: You, Household, Security, Data): family base currency (chips) and FX rates for every currency in use, approval threshold in the base currency, language (10 languages, per member), light / dark / system theme, a security summary, privacy note (DPDP Act 2023), export my data, delete local data, log out.
 - Security: screenshots blocked on Android, app-switcher blur on iOS, only the last 4 digits of bank accounts stored, IDs masked.
+
+### 12b. Improvements from the Dec 1, 2026 review (24 items; each has a unit or E2E test)
+
+1. Debts: the "Loans Taken (Debts)" category counts as negative. Net worth = owned − owed (shown as "Owned − owed" on the Family tab, a red Debts card, debts shown as negative amounts). A debt can be linked to the asset it is secured against; that asset shows "Loans against it" and "your equity".
+2. Net worth over time: a line chart (last 12 months) on the Family tab, each member tab and Reports, rebuilt from each asset's value history, creation and deletion dates; "change since the end of last quarter" on the net worth card.
+3. Allocation: one stacked bar by group (Property; Gold & valuables; Bank, stocks & cash; Money lent; Vehicles & other) with percentages.
+4. Value freshness: "Value as of <date> (N days ago)" on every asset, a "Still right" button after 30 days, and gain since acquisition (amount, %, per year).
+5. Gold, silver, platinum and diamond rates (Settings > Household): per gram / per carat in the family currency, typed in or "Get today's spot prices" (free currency API on jsDelivr with a mirror; never a key). Jewellery value = weight × purity (24K = 1, 22K = 0.916, 18K = 0.75, 14K = 0.585) × rate; diamonds = carats × rate (natural or lab-grown). The asset form and page show "At today's rate … Use this value"; "Save rates and re-value jewellery" updates every piece in one step (emailed as one grouped change).
+6. Live exchange rates: "Get today's exchange rates" fills every currency in use and shows when and from where.
+7. Daily digest: each member can group additions and edits into one email a day; deletes and the quarterly summary still come at once.
+8. Custom reminders: title, date, repeat none / monthly / yearly, for whom, notes. Every reminder has Done, Snooze a week and Add to calendar (.ics with a yearly / monthly rule and a 7-day alarm). Documents with an expiry date are emailed one month before.
+9. Documents checklist: per-member filter, progress bars, "Fully documented: X of Y" on each member tab, and "Not needed" (with Undo) for a missing document that doesn't apply; bills are not expected for inherited or gifted items.
+10. Searchable documents: "Read the dates and number for me" on Add document (PDF text or on-device OCR) fills the number, issue and expiry dates, and the text is stored encrypted with the household key so Search finds words inside documents and shows a snippet; "Make searchable" on older documents. Search also has "Only incomplete" and saved searches.
+11. Share securely: an admin shares one asset or document with a lawyer, bank or buyer for 1–30 days with a passcode. The page is sealed (PBKDF2 + AES-GCM) in the browser, uploaded to private storage and opened through a signed link with `share.html#u=…`; sensitive fields and full account numbers are never included. "Stop sharing" revokes it.
+12. Net worth statement (Exports and the Family tab): a PDF for a visa, loan or tender with assets and liabilities tables, totals and a declaration, for one member or the whole family.
+13. 2-step sign-in (Settings > Security): an authenticator app code (TOTP) after the email code, through Supabase MFA; the server refuses all family data until the second step is done (restrictive RLS policies needing `aal2` when a verified factor exists, migration `20261201000000_mfa_required.sql`).
+14. Device lock: Face ID / fingerprint / Windows Hello (WebAuthn platform authenticator on the web, expo-local-authentication on phones) to open the app; a list of devices that opened the vault with "Forget", and "Sign out on all other devices".
+15. View-only members and hidden amounts: an admin can make an adult view-only (no add, edit or delete) and hide values from them (amounts show as ••••).
+16. Nominee hand-over: warnings to the admins 30, 14, 7 and 1 day before the nominees are told; "Pause 30 / 90 / 180 days" while travelling (days away don't count); per-nominee scope (Property, Gold & valuables, Bank & stocks, Money lent, Vehicles & other, Debts) and a pack made for one nominee that shows only their part.
+17. Ready-made templates (Custom categories and setup): Construction site flats (builders), Layout plots (landowners) and Jewellery stock (jewellers), each with a status (Unsold / Booked / Sold or In stock / Reserved / Sold). "Add many at once" creates up to 200 units ("Flat {n}" from 101 to 120). The Family tab shows a stock summary: how many are left per site, layout or counter, and their value.
+18. Jewellery photo gallery: every photo of jewellery, watches, diamonds and antiques in one grid, decrypted on the device, filtered by member and category.
+19. "What describes you best?" in guided setup (a family, just me, my jewellery, builder, landowner, jeweller) ticks the right kinds and adds the matching template.
+20. Faster entry: "Save and add another like this" keeps the category, owners and shared fields.
+21. Statements by share: the installed web app is a share target, so on Android "Share → AssetsVault" from Gmail or a bank app puts the text in the statement agent. (A forward-to email address needs a mail domain and is left for later.)
+22. Big screens (1100 px and wider): the Family tab uses two columns.
+23. Long lists: member tabs group assets under collapsible category headers with totals, plus "Collapse all / Expand all"; kinds with no value yet are folded under "+ N with no value".
+24. Small fixes: Settings split into You / Household / Security / Data tabs; the activity log reads "moved" / "restored" (no more "reassignd") and has member, type and date filters; "Dev mailbox" renamed "Sample emails"; "1 doc" / "2 docs"; the delete button on a document is a 🗑 icon; the net worth card hides the quarter change when there was nothing last quarter.
 
 ### 13. Exports and imports
 
@@ -168,6 +196,7 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 
 ### 16. Supabase
 
+- Migration `20261201000000_mfa_required.sql`: `public.mfa_ok()` and a restrictive `*_mfa` policy on every table and on storage, so a member who turned on 2-step sign-in sees nothing until the second step (aal2). Run it in the Supabase SQL editor.
 - Tables `households` and `household_access`, plus `members`, `assets`, `documents`, `identities`, `activity`, `emails`, `reports`, `approvals`, `categories`, each `(id, household_id, data jsonb)`.
 - Security-definer helpers: `current_email`, `is_household_member`, `current_member_id`, `is_household_admin`, `can_write_asset`. A `create_household` RPC that inserts the household, the access row and the first admin.
 - RLS on every table and on the storage bucket so no family can read or write another family's rows or files. Edge Function `quarterly-summary`.
@@ -181,7 +210,7 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 
 - Jest unit and acceptance tests on `src/core` with a simulated clock and devices. Open the exports with real tools: `pdftotext` / `pdfinfo`, Python `openpyxl`, `unzip -t`.
 - RLS tests on a throw-away Postgres 16 with auth and storage stubs.
-- Browser end-to-end tests (Playwright, phone-sized 412 × 915) against the exported web build. Cover the home page design, demo sign-in, member tabs and totals, AC1–AC7 below, the main-page and Log out buttons on every page, identical category tiles (18), a 360 px phone check with no sideways scrolling, switching language and currency and back (Hindi and Spanish screens and forms, with no untranslated labels), guided setup, quick add from one sentence, the AI path with a stand-in AI server (Playwright route) and the AI labels, an RC PDF pre-filling the form and being attached, simple mode, the sealed hand-over pack opening only with the right passphrase, transfers by the head of household, sign-in by code (wrong code rejected), Gmail sign-up with the sample-data card, offline reload with data intact, and no uncaught page errors.
+- Browser end-to-end tests (Playwright, phone-sized 412 × 915) against the exported web build. Cover the home page design, demo sign-in, member tabs and totals, AC1–AC7 below, the main-page and Log out buttons on every page, identical category tiles (19), a 360 px phone check with no sideways scrolling, switching language and currency and back (Hindi and Spanish screens and forms, with no untranslated labels), guided setup, quick add from one sentence, the AI path with a stand-in AI server (Playwright route) and the AI labels, an RC PDF pre-filling the form and being attached, simple mode, the sealed hand-over pack opening only with the right passphrase, transfers by the head of household, sign-in by code (wrong code rejected), Gmail sign-up with the sample-data card, offline reload with data intact, and no uncaught page errors.
 - `scripts/test-all.sh N` runs type-check, Jest, RLS, web build and E2E N times and writes `test-results/summary.md`.
 
 ### 18. Acceptance criteria
@@ -203,7 +232,7 @@ Source code, the Windows installer, README (run, go live with Supabase / Resend 
 1. Project setup: Expo + TypeScript strict, Expo Router, Jest, the `Backend` interface and `MemoryBackend`, the categories file, sample data.
 2. Core service: households, members and roles, assets with joint ownership, documents (encrypted), identities, activity log, Recently deleted, transfers, currency and language settings. Unit tests for every rule.
 3. Emails: grouped change alerts, expiry reminders, quarterly summary (only when something was added or deleted) with the PDF. Tests with a simulated clock.
-4. Screens: home page from the design, sign-in by emailed code and Gmail, main page with tabs, member pages, asset add / view / edit with documents, the top bar on every page, settings, search, reminders, checklists, reports, exports and imports, the Dev Mailbox.
+4. Screens: home page from the design, sign-in by emailed code and Gmail, main page with tabs, member pages, asset add / view / edit with documents, the top bar on every page, settings, search, reminders, checklists, reports, exports and imports, the Sample emails screen.
 5. Statement agent: parser, matcher, Gmail reader, demo inbox, the agent screen, and its format tests.
 6. Supabase: migrations with RLS, storage policies, Edge Functions, cron; RLS tests on a throw-away Postgres.
 7. Installable web app (PWA) and the browser end-to-end tests at phone size (412 × 915) plus a 360 px check.

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Btn, Card, Empty, H, Money, Screen, T } from '../components/ui';
+import { Btn, Card, H, Money, Screen, T, TrendChart, useGo } from '../components/ui';
 import { runQuarterly } from '../core/quarterly';
 import { formatDate, formatDateTime, formatMoney, fromBase64, istDateString, nextQuarterlyRun } from '../core/util';
 import { confirmAsync, saveOrShare } from '../lib/platform';
@@ -8,6 +8,9 @@ import { useVault } from '../lib/VaultContext';
 export default function Reports() {
   const { svc, showToast } = useVault();
   const isAdmin = svc.me?.role === 'admin';
+  const go = useGo();
+  const series = svc.netWorthSeries(12);
+  const first = series.findIndex((p) => p.gross > 0 || p.debts > 0);
   return (
     <Screen title="Quarterly reports">
       <Card>
@@ -26,7 +29,13 @@ export default function Reports() {
           />
         ) : null}
       </Card>
-      {!svc.reports.length ? <Empty text="No reports yet." /> : null}
+      <Card testID="report-now">
+        <H>Today</H>
+        <Money value={svc.netWorth()} bold size={22} />
+        <T sub>Family net worth now (assets minus loans taken). The first quarterly report is made after the quarter ends; until then this is the latest picture.</T>
+        {first >= 0 && series.length - first > 1 ? <TrendChart points={series.slice(first)} /> : null}
+        <Btn small kind="secondary" icon="📑" label="Net worth statement PDF" onPress={() => go('/exports')} />
+      </Card>
       {svc.reports.map((r) => (
         <Card key={r.id} testID={`report-${r.quarter}`}>
           <H>{r.quarter}</H>

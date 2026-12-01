@@ -82,6 +82,20 @@ Besides the app source, this repository holds everything produced for the Hackth
 - **Exports**: PDF statement, Excel (one sheet per category), CSV, encrypted JSON backup (with documents), ZIP of all documents as `Member/Category/Asset/…`; per member, per category or whole family. **Imports**: JSON restore and Excel template.
 - Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), global search incl. document titles / numbers, nominee readiness checklist, value history, DD-MM-YYYY, multi-currency, light / dark, large touch targets. Works on phones down to 360 px wide with no sideways scrolling (checked in the browser tests).
 
+## New in December 2026 (from the product review)
+
+- **Debts and true net worth**: "Loans Taken (Debts)" (home, vehicle, gold, personal, education loans, credit cards) count as negative, so the Family tab shows *owned − owed*; a debt can be linked to the asset it is secured against, which then shows your equity.
+- **Net worth over time** chart, allocation bar, change since last quarter, value "as of" with a "Still right" button, and gain since purchase.
+- **Gold, silver and diamond rates**: type or fetch today's rates and re-value all jewellery from weight × purity (or carats) in one step; live exchange rates too.
+- **Ready-made templates** for builders (flats per site), landowners (plots per layout) and jewellers (stock per counter) with Unsold / Booked / Sold status, bulk add of up to 200 units and a "what's left" summary.
+- **Jewellery photo gallery**, "Save and add another like this", "What describes you best?" in setup.
+- **Reminders** you create yourself (monthly / yearly), Done, Snooze, Add to calendar; document expiry emails a month ahead; optional daily digest instead of instant emails.
+- **Documents**: "Not needed" for checklists, "Fully documented X of Y", reading dates and numbers off a PDF or photo, and searching inside documents (text kept encrypted).
+- **Share securely** one asset or document with a lawyer, bank or buyer (passcode + expiry, revocable) and a **net worth statement PDF** for a visa or loan.
+- **Security**: 2-step sign-in with an authenticator app (enforced by the server once `supabase/migrations/20261201000000_mfa_required.sql` is applied), Face ID / fingerprint / Windows Hello lock, device list, sign out everywhere else, view-only members and hidden amounts.
+- **Nominee hand-over**: warnings 30 / 14 / 7 / 1 days before, pause while travelling, and a pack per nominee limited to what they should see.
+- Settings in four tabs, activity filters, two-column layout on big screens, collapsible category groups on long member tabs.
+
 ## Statement agent
 
 How it works (`src/core/statements.ts`, screen `src/app/statements.tsx`):
@@ -131,7 +145,7 @@ npm start            # then scan the QR code with Expo Go (Android / iOS)
 ```
 
 With no cloud keys the app runs in **offline demo mode**: data stays on the device and every email
-(sign-in codes, change alerts, quarterly reports with PDF) is delivered to the in-app **Dev Mailbox** (📬 icon).
+(sign-in codes, change alerts, quarterly reports with PDF) is delivered to the in-app **Sample emails** screen (📬 icon).
 Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5 children) with assets in every category and sample documents.
 
 ### Go live with Supabase + Resend

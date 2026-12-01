@@ -1,8 +1,8 @@
 // Home: one tab per family member plus the consolidated "Family" tab. Swipe or tap to switch.
 import { Stack } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
-import { Badge, Bars, Btn, Card, H, HomeBar, Money, onGoHome, Row, T, useGo } from '../components/ui';
+import { Linking, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { AllocationBar, Badge, Bars, Btn, Card, H, HomeBar, Money, onGoHome, plural, Progress, Row, T, TrendChart, useGo, useMoney } from '../components/ui';
 import { seedDemo } from '../core/seed';
 import { kindLabel } from '../core/service';
 import { confirmAsync } from '../lib/platform';
@@ -40,6 +40,8 @@ export default function Home() {
     [],
   );
   const member = members.find((m) => m.id === tab);
+  // Laptops and big screens: wider page with two columns on the Family tab.
+  const wide = useWindowDimensions().width >= 1100;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} onTouchStart={touch}>
@@ -49,7 +51,7 @@ export default function Home() {
           headerRight: () => (
             <Row style={{ gap: 4, marginRight: 8 }}>
               <HeaderIcon label="🔍" onPress={() => go('/search')} testID="nav-search" />
-              {rt?.mode === 'local' ? <HeaderIcon label="📬" onPress={() => go('/mailbox')} testID="nav-mailbox" /> : null}
+              {rt?.mode === 'local' ? <HeaderIcon label="📬" accessibilityLabel="Sample emails" onPress={() => go('/mailbox')} testID="nav-mailbox" /> : null}
               <HeaderIcon label="⚙️" onPress={() => go('/settings')} testID="nav-settings" />
             </Row>
           ),
@@ -74,17 +76,17 @@ export default function Home() {
         </ScrollView>
       </View>
       <ScrollView {...pan.panHandlers} keyboardShouldPersistTaps="handled">
-        <View style={{ padding: 16, gap: 14, paddingBottom: 60, maxWidth: 900, width: '100%', alignSelf: 'center' }}>
-          {member ? <MemberTab member={member} /> : <FamilyTab />}
+        <View style={{ padding: 16, gap: 14, paddingBottom: 60, maxWidth: wide ? 1280 : 900, width: '100%', alignSelf: 'center' }}>
+          {member ? <MemberTab member={member} /> : <FamilyTab wide={wide} />}
         </View>
       </ScrollView>
     </View>
   );
 }
 
-function HeaderIcon({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+function HeaderIcon({ label, onPress, testID, accessibilityLabel }: { label: string; onPress: () => void; testID?: string; accessibilityLabel?: string }) {
   return (
-    <Pressable onPress={onPress} testID={testID} accessibilityRole="button" style={{ padding: 8, minWidth: 44, alignItems: 'center' }}>
+    <Pressable onPress={onPress} testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={{ padding: 8, minWidth: 44, alignItems: 'center' }}>
       <Text style={{ fontSize: 22 }}>{label}</Text>
     </Pressable>
   );
@@ -100,6 +102,8 @@ function Shortcuts() {
     ['📤', t('exportImport', lang), '/exports'],
     ['📊', t('quarterly', lang), '/reports'],
     ['🤖', t('statementAgent', lang), '/statements'],
+    ['🖼️', 'Jewellery & watch gallery', '/gallery'],
+    ['📑', 'Net worth statement', '/exports'],
     ['🗑️', t('recentlyDeleted', lang), '/bin'],
     ['🕘', t('activityLog', lang), '/activity'],
   ];
@@ -114,24 +118,43 @@ function Shortcuts() {
   );
 }
 
-function FamilyTab() {
+function FamilyTab({ wide }: { wide: boolean }) {
   const { svc } = useVault();
   const go = useGo();
+  const money = useMoney();
   const lang = svc.household?.settings.language ?? 'en';
   const cons = svc.consolidated();
   const reminders = svc.reminders(60).slice(0, 4);
   const approvals = svc.pendingApprovals();
   const failed = svc.me?.role === 'admin' ? svc.failedEmails() : [];
   const simple = !!svc.household?.settings.simple;
-  return (
+  const series = svc.netWorthSeries(12);
+  const firstReal = series.findIndex((p) => p.gross > 0 || p.debts > 0);
+  const shown = firstReal < 0 ? [] : series.slice(firstReal);
+  // Change since the end of the last quarter (rebuilt from value history).
+  const q = series.length >= 4 ? series[series.length - 1 - ((svc.now().getUTCMonth() % 3) + 1)] : undefined;
+  const change = q && q.gross > 0 ? cons.total - q.value : null;
+  const stock = svc.stockSummary();
+  const [showZero, setShowZero] = useState(false);
+  const left = (
     <>
       <Card testID="family-networth">
         <T sub bold>
           {t('netWorth', lang)} – {t('family', lang)} ({t('consolidated', lang)})
         </T>
         <Money value={cons.total} size={FONT.big} bold testID="family-total" />
+        {change != null ? (
+          <T sub bold color={change >= 0 ? '#1E7B34' : '#B3261E'} testID="change-since-quarter" raw>
+            {change >= 0 ? '▲' : '▼'} {money(Math.abs(change))} {tr('since the end of last quarter')}
+          </T>
+        ) : null}
+        {cons.debts ? (
+          <T sub testID="assets-minus-debts" raw>
+            {tr('Owned')} {money(cons.gross)} − {tr('owed')} {money(cons.debts)}
+          </T>
+        ) : null}
         <T sub>
-          {cons.assetCount} assets · joint assets counted once, split by ownership % · insurance cover {formatMoney(cons.insuranceCover)} (not counted)
+          {cons.assetCount} assets · joint assets counted once, split by ownership % · insurance cover {money(cons.insuranceCover)} (not counted)
         </T>
       </Card>
       {approvals.length ? (
@@ -154,6 +177,55 @@ function FamilyTab() {
         </>
       ) : null}
       {cons.assetCount === 0 && svc.me?.role === 'admin' ? <SampleDataCard /> : null}
+      {shown.length > 1 ? (
+        <Card testID="networth-chart">
+          <H>Net worth over time</H>
+          <TrendChart points={shown} />
+          <T sub>Rebuilt from every value you recorded, month by month. Update values when they change to keep it true.</T>
+        </Card>
+      ) : null}
+      {cons.byCategory.length ? (
+        <Card testID="allocation">
+          <H>What the family owns</H>
+          <AllocationBar rows={svc.allocation()} />
+        </Card>
+      ) : null}
+      {cons.loans.length ? (
+        <Card testID="debts-card">
+          <H>Loans taken ({cons.loans.length})</H>
+          {cons.loans.map((l) => (
+            <Pressable key={l.id} onPress={() => go(`/asset/${l.id}`)}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T style={{ flex: 1 }} numberOfLines={1} raw>
+                  🧾 {l.title}
+                </T>
+                <Money value={-l.currentValue} currency={l.currency} color="#B3261E" bold />
+              </Row>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+    </>
+  );
+  const right = (
+    <>
+      {stock.length ? (
+        <Card testID="stock-summary">
+          <H>Stock & unsold units</H>
+          {stock.map((r) => (
+            <Pressable key={r.categoryId + r.group} onPress={() => go('/search', { categoryId: r.categoryId })}>
+              <T bold raw>
+                {r.icon} {r.group}: {r.open} {tr('of')} {r.total} {tr(r.unit)} {tr(r.unit === 'items' ? 'in stock' : 'unsold')}
+              </T>
+              <T sub raw>
+                {r.booked ? `${r.booked} ${tr('booked')} · ` : ''}
+                {r.sold} {tr('sold')} · {tr('unsold value')} {money(r.openValue)}
+              </T>
+              <Progress percent={r.total ? ((r.total - r.open) / r.total) * 100 : 0} />
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
       <Card>
         <H>{t('byMember', lang)}</H>
         <Bars rows={cons.byMember.map((b) => ({ label: `${b.member.name} (${b.member.relation})`, value: b.value }))} />
@@ -161,6 +233,15 @@ function FamilyTab() {
       <Card>
         <H>{t('byCategory', lang)}</H>
         {cons.byCategory.length ? <Bars rows={cons.byCategory.map((b) => ({ label: `${b.category.icon} ${b.category.label}`, value: b.value }))} /> : <T sub>No assets yet. Tap “Add asset”.</T>}
+        {cons.zeroValue.length ? (
+          showZero ? (
+            <T sub testID="zero-value-list" raw>
+              {cons.zeroValue.map((b) => `${b.category.icon} ${tr(b.category.label)}`).join(' · ')} · {tr('no value recorded (lockers, cover-only insurance)')}
+            </T>
+          ) : (
+            <Btn small kind="ghost" label={`+ ${cons.zeroValue.length} with no value`} onPress={() => setShowZero(true)} testID="show-zero-value" />
+          )
+        ) : null}
       </Card>
       {reminders.length ? (
         <Card onPress={() => go('/reminders')}>
@@ -177,6 +258,18 @@ function FamilyTab() {
       ) : null}
       {simple ? null : <Shortcuts />}
     </>
+  );
+  if (!wide) return (
+    <>
+      {left}
+      {right}
+    </>
+  );
+  return (
+    <View style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }} testID="two-columns">
+      <View style={{ flex: 1.1, gap: 14 }}>{left}</View>
+      <View style={{ flex: 1, gap: 14 }}>{right}</View>
+    </View>
   );
 }
 
@@ -241,6 +334,11 @@ function AskForHelp() {
   );
 }
 
+function MoneyInline({ value }: { value: number }) {
+  const money = useMoney();
+  return <>{money(value)}</>;
+}
+
 function MemberTab({ member }: { member: Member }) {
   const { svc } = useVault();
   const go = useGo();
@@ -250,6 +348,14 @@ function MemberTab({ member }: { member: Member }) {
   const today = istDateString(svc.now());
   const canAdd = svc.canEditAsset({ owners: [{ memberId: member.id, percent: 100 }] });
   const cats = svc.categories;
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const groups = cats.map((cat) => ({ cat, list: assets.filter((a) => a.categoryId === cat.id) })).filter((g) => g.list.length);
+  const allClosed = groups.length > 0 && groups.every((g) => closed[g.cat.id]);
+  // Completeness: assets with all key documents (and a nominee, except debts).
+  const complete = assets.filter((a) => !svc.missingDocs(a).length && (svc.isLiability(a) || !!a.nominee)).length;
+  const series = svc.netWorthSeries(12, [member.id]);
+  const first = series.findIndex((p) => p.gross > 0 || p.debts > 0);
+  const hasValuables = assets.some((a) => a.categoryId === 'jewelry' || a.categoryId === 'watch' || a.categoryId === 'diamond');
   return (
     <>
       <Card onPress={() => go(`/member/${member.id}`)} testID="member-card">
@@ -268,7 +374,17 @@ function MemberTab({ member }: { member: Member }) {
         </Row>
         <Money value={svc.netWorth([member.id])} size={FONT.big - 4} bold testID="member-total" />
         <T sub>{assets.length} assets (their share of joint assets)</T>
+        {first >= 0 && series.length - first > 1 ? <TrendChart points={series.slice(first)} testID="member-chart" /> : null}
       </Card>
+      {assets.length ? (
+        <Card testID="member-completeness" onPress={() => go('/checklist', { memberId: member.id })}>
+          <T bold raw>
+            {tr('Fully documented')}: {complete} {tr('of')} {assets.length}
+          </T>
+          <Progress percent={(complete / assets.length) * 100} />
+          <T sub>Fully documented = all key papers saved and a nominee named. Tap to see what is missing.</T>
+        </Card>
+      ) : null}
       <Row wrap>
         {(['driving_licence', 'passport'] as const).map((k) => {
           const rec = ids.find((i) => i.kind === k);
@@ -296,15 +412,25 @@ function MemberTab({ member }: { member: Member }) {
         })}
       </Row>
       {canAdd ? <Btn icon="➕" label={`Add asset for ${member.name}`} onPress={() => go('/asset/new', { memberId: member.id })} testID="add-asset-member" /> : null}
-      {cats
-        .map((cat) => ({ cat, list: assets.filter((a) => a.categoryId === cat.id) }))
-        .filter((g) => g.list.length)
-        .map(({ cat, list }) => (
+      <Row wrap>
+        {groups.length > 1 ? (
+          <Btn small kind="ghost" label={allClosed ? 'Expand all' : 'Collapse all'} testID="collapse-all" onPress={() => setClosed(allClosed ? {} : Object.fromEntries(groups.map((g) => [g.cat.id, true])))} />
+        ) : null}
+        {hasValuables ? <Btn small kind="ghost" icon="🖼️" label="Photo gallery" onPress={() => go('/gallery', { memberId: member.id })} testID="member-gallery" /> : null}
+      </Row>
+      {groups.map(({ cat, list }) => (
           <View key={cat.id} style={{ gap: 8 }}>
-            <T bold size={FONT.body + 1}>
-              {cat.icon} {cat.label} ({list.length})
-            </T>
-            {list.map((a) => {
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: !closed[cat.id] }} testID={`group-${cat.id}`} onPress={() => setClosed((x) => ({ ...x, [cat.id]: !x[cat.id] }))}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T bold size={FONT.body + 1}>
+                  {cat.icon} {cat.label} ({list.length})
+                </T>
+                <T sub raw>
+                  {closed[cat.id] ? '▸' : '▾'} <MoneyInline value={list.reduce((t, a) => t + (svc.valueInBase(a) * (a.owners.find((o) => o.memberId === member.id)?.percent ?? 0)) / 100, 0)} />
+                </T>
+              </Row>
+            </Pressable>
+            {closed[cat.id] ? null : list.map((a) => {
               const missing = svc.missingDocs(a);
               const share = a.owners.find((o) => o.memberId === member.id)?.percent ?? 0;
               return (
@@ -313,11 +439,11 @@ function MemberTab({ member }: { member: Member }) {
                     <T bold style={{ flex: 1 }} numberOfLines={2}>
                       {a.title}
                     </T>
-                    <Money value={a.currentValue} currency={a.currency} bold />
+                    <Money value={svc.isLiability(a) ? -a.currentValue : a.currentValue} currency={a.currency} bold color={svc.isLiability(a) ? '#B3261E' : undefined} />
                   </Row>
                   <Row wrap>
                     {a.owners.length > 1 ? <Badge label={`Joint · ${share}%`} /> : null}
-                    <Badge label={`📎 ${svc.documentsFor('asset', a.id).length} docs`} tone="ok" />
+                    <Badge label={`📎 ${plural(svc.documentsFor('asset', a.id).length, 'doc')}`} tone={svc.documentsFor('asset', a.id).length ? 'ok' : 'neutral'} />
                     {missing.length ? <Badge label={`Missing: ${missing.join(', ')}`} tone="warn" /> : null}
                   </Row>
                 </Card>

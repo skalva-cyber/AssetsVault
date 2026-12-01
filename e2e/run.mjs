@@ -441,12 +441,12 @@ await check('New user signs up with a Gmail address: code emailed, fresh details
   await id('tab-Lakshmi').waitFor();
 });
 
-await check('Add-asset screen: 18 category tiles (incl. Diamonds and Antiques), all exactly the same size', async () => {
+await check('Add-asset screen: 19 category tiles (incl. Diamonds, Antiques and Loans taken), all exactly the same size', async () => {
   await nav('/asset/new');
   const tiles = page.locator('[data-testid^="cat-"]').filter({ visible: true });
   await id('cat-diamond').waitFor();
   const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-  assert(boxes.length === 18, `found ${boxes.length} tiles`);
+  assert(boxes.length === 19, `found ${boxes.length} tiles`);
   const sizes = new Set(boxes.map((b) => b.join('x')));
   assert(sizes.size === 1, `tiles differ in size: ${[...sizes].join(', ')}`);
   const icons = await page.locator('[data-testid^="cat-"] > div:first-child').filter({ visible: true }).evaluateAll((els) => [...new Set(els.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; }))]);
@@ -504,6 +504,7 @@ await check("Any family: 10 languages and the family's own currency", async () =
   await vis(page.getByText('Patrimonio neto', { exact: false })).waitFor();
   await vis(page.getByText('Agente de extractos')).waitFor();
   await id('nav-settings').click();
+  await vis(page.getByTestId('settings-tab-household')).click();
   await vis(page.getByTestId('base-currency').getByText('$ USD', { exact: true })).click();
   await vis(page.getByTestId('go-main-page')).click();
   const usdText = await vis(page.getByTestId('family-total')).innerText();
@@ -511,7 +512,9 @@ await check("Any family: 10 languages and the family's own currency", async () =
   assert(Math.abs(money(usdText) - inr / 84) < 2, `dollar total ${money(usdText)} != ${inr}/84`);
   // Back to English and rupees for the remaining checks.
   await id('nav-settings').click();
+  await vis(page.getByTestId('settings-tab-household')).click();
   await vis(page.getByTestId('base-currency').getByText('₹ INR', { exact: true })).click();
+  await vis(page.getByTestId('settings-tab-you')).click();
   await vis(page.getByText('English', { exact: true })).click();
   await vis(page.getByText('Go back to main page')).waitFor();
   await vis(page.getByTestId('go-main-page')).click();

@@ -31,6 +31,8 @@ writeFileSync(
       orientation: 'portrait',
       background_color: '#F8F3EB',
       theme_color: '#164A32',
+      // On Android, "Share" from Gmail or a bank app can send the statement text straight to the statement agent.
+      share_target: { action: `${base}/statements`, method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
       icons: [
         { src: `${base}/icon-192.png`, sizes: '192x192', type: 'image/png' },
         { src: `${base}/icon-512.png`, sizes: '512x512', type: 'image/png' },

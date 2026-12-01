@@ -72,19 +72,23 @@ describe('Nominee hand-over', () => {
     await expect(buildHandoverPack(svc, 'short')).rejects.toThrow(/8 characters/);
   });
 
-  test('inactivity: admins warned 14 days before, then nominees emailed once; opening the app resets it', async () => {
+  test('inactivity: admins warned 30, 14, 7 and 1 day before, then nominees emailed once; opening the app resets it', async () => {
     const { svc, cloud } = await demoHousehold();
     await svc.setHandover({ nominees: [{ name: 'Suresh', email: 'suresh@example.com' }], inactiveDays: 90, whereKept: 'Godrej almirah' });
     await svc.flushAll();
     cloud.mail.clear();
-    cloud.clock.advance(70 * DAY);
+    cloud.clock.advance(55 * DAY);
     expect((await svc.runInactivityCheck()).kind).toBe('none');
-    cloud.clock.advance(7 * DAY);
+    cloud.clock.advance(7 * DAY); // 62 days idle, 28 left
     expect((await svc.runInactivityCheck()).kind).toBe('warn');
-    expect(cloud.mail.messages.at(-1)!.subject).toMatch(/nominees will be contacted in 13 days/);
+    expect(cloud.mail.messages.at(-1)!.subject).toMatch(/nominees will be contacted in 28 days/);
     expect(cloud.mail.messages.at(-1)!.to).not.toContain('suresh@example.com');
-    expect((await svc.runInactivityCheck()).kind).toBe('none'); // warned once
-    cloud.clock.advance(14 * DAY);
+    expect((await svc.runInactivityCheck()).kind).toBe('none'); // warned once per level
+    cloud.clock.advance(15 * DAY); // 13 left
+    expect(await svc.runInactivityCheck()).toMatchObject({ kind: 'warn', level: 14 });
+    cloud.clock.advance(7 * DAY); // 6 left
+    expect(await svc.runInactivityCheck()).toMatchObject({ kind: 'warn', level: 7 });
+    cloud.clock.advance(6 * DAY); // 0 left
     expect((await svc.runInactivityCheck()).kind).toBe('notify');
     const m = cloud.mail.messages.at(-1)!;
     expect(m.to).toEqual(['suresh@example.com']);
