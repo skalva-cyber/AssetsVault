@@ -10,6 +10,7 @@ import { t } from '../lib/i18n';
 import { connectGmail, disconnectGmail, gmailConfigured, gmailConnection, gmailSource } from '../lib/gmail';
 import { pickDocuments } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
+import { useLocalSearchParams } from 'expo-router';
 
 const STATUS: Record<StatementProposal['status'], { label: string; tone: 'ok' | 'warn' | 'danger' | 'neutral' }> = {
   applied: { label: 'Updated', tone: 'ok' },
@@ -28,7 +29,9 @@ export default function Statements() {
   const st = agentState(svc);
   const [busy, setBusy] = useState(false);
   const [gmail, setGmail] = useState(gmailConnection());
-  const [paste, setPaste] = useState('');
+  const shared = useLocalSearchParams<{ title?: string; text?: string; url?: string }>();
+  // Text shared to the installed app (Android "Share" → AssetsVault) lands in the paste box.
+  const [paste, setPaste] = useState([shared.title, shared.text, shared.url].filter(Boolean).join('\n'));
 
   const run = async (source: MailSource) => {
     setBusy(true);
@@ -108,7 +111,7 @@ export default function Statements() {
       {isAdmin ? (
         <Card>
           <H>Add a statement yourself</H>
-          <T sub>For a password-protected PDF, or a statement from another email account: open it, then upload it or paste its text.</T>
+          <T sub>For a password-protected PDF, or a statement from another email account: open it, then upload it or paste its text. On Android with the app installed, use Share → AssetsVault from the email and the text lands here.</T>
           <Field label="Paste statement text" value={paste} onChange={setPaste} multiline placeholder="e.g. Account ending 5678 … Closing balance: ₹2,26,940.15" testID="statement-paste" />
           <Row wrap>
             <Btn small icon="📋" label="Read pasted text" disabled={!paste.trim()} testID="read-pasted" onPress={async () => { await run({ label: 'Pasted by you', list: async () => [manualMessage({ file: textAttachment('pasted.txt', paste) }, svc.now())] }); setPaste(''); }} />

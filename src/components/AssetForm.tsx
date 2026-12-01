@@ -1,4 +1,4 @@
-import { NO_ACQUISITION } from '../core/categories';
+import { NO_ACQUISITION, NO_NOMINEE } from '../core/categories';
 import { SmartFill } from '../core/smartfill';
 import { tr, trf } from '../lib/i18n';
 import { PickedFile } from '../lib/platform';
@@ -72,10 +72,13 @@ export function CategoryGrid({ onPick, categories }: { onPick: (c: CategoryDef) 
   );
 }
 
-export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile }: { category: CategoryDef; initial?: Asset; defaultOwner?: string; prefill?: SmartFill; sourceFile?: PickedFile }) {
+export function AssetForm({ category, initial: editing, defaultOwner, prefill, sourceFile, copyOf }: { category: CategoryDef; initial?: Asset; defaultOwner?: string; prefill?: SmartFill; sourceFile?: PickedFile; copyOf?: Asset }) {
   const { svc, showToast } = useVault();
   const router = useRouter();
-  const members = svc.activeMembers;
+  // "Add another like this": start from a copy of the last one (new title, no documents).
+  const initial = editing ?? (copyOf ? { ...copyOf, title: '' } : undefined);
+  // A guardian only sees the people they can record assets for (themselves and their children), as in the asset rules.
+  const members = svc.ownerChoices().concat(svc.activeMembers.filter((m) => initial?.owners.some((o) => o.memberId === m.id) && !svc.ownerChoices().some((c) => c.id === m.id)));
   const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '');
   const [owners, setOwners] = useState<Owner[]>(initial?.owners ?? [{ memberId: prefill?.ownerId ?? defaultOwner ?? svc.me!.id, percent: 100 }]);
   const [joint, setJoint] = useState((initial?.owners.length ?? 1) > 1);
@@ -93,7 +96,9 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
   const [subItems, setSubItems] = useState(initial?.subItems ?? []);
   const [linked, setLinked] = useState<string[]>(initial?.linkedAssetIds ?? []);
   const isLoan = category.id.startsWith('loan_');
+  const isDebt = !!category.isLiabilityLike;
   const noAcquisition = NO_ACQUISITION.includes(category.id);
+  const noNominee = NO_NOMINEE.includes(category.id);
   const total = owners.reduce((s, o) => s + (o.percent || 0), 0);
 
   const setOwnerPct = (memberId: string, pct: number | null) => {
@@ -103,7 +108,7 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
     });
   };
 
-  const save = async () => {
+  const save = async (another = false) => {
     const input: AssetInput = {
       categoryId: category.id,
       title,
@@ -122,8 +127,8 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
       subItems,
       linkedAssetIds: linked,
     };
-    if (initial) {
-      await svc.updateAsset(initial.id, input);
+    if (editing) {
+      await svc.updateAsset(editing.id, input);
       showToast('Saved. Family members will be emailed.');
       router.back();
     } else {
@@ -132,8 +137,9 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
         const docType = prefill?.docType && category.docTypes.includes(prefill.docType) ? prefill.docType : category.docTypes[0];
         await svc.addDocument({ parentType: 'asset', parentId: a.id, docType, title: docType, docNumber: prefill?.docNumber, issueDate: prefill?.issueDate, expiryDate: prefill?.expiryDate, fileName: sourceFile.name, mimeType: sourceFile.mimeType, bytes: sourceFile.bytes });
         showToast('Asset added with its document. Family members will be emailed.');
-      } else showToast('Asset added. Now attach its documents.');
-      router.replace({ pathname: '/asset/[id]', params: { id: a.id } });
+      } else showToast(another ? 'Saved. Now the next one.' : 'Asset added. Now attach its documents.');
+      if (another) router.replace({ pathname: '/asset/new', params: { categoryId: category.id, copyFrom: a.id } });
+      else router.replace({ pathname: '/asset/[id]', params: { id: a.id } });
     }
   };
 
@@ -154,7 +160,8 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
           {category.icon} {category.label}
         </H>
         <Field label="Title *" value={title} onChange={setTitle} testID="asset-title" placeholder="A name you will recognise" />
-        {isLoan ? <T sub>Outstanding is calculated automatically: amount lent minus repayments.</T> : <Field label="Current value (estimate)" value={value} onChange={(v) => setValue(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" testID="asset-value" />}
+        {isLoan ? <T sub>Outstanding is calculated automatically: amount lent minus repayments.</T> : <Field label={isDebt ? 'Amount still owed' : 'Current value (estimate)'} value={value} onChange={(v) => setValue(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" testID="asset-value" hint={isDebt ? 'This is subtracted from net worth.' : undefined} />}
+        <ValueHint category={category} fields={fields} onUse={(v) => setValue(String(v))} />
         <Chips label="Currency" options={CURRENCIES.map((x) => ({ id: x, label: x }))} value={currency} onChange={setCurrency} />
       </Card>
       <Card>
@@ -223,6 +230,15 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
           <Btn small kind="secondary" label="+ Add FD / RD" onPress={() => setSubItems([...subItems, { id: uid('sub'), label: 'FD', kind: 'FD', amount: 0 }])} />
         </Card>
       ) : null}
+      {isDebt ? (
+        <Card testID="secured-against">
+          <H>Secured against (optional)</H>
+          <T sub>Link the loan to what it is for, e.g. the home loan to the flat. The asset then shows the loan and your equity.</T>
+          {svc.liveAssets().filter((x) => !svc.isLiability(x) && ['property', 'other', 'valuables'].includes(svc.category(x.categoryId)?.group ?? '')).map((x) => (
+            <Toggle key={x.id} label={x.title} value={linked.includes(x.id)} onChange={(v) => setLinked(v ? [...linked, x.id] : linked.filter((y) => y !== x.id))} testID={`secure-${x.title}`} />
+          ))}
+        </Card>
+      ) : null}
       {category.id === 'locker' ? (
         <Card>
           <H>Contents (linked jewellery & watches)</H>
@@ -231,7 +247,7 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
       ) : null}
       <Card>
         {/* Bank accounts and loans are opened or lent, not bought, inherited or gifted: nominee only (owner's rule). */}
-        <H>{noAcquisition ? 'Nominee' : 'Acquisition & nominee'}</H>
+        <H>{noAcquisition ? (noNominee ? 'Notes' : 'Nominee') : 'Acquisition & nominee'}</H>
         {noAcquisition ? null : (
           <>
             <Chips label="How was it acquired?" options={['Purchased', 'Inherited', 'Gifted'].map((x) => ({ id: x as any, label: x }))} value={acqType} onChange={setAcqType} testID="acq" />
@@ -240,13 +256,30 @@ export function AssetForm({ category, initial, defaultOwner, prefill, sourceFile
             <DateField label="Acquisition date" value={acqDate} onChange={setAcqDate} />
           </>
         )}
-        <Field label="Nominee" value={nominee} onChange={setNominee} testID="asset-nominee" />
+        {noNominee ? null : <Field label="Nominee" value={nominee} onChange={setNominee} testID="asset-nominee" />}
         <Field label="Notes" value={notes} onChange={setNotes} multiline />
         <Field label="Tags (comma separated)" value={tags} onChange={setTags} />
         <Field label="Links (one per line)" value={links} onChange={setLinks} multiline keyboard="url" />
       </Card>
-      <Btn label={initial ? 'Save changes' : 'Save asset'} onPress={save} testID="save-asset" />
+      <Btn label={editing ? 'Save changes' : 'Save asset'} onPress={() => save(false)} testID="save-asset" />
+      {editing || sourceFile ? null : <Btn kind="secondary" icon="➕" label="Save and add another like this" onPress={() => save(true)} testID="save-add-another" />}
     </>
+  );
+}
+
+/** Jewellery and diamonds: "At today's rate: ₹…" from weight, purity and the family's rates. */
+function ValueHint({ category, fields, onUse }: { category: CategoryDef; fields: Record<string, any>; onUse: (v: number) => void }) {
+  const { svc } = useVault();
+  if (!['jewelry', 'diamond', 'tpl_jewellery_stock'].includes(category.id)) return null;
+  const est = svc.estimateValue({ categoryId: category.id, fields } as Asset);
+  if (!est) return <T sub>Tip: add today's gold, silver and diamond rates in Settings, and the value is worked out from the weight.</T>;
+  return (
+    <Row wrap>
+      <T sub raw>
+        ✨ {tr("At today's rate")}: {est.basis} = {Math.round(est.value).toLocaleString('en-IN')}
+      </T>
+      <Btn small kind="ghost" label="Use this value" onPress={() => onUse(est.value)} testID="form-use-estimate" />
+    </Row>
   );
 }
 

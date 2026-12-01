@@ -2,7 +2,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { DocumentList } from '../../components/DocumentList';
-import { Badge, Btn, Card, Chips, DateField, Empty, Field, H, Money, Row, Screen, Spark, T, useGo } from '../../components/ui';
+import { Badge, Btn, Card, Chips, DateField, Empty, Field, H, Money, Row, Screen, Spark, T, useGo, useMoney } from '../../components/ui';
+import { ShareCard } from '../../components/ShareCard';
+import { NO_NOMINEE } from '../../core/categories';
+import { tr } from '../../lib/i18n';
 import { loanInterestAccrued } from '../../core/service';
 import { formatDate, formatDateTime, formatMoney, istDateString, mask } from '../../core/util';
 import { confirmAsync } from '../../lib/platform';
@@ -20,6 +23,12 @@ export default function AssetDetail() {
   const cat = svc.category(a.categoryId)!;
   const canEdit = svc.canEditAsset(a) && !a.deletedAt;
   const isLoan = a.categoryId.startsWith('loan_');
+  const money = useMoney();
+  const debt = svc.isLiability(a);
+  const asOf = svc.valueAsOf(a);
+  const gain = svc.gain(a);
+  const est = svc.estimateValue(a);
+  const loans = svc.loansAgainst(a.id);
   const history = svc.activity.filter((e) => e.entityId === a.id || (e.entityType === 'document' && svc.documents.find((d) => d.id === e.entityId)?.parentId === a.id)).slice(0, 15);
 
   return (
@@ -35,18 +44,57 @@ export default function AssetDetail() {
           {cat.icon} {cat.label}
         </T>
         <T size={22} bold testID="asset-heading">{a.title}</T>
-        <Money value={a.currentValue} currency={a.currency} size={28} bold testID="asset-value-display" />
-        {a.currency !== svc.household?.settings.baseCurrency ? <T sub>≈ {formatMoney(svc.valueInBase(a))}</T> : null}
+        {debt ? <T sub bold>Still owed</T> : null}
+        <Money value={a.currentValue} currency={a.currency} size={28} bold testID="asset-value-display" color={debt ? '#B3261E' : undefined} />
+        {a.currency !== svc.household?.settings.baseCurrency ? <T sub raw>≈ {money(svc.valueInBase(a))}</T> : null}
+        <Row wrap>
+          <T sub testID="value-as-of" raw>
+            {tr('Value as of')} {formatDate(asOf.date.slice(0, 10))}
+            {asOf.days > 0 ? ` (${asOf.days} ${tr('days ago')})` : ''}
+          </T>
+          {canEdit && asOf.days >= 30 ? <Btn small kind="ghost" label="Still right" testID="confirm-value" onPress={async () => { await svc.confirmValue(a.id); showToast('Value date updated'); }} /> : null}
+        </Row>
+        {gain ? (
+          <T bold color={gain.amount >= 0 ? '#1E7B34' : '#B3261E'} testID="asset-gain" raw>
+            {gain.amount >= 0 ? '▲' : '▼'} {money(Math.abs(gain.amount))} ({gain.amount >= 0 ? '+' : ''}
+            {gain.percent}%) {tr('since it was acquired')}
+            {gain.perYear != null ? ` · ${gain.perYear}% ${tr('a year')}` : ''}
+          </T>
+        ) : null}
+        {loans.length ? (
+          <T sub testID="equity" raw>
+            {tr('Loans against it')}: {money(loans.reduce((t, l) => t + svc.valueInBase(l), 0))} · {tr('your equity')} {money(svc.valueInBase(a) - loans.reduce((t, l) => t + svc.valueInBase(l), 0))}
+          </T>
+        ) : null}
         <Row wrap>
           {a.owners.map((o) => (
             <Badge key={o.memberId} label={`${svc.memberName(o.memberId)} ${o.percent}%`} />
           ))}
           {a.acquisitionType ? <Badge label={`${a.acquisitionType}${a.acquiredFrom ? ` from ${a.acquiredFrom}` : ''}`} /> : null}
-          {a.nominee ? <Badge label={`Nominee: ${a.nominee}`} tone="ok" /> : <Badge label="No nominee" tone="warn" />}
+          {NO_NOMINEE.includes(a.categoryId) ? null : a.nominee ? <Badge label={`Nominee: ${a.nominee}`} tone="ok" /> : <Badge label="No nominee" tone="warn" />}
         </Row>
       </Card>
 
-      <DocumentList parentType="asset" parentId={a.id} recommended={cat.recommendedDocs} canEdit={canEdit} />
+      {est && Math.abs(est.value - svc.valueInBase(a)) >= 1 ? (
+        <Card testID="estimate-card">
+          <T bold raw>
+            ✨ {tr("At today's rate")}: {money(est.value)}
+          </T>
+          <T sub raw>{est.basis}</T>
+          {canEdit ? <Btn small kind="secondary" label="Use this value" testID="use-estimate" onPress={async () => { await svc.updateAsset(a.id, { currentValue: est.value }); showToast('Value updated from today’s rate'); }} /> : null}
+        </Card>
+      ) : null}
+
+      {loans.length || (debt && a.linkedAssetIds?.length) ? (
+        <Card testID="linked-loans">
+          <H>{debt ? 'Secured against' : 'Loans against this'}</H>
+          {(debt ? (a.linkedAssetIds ?? []).map((x) => svc.asset(x)).filter(Boolean) : loans).map((x) => (
+            <Btn key={x!.id} kind="ghost" icon={debt ? '🏠' : '🧾'} label={`${x!.title} · ${money(svc.valueInBase(x!))}`} onPress={() => go(`/asset/${x!.id}`)} />
+          ))}
+        </Card>
+      ) : null}
+
+      <DocumentList parentType="asset" parentId={a.id} recommended={cat.recommendedDocs} canEdit={canEdit} notNeeded={svc.notNeededDocs(a)} />
 
       <Card>
         <H>Details</H>
@@ -82,7 +130,7 @@ export default function AssetDetail() {
         </Card>
       ) : null}
 
-      {a.linkedAssetIds?.length ? (
+      {a.linkedAssetIds?.length && !debt ? (
         <Card>
           <H>Locker contents</H>
           {a.linkedAssetIds.map((lid) => {
@@ -129,17 +177,20 @@ export default function AssetDetail() {
         <Card>
           <H>Value history</H>
           <Spark values={a.valueHistory.map((v) => v.value)} />
-          <T sub>
-            {formatDate(a.valueHistory[0].date)}: {formatMoney(a.valueHistory[0].value)} → {formatDate(a.valueHistory.at(-1)!.date)}: {formatMoney(a.valueHistory.at(-1)!.value)}
-          </T>
+          {a.valueHistory.slice(-8).reverse().map((v, i) => (
+            <Row key={v.date + i} style={{ justifyContent: 'space-between' }}>
+              <T sub raw>{formatDate(v.date)}</T>
+              <T raw>{money(v.value, a.currency)}</T>
+            </Row>
+          ))}
         </Card>
       ) : null}
 
       <Card>
         <H>Activity</H>
         {history.map((e) => (
-          <T key={e.id} sub>
-            {formatDateTime(e.at)} · {svc.memberName(e.actorId)} {e.action}ed {e.entityType === 'document' ? `document ${e.entityTitle}` : ''} {e.changes.map((c) => `${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join('; ')}
+          <T key={e.id} sub testID="asset-activity-line" raw>
+            {[formatDateTime(e.at), `${svc.memberName(e.actorId)} ${tr(ACTION_WORD[e.action] ?? e.action)} ${e.entityType === 'document' ? tr('document') : ''} “${e.entityTitle}”`.replace(/\s+/g, ' '), e.changes.map((c) => `${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join('; ')].filter(Boolean).join(' · ')}
           </T>
         ))}
         <T sub>
@@ -147,6 +198,7 @@ export default function AssetDetail() {
         </T>
       </Card>
 
+      {svc.me?.role === 'admin' && !a.deletedAt ? <ShareCard kind="asset" targetId={a.id} title={a.title} /> : null}
       {canEdit && svc.me?.role === 'admin' ? (
         <Card testID="transfer-card">
           <H>Transfer to another member</H>
@@ -195,3 +247,5 @@ export default function AssetDetail() {
     </Screen>
   );
 }
+
+const ACTION_WORD: Record<string, string> = { add: 'added', update: 'updated', delete: 'deleted', restore: 'restored', reassign: 'reassigned', purge: 'purged' };

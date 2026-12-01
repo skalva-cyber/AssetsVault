@@ -22,7 +22,7 @@ for i in $(seq 1 "$RUNS"); do
   if [ $jr -eq 0 ]; then jest="✅ $jl"; else jest="❌ $jl"; ALL_OK=1; fi
   bash supabase/tests/run_rls_tests.sh >>"$LOG" 2>&1; rr=$?
   rp=$(grep -c "NOTICE:  PASS" "$LOG")
-  if [ $rr -eq 0 ] && grep -q "ALL RLS TESTS PASSED" "$LOG"; then rls="✅ $rp/3 suites (21 checks)"; else rls="❌ fail"; ALL_OK=1; fi
+  if [ $rr -eq 0 ] && grep -q "ALL RLS TESTS PASSED" "$LOG"; then rls="✅ $rp/4 suites (26 checks)"; else rls="❌ fail"; ALL_OK=1; fi
   if npx expo export --platform web --output-dir dist >>"$LOG" 2>&1 && node scripts/make-pwa.mjs dist >>"$LOG" 2>&1; then wb="✅ pass"; else wb="❌ fail"; ALL_OK=1; fi
   node e2e/run.mjs >>"$LOG" 2>&1; er=$?
   el=$(grep -E "^E2E:" "$LOG" | tail -1 | sed 's/  (artifacts.*//; s/E2E: //')

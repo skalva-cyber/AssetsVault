@@ -1,3 +1,4 @@
+import { MfaCodeCard } from './Security';
 import { realCodeEmail } from '../lib/codeMail';
 import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -6,11 +7,13 @@ import { seedDemo } from '../core/seed';
 import { Household } from '../core/types';
 import { FONT, SERIF, useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
-import { Btn, Card, Field, H, Row, T, TrText } from './ui';
+import { Btn, Card, Chips, Field, H, Row, T, TrText } from './ui';
 import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage } from '../lib/i18n';
 import { kv } from '../lib/platform';
 import * as IMG from './landingImages';
 import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
+
+const RELATIONS = ['Husband', 'Wife', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 
 export const DEMO = { email: 'ravi@example.com', passphrase: 'demo-family-2026', family: 'Kumar family' };
 
@@ -40,7 +43,8 @@ const isGmail = (e: string) => /@(gmail|googlemail)\.com$/i.test(e.trim());
  */
 export function SignIn() {
   const { rt, svc, onOpened, showToast } = useVault();
-  const [step, setStep] = useState<'landing' | 'start' | 'code' | 'choose' | 'create'>('landing');
+  const [step, setStep] = useState<'landing' | 'start' | 'code' | 'mfa' | 'choose' | 'create'>('landing');
+  const [factorId, setFactorId] = useState('');
   const [via, setVia] = useState<'email' | 'gmail'>('email');
   const [email, setEmail] = useState('');
   const [gmail, setGmail] = useState('');
@@ -65,6 +69,17 @@ export function SignIn() {
     void realCodeEmail().then(setRealMail);
   }, []);
 
+  /** After the email (or Google) sign-in: ask for the authenticator-app code if this person turned it on. */
+  const afterSignIn = async () => {
+    const st = await rt?.backend.mfaStatus?.().catch(() => null);
+    if (st?.needsCode && st.factorId) {
+      setFactorId(st.factorId);
+      setStep('mfa');
+      return;
+    }
+    await afterVerified(await rt!.backend.myHouseholds());
+  };
+
   /** After the email is verified: open the family vault, or ask for details to create one. */
   const afterVerified = async (hs: Household[]) => {
     setHouseholds(hs);
@@ -81,7 +96,7 @@ export function SignIn() {
     if (rt?.mode === 'supabase' && u) {
       setEmail(u.email);
       setVia('gmail');
-      void rt!.backend.myHouseholds().then(afterVerified).catch((e: Error) => showToast(e.message));
+      void afterSignIn().catch((e: Error) => showToast(e.message));
     }
   }, [rt]);
 
@@ -135,7 +150,7 @@ export function SignIn() {
                     if (u) {
                       setEmail(u.email);
                       setVia('gmail');
-                      await afterVerified(await rt!.backend.myHouseholds());
+                      await afterSignIn();
                     }
                   }}
                 />
@@ -173,14 +188,15 @@ export function SignIn() {
             testID="verify-code"
             label="Verify and continue"
             onPress={async () => {
-              const hs = await svc.verifyOtp(email, code);
-              await afterVerified(hs);
+              await svc.verifyOtp(email, code);
+              await afterSignIn();
             }}
           />
           <Btn kind="ghost" label="Send a new code" onPress={() => sendCode(via)} />
           <Btn kind="ghost" label="Use a different email" onPress={() => setStep('start')} />
         </Card>
       )}
+      {step === 'mfa' && <MfaCodeCard factorId={factorId} onDone={async () => afterVerified(await rt!.backend.myHouseholds())} />}
       {step === 'choose' && (
         <>
           {households.map((h) => (
@@ -207,7 +223,7 @@ export function SignIn() {
             {via === 'gmail' ? 'Signed in with your Gmail account' : 'Email verified'}: {email.trim().toLowerCase()}. Fill in your details to finish.
           </T>
           <Field label="Your full name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testID="your-name" />
-          <Field label="Relation in the family (e.g. Husband, Wife)" value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} testID="your-relation" />
+          <Chips label="Relation" options={['Self', ...RELATIONS].map((r) => ({ id: r, label: r }))} value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} testID="your-relation" />
           <Field label="Mobile (optional)" value={form.mobile} onChange={(v) => setForm({ ...form, mobile: v })} keyboard="phone-pad" />
           <Field label="Family name" value={form.family} onChange={(v) => setForm({ ...form, family: v })} testID="family-name" placeholder="e.g. Kumar family" />
           <Btn
@@ -244,8 +260,8 @@ function catLabel(id: string) {
 
 const GROUPS: { title: string; image: string; ids: string[]; docs: string }[] = [
   { title: 'Real Estate & Land', image: IMG.land, ids: ['land', 'agri_land', 'apartment', 'house'], docs: 'Sale deed · Encumbrance · Patta' },
-  { title: 'Valuables & Heirlooms', image: IMG.valuables, ids: ['jewelry', 'diamond', 'watch', 'locker', 'cash'], docs: 'Hallmark · Diamond certificate · Invoice · Locker agreement' },
-  { title: 'Banking & Investments', image: IMG.banking, ids: ['bank', 'demat', 'loan_individual', 'loan_company'], docs: 'Passbook · CML · Promissory note' },
+  { title: 'Valuables & Heirlooms', image: IMG.valuables, ids: ['jewelry', 'diamond', 'antique', 'watch', 'locker', 'cash'], docs: 'Hallmark · Diamond certificate · Invoice · Locker agreement' },
+  { title: 'Banking & Investments', image: IMG.banking, ids: ['bank', 'demat', 'loan_individual', 'loan_company', 'liability'], docs: 'Passbook · CML · Promissory note · Loan sanction letter' },
   { title: 'Mobility & Protection', image: IMG.mobility, ids: ['vehicle', 'term_insurance', 'life_insurance', 'accident_insurance'], docs: 'RC · Policy document · PUC' },
 ];
 

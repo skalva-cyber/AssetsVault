@@ -22,6 +22,8 @@ export default function EditMember() {
     pan: m?.pan ?? '',
     aadhaar: m?.aadhaar ?? '',
   });
+  if (!isAdmin && (!m || m.id !== svc.me?.id))
+    return <Screen title={m ? `Edit ${m.name}` : 'Add family member'}><T>{m ? 'You can only edit your own profile' : 'Only the head of the household can set this up.'}</T></Screen>;
   return (
     <Screen title={m ? `Edit ${m.name}` : 'Add family member'}>
       <Card>
@@ -41,11 +43,15 @@ export default function EditMember() {
           />
         ) : null}
         <DateField label="Date of birth" value={f.dob} onChange={(v) => setF({ ...f, dob: v })} />
-        <Field label={f.role === 'minor' ? 'Email (optional – alerts go to parents if blank)' : 'Email * (for sign-in and alerts)'} value={f.email} onChange={(v) => setF({ ...f, email: v })} keyboard="email-address" testID="member-email" />
+        {isAdmin || !m ? (
+          <Field label={f.role === 'minor' ? 'Email (optional – alerts go to parents if blank)' : 'Email * (for sign-in and alerts)'} value={f.email} onChange={(v) => setF({ ...f, email: v })} keyboard="email-address" testID="member-email" />
+        ) : (
+          <T sub>Email: {f.email || '—'} (your sign-in email; ask a household admin to change it)</T>
+        )}
         <Field label="Mobile" value={f.mobile} onChange={(v) => setF({ ...f, mobile: v })} keyboard="phone-pad" />
         <Field label="PAN (optional, shown masked)" value={f.pan} onChange={(v) => setF({ ...f, pan: v.toUpperCase() })} />
         <Field label="Aadhaar (optional, shown masked)" value={f.aadhaar} onChange={(v) => setF({ ...f, aadhaar: v.replace(/\D/g, '') })} keyboard="numeric" />
-        {!m ? <T sub>Adding a member creates their tab immediately and everyone is emailed. Adults and admins sign in with this email and the family passphrase.</T> : null}
+        {!m ? <T sub>Adding a member creates their tab immediately and everyone is emailed. Adults and admins sign in with this email: a 6-digit code is sent to it each time, or they can use Google.</T> : null}
       </Card>
       <Btn
         label={m ? 'Save' : 'Add member'}

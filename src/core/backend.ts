@@ -4,6 +4,7 @@
 //  - SupabaseBackend (src/backend/supabase.ts): the real cloud backend, enabled by config.
 import { hashSecret, newSalt } from './crypto';
 import { Household } from './types';
+import { newTotpSecret, totpUri, verifyTotp } from './totp';
 import { randomBytes, uid } from './util';
 
 export type Table =
@@ -23,6 +24,25 @@ export interface AuthUser {
   userId: string;
   email: string;
   token: string;
+  /** Assurance level of this sign-in: aal2 once the authenticator-app code was checked too. */
+  aal?: 'aal1' | 'aal2';
+}
+
+/** Optional 2-step sign-in with an authenticator app (TOTP). */
+export interface MfaStatus {
+  /** A verified authenticator app is set up for this account. */
+  enabled: boolean;
+  factorId?: string;
+  /** Signed in with the email code only, but the account needs the app code too. */
+  needsCode: boolean;
+}
+
+export interface MfaEnrollment {
+  factorId: string;
+  secret: string;
+  uri: string;
+  /** QR code image (SVG data URL) when the server provides one. */
+  qr?: string;
 }
 
 export interface Row {
@@ -42,6 +62,15 @@ export interface Backend {
   googleAvailable?(): Promise<boolean>;
   signOut(): Promise<void>;
   currentUser(): AuthUser | null;
+
+  /** 2-step sign-in (authenticator app). */
+  mfaStatus?(): Promise<MfaStatus>;
+  mfaEnroll?(): Promise<MfaEnrollment>;
+  /** Checks an app code: confirms a new enrollment, or completes sign-in for an enrolled account. */
+  mfaVerify?(factorId: string, code: string): Promise<void>;
+  mfaRemove?(factorId: string): Promise<void>;
+  /** Signs this account out everywhere else. */
+  signOutOthers?(): Promise<void>;
 
   /** Creates the household, grants the signed-in user access and stores them as the first admin. */
   createHousehold(h: Household, admin: Row): Promise<void>;
@@ -95,6 +124,7 @@ export class MemoryBlobStore implements BlobStore {
 
 interface MemoryState {
   users: Record<string, string>; // email -> userId
+  mfa?: Record<string, { factorId: string; secret: string; verified: boolean }>; // email -> authenticator app
   households: Record<string, Household>;
   access: Record<string, string[]>; // householdId -> emails
   tables: Record<string, Record<string, Row>>; // table -> id -> row
@@ -175,8 +205,50 @@ export class MemoryBackend implements Backend {
       this.state.users[e] = userId;
       this.persist();
     }
-    this.user = { userId, email: e, token: uid('tok') };
+    this.user = { userId, email: e, token: uid('tok'), aal: 'aal1' };
     return this.user;
+  }
+
+  // ---------- 2-step sign-in (TOTP) ----------
+  async mfaStatus() {
+    const u = this.requireUser();
+    const f = this.state.mfa?.[u.email];
+    const enabled = !!f?.verified;
+    return { enabled, factorId: f?.factorId, needsCode: enabled && u.aal !== 'aal2' };
+  }
+
+  async mfaEnroll() {
+    const u = this.requireUser();
+    const cur = this.state.mfa?.[u.email];
+    if (cur?.verified && u.aal !== 'aal2') throw new AccessDenied('Enter your app code first');
+    const secret = newTotpSecret();
+    const factorId = uid('mfa');
+    (this.state.mfa ??= {})[u.email] = { factorId, secret, verified: false };
+    this.persist();
+    return { factorId, secret, uri: totpUri(secret, u.email) };
+  }
+
+  async mfaVerify(factorId: string, code: string) {
+    const u = this.requireUser();
+    const f = this.state.mfa?.[u.email];
+    if (!f || f.factorId !== factorId) throw new AccessDenied('Set up the authenticator app again');
+    if (!verifyTotp(f.secret, code, this.now())) throw new AccessDenied('That code is not right. Use the newest code in your app.');
+    f.verified = true;
+    this.user = { ...u, aal: 'aal2' };
+    this.persist();
+  }
+
+  async mfaRemove(factorId: string) {
+    const u = this.requireUser();
+    const f = this.state.mfa?.[u.email];
+    if (!f || f.factorId !== factorId) return;
+    if (f.verified && u.aal !== 'aal2') throw new AccessDenied('Enter your app code first');
+    delete this.state.mfa![u.email];
+    this.persist();
+  }
+
+  async signOutOthers() {
+    this.requireUser();
   }
 
   /** Restores a previously verified session (device keeps the token in secure storage). */
@@ -204,8 +276,15 @@ export class MemoryBackend implements Backend {
     return (this.state.access[householdId] ?? []).includes(e);
   }
 
+  /** Like the server: an account with an authenticator app needs the app code in this sign-in. */
+  private mfaBlocked() {
+    const u = this.user;
+    return !!u && !!this.state.mfa?.[u.email]?.verified && u.aal !== 'aal2';
+  }
+
   private requireAccess(householdId: string) {
     this.requireUser();
+    if (this.mfaBlocked()) throw new AccessDenied('Enter the code from your authenticator app');
     if (!this.canAccess(householdId)) throw new AccessDenied('This household is not yours');
   }
 
@@ -227,6 +306,7 @@ export class MemoryBackend implements Backend {
 
   async myHouseholds() {
     const u = this.requireUser();
+    if (this.mfaBlocked()) return [];
     return Object.values(this.state.households)
       .filter((h) => this.canAccess(h.id, u.email))
       .map((h) => JSON.parse(JSON.stringify(h)));
@@ -250,7 +330,7 @@ export class MemoryBackend implements Backend {
   async list<T extends Row>(table: Table, householdId: string): Promise<T[]> {
     this.requireUser();
     // RLS: rows of other households are simply invisible.
-    if (!this.canAccess(householdId)) return [];
+    if (!this.canAccess(householdId) || this.mfaBlocked()) return [];
     return Object.values(this.state.tables[table])
       .filter((r) => r.householdId === householdId)
       .map((r) => JSON.parse(JSON.stringify(r)) as T);

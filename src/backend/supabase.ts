@@ -52,6 +52,41 @@ export class SupabaseBackend implements Backend {
     return this.user;
   }
 
+  // ---------- 2-step sign-in (Supabase Auth TOTP factors) ----------
+  async mfaStatus() {
+    const { data: f } = await this.client.auth.mfa.listFactors();
+    const verified = (f?.totp ?? []).find((x: any) => x.status === 'verified');
+    const { data: lvl } = await this.client.auth.mfa.getAuthenticatorAssuranceLevel();
+    return { enabled: !!verified, factorId: verified?.id, needsCode: !!verified && lvl?.nextLevel === 'aal2' && lvl?.currentLevel !== 'aal2' };
+  }
+
+  async mfaEnroll() {
+    // Unfinished set-ups would block a new one with the same name.
+    const { data: f } = await this.client.auth.mfa.listFactors();
+    for (const x of (f?.all ?? []) as any[]) if (x.status !== 'verified') await this.client.auth.mfa.unenroll({ factorId: x.id });
+    const { data, error } = await this.client.auth.mfa.enroll({ factorType: 'totp', friendlyName: `AssetsVault ${new Date().toISOString().slice(0, 10)}` });
+    if (error || !data) throw new Error(error?.message ?? 'Could not start the set-up');
+    const qr = String((data as any).totp?.qr_code ?? '');
+    return { factorId: data.id, secret: (data as any).totp.secret, uri: (data as any).totp.uri, qr: qr.startsWith('data:') ? qr : qr ? `data:image/svg+xml;utf-8,${encodeURIComponent(qr)}` : undefined };
+  }
+
+  async mfaVerify(factorId: string, code: string) {
+    const { error } = await this.client.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\s/g, '') });
+    if (error) throw new Error(/invalid|expired/i.test(error.message) ? 'That code is not right. Use the newest code in your app.' : error.message);
+    const { data } = await this.client.auth.getSession();
+    if (data.session && this.user) this.user = { ...this.user, token: data.session.access_token, aal: 'aal2' };
+  }
+
+  async mfaRemove(factorId: string) {
+    const { error } = await this.client.auth.mfa.unenroll({ factorId });
+    if (error) throw new Error(error.message);
+  }
+
+  async signOutOthers() {
+    const { error } = await this.client.auth.signOut({ scope: 'others' });
+    if (error) throw new Error(error.message);
+  }
+
   /** True only when the Google provider is switched on in Supabase (Auth > Providers). */
   async googleAvailable(): Promise<boolean> {
     try {
@@ -114,7 +149,11 @@ export class SupabaseBackend implements Backend {
   }
 
   async grantAccess(householdId: string, email: string) {
-    const { error } = await this.client.from('household_access').upsert({ household_id: householdId, email: email.trim().toLowerCase() });
+    // ON CONFLICT DO NOTHING: re-granting an address that already has access must not need an UPDATE
+    // (household_access has no update policy, so a plain upsert failed with "violates row-level security").
+    const { error } = await this.client
+      .from('household_access')
+      .upsert({ household_id: householdId, email: email.trim().toLowerCase() }, { onConflict: 'household_id,email', ignoreDuplicates: true });
     if (error) throw new Error(error.message);
   }
 
@@ -140,6 +179,23 @@ export class SupabaseBackend implements Backend {
 
   async upsertMany(table: Table, rows: Row[]) {
     if (!rows.length) return;
+    if (table === 'members') {
+      // Only admins may INSERT members, and an upsert is checked as an insert too. So a member editing their
+      // own profile (or saving their device list) failed. Existing members are saved with a plain UPDATE.
+      const fresh: Row[] = [];
+      for (const r of rows) {
+        const { data, error } = await this.client
+          .from('members')
+          .update({ data: r, updated_at: new Date().toISOString() })
+          .eq('id', r.id)
+          .eq('household_id', r.householdId)
+          .select('id');
+        if (error) throw new Error(error.message);
+        if (!data?.length) fresh.push(r);
+      }
+      rows = fresh;
+      if (!rows.length) return;
+    }
     const { error } = await this.client.from(SNAKE[table]).upsert(rows.map((r) => ({ id: r.id, household_id: r.householdId, data: r, updated_at: new Date().toISOString() })));
     if (error) throw new Error(error.message);
   }

@@ -1,0 +1,79 @@
+# Keeps the Supabase free-plan project awake.
+# Supabase pauses a free project after 7 days with no activity. This job makes one
+# real database read through the REST API every 3 days (RLS returns an empty list
+# for the anonymous key, so no family data is ever read).
+#
+# Needs (repo Settings > Secrets and variables > Actions):
+#   Secret   SUPABASE_ANON_KEY  the project's anon / publishable key
+#   Variable SUPABASE_URL       optional, defaults to the AssetsVault project URL
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 6 */3 * *'   # 06:17 UTC on days 1, 4, 7, ... of each month
+  workflow_dispatch:
+
+permissions:
+  actions: write   # lets the job keep its own schedule switched on (see last step)
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one row through the Supabase REST API
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://wajgowyatryljzosdgts.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Secret SUPABASE_ANON_KEY is missing. Add it in repo Settings > Secrets and variables > Actions > New repository secret."
+            exit 1
+          fi
+          # Trim stray spaces, newlines or quotes left over from pasting.
+          key=$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '[:space:]"'"'")
+          echo "::add-mask::$key"
+          url="${SUPABASE_URL%/}/rest/v1/households?select=id&limit=1"
+          # A legacy anon key is a JWT (starts with eyJ) and goes in both headers.
+          # A new publishable key (sb_publishable_...) goes only in apikey; sending it
+          # as a Bearer token makes Supabase answer 401.
+          case "$key" in
+            eyJ*) echo "Key type: legacy anon JWT"; auth=(-H "Authorization: Bearer $key") ;;
+            sb_publishable_*) echo "Key type: publishable"; auth=() ;;
+            sb_secret_*) echo "::error::This is a secret key. Use the anon / publishable key instead."; exit 1 ;;
+            *) echo "::warning::Key does not look like a Supabase anon or publishable key."; auth=() ;;
+          esac
+          # 1) Database: a real query reaches Postgres. Row Level Security and table
+          #    grants keep the anonymous key out of family data, so the database may
+          #    answer "permission denied" (42501). That still proves it is awake.
+          code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
+            -H "apikey: $key" "${auth[@]}" "$url")
+          echo "Database query answered HTTP $code"
+          if [ "$code" = "200" ] || grep -q '"42501"' body.txt; then
+            echo "Database is awake (query reached Postgres)."
+          else
+            echo "Supabase said: $(head -c 300 body.txt)"
+            rm -f body.txt
+            echo "::error::Database query got HTTP $code. If the project is paused, restore it from the Supabase dashboard."
+            exit 1
+          fi
+          rm -f body.txt
+          # 2) Auth service: must answer HTTP 200.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            -H "apikey: $key" "${SUPABASE_URL%/}/auth/v1/settings")
+          echo "Auth settings answered HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::Supabase keep-alive got HTTP $code (expected 200). If the project is paused, restore it from the Supabase dashboard."
+            exit 1
+          fi
+          echo "Supabase keep-alive OK: HTTP 200"
+
+      - name: Keep the scheduled workflows switched on
+        # GitHub switches off scheduled workflows in a repo with no commits for 60 days.
+        # Re-enabling them through the API resets that clock.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in supabase-keepalive.yml supabase-reminder.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" >/dev/null 2>&1 \
+              && echo "Kept $wf switched on" || echo "Could not re-enable $wf (not fatal)"
+          done

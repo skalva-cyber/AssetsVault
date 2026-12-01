@@ -3,6 +3,7 @@
 //    It opens in any browser, on any computer, without the app or an internet connection.
 // 2. An inactivity check: if no admin opens AssetsVault for N days, admins are warned 14 days before,
 //    then the nominees are emailed how to get the pack and where the originals are kept.
+import { ALLOCATION_GROUPS } from './categories';
 import { encryptBytes, deriveKey, newSalt } from './crypto';
 import type { VaultService } from './service';
 import { formatDate, formatMoneyAscii, toBase64, utf8Encode } from './util';
@@ -12,6 +13,8 @@ export interface Nominee {
   email: string;
   relation?: string;
   phone?: string;
+  /** What this nominee may see in their own pack: allocation groups (property, valuables...). Empty = everything. */
+  scope?: string[];
 }
 
 export interface HandoverSettings {
@@ -26,20 +29,38 @@ export interface HandoverSettings {
   warnedAt?: string;
   notifiedAt?: string;
   packCreatedAt?: string;
+  /** Days-left level of the last warning sent (30, 14, 7 or 1). */
+  warnedLevel?: number;
+  /** "Pause while travelling": no warnings or nominee emails until this date. */
+  pausedUntil?: string;
 }
 
-export const WARN_DAYS_BEFORE = 14;
+/** Admins are warned 30, 14, 7 and 1 day before the nominees are told. */
+export const WARN_STEPS = [30, 14, 7, 1];
+export const WARN_DAYS_BEFORE = WARN_STEPS[0];
 export const PACK_ITERATIONS = 200_000;
 
-export type InactivityStep = { kind: 'none' } | { kind: 'warn'; daysLeft: number; daysIdle: number } | { kind: 'notify'; daysIdle: number };
+export type InactivityStep = { kind: 'none' } | { kind: 'warn'; daysLeft: number; daysIdle: number; level: number } | { kind: 'notify'; daysIdle: number };
 
-/** Pure rule shared by the app and the server cron (supabase/functions/inactivity-check). */
+/**
+ * Pure rule shared by the app and the server cron (supabase/functions/inactivity-check).
+ * Escalating check-ins: admins are warned 30, 14, 7 and 1 day before, once per level, then nominees are told once.
+ * While paused (travelling) nothing is sent, and the days away do not count.
+ */
 export function inactivityStep(h: HandoverSettings | undefined, now: Date): InactivityStep {
   if (!h || !h.inactiveDays || !h.nominees.length || !h.lastActiveAt) return { kind: 'none' };
-  const daysIdle = Math.floor((now.getTime() - new Date(h.lastActiveAt).getTime()) / 86_400_000);
+  if (h.pausedUntil && h.pausedUntil > now.toISOString()) return { kind: 'none' };
+  // Time spent paused does not count as inactivity.
+  const from = h.pausedUntil && h.pausedUntil > h.lastActiveAt ? h.pausedUntil : h.lastActiveAt;
+  const daysIdle = Math.floor((now.getTime() - new Date(from).getTime()) / 86_400_000);
   if (daysIdle >= h.inactiveDays) return h.notifiedAt && h.notifiedAt > h.lastActiveAt ? { kind: 'none' } : { kind: 'notify', daysIdle };
-  if (daysIdle >= h.inactiveDays - WARN_DAYS_BEFORE) return h.warnedAt && h.warnedAt > h.lastActiveAt ? { kind: 'none' } : { kind: 'warn', daysLeft: h.inactiveDays - daysIdle, daysIdle };
-  return { kind: 'none' };
+  const daysLeft = h.inactiveDays - daysIdle;
+  const levels = WARN_STEPS.filter((s) => s < h.inactiveDays && daysLeft <= s);
+  if (!levels.length) return { kind: 'none' };
+  const level = Math.min(...levels);
+  const warnedSince = h.warnedAt && h.warnedAt > h.lastActiveAt ? h.warnedLevel ?? WARN_STEPS[0] : null;
+  if (warnedSince != null && warnedSince <= level) return { kind: 'none' };
+  return { kind: 'warn', daysLeft, daysIdle, level };
 }
 
 export function nomineeEmail(familyName: string, adminNames: string, h: HandoverSettings, daysIdle: number) {
@@ -69,11 +90,18 @@ export function adminWarningEmail(familyName: string, h: HandoverSettings, daysL
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** Everything the nominee needs, in plain data (the pack's encrypted content). */
-export async function handoverData(svc: VaultService, opts: { includeFiles?: boolean } = {}) {
+export async function handoverData(svc: VaultService, opts: { includeFiles?: boolean; nominee?: Nominee } = {}) {
   const h = svc.household!;
   const hs = h.settings.handover;
   const members = svc.activeMembers.map((m) => ({ name: m.name, relation: m.relation, email: m.email ?? '', mobile: m.mobile ?? '' }));
-  const assets = svc.liveAssets().map((a) => {
+  // Per-nominee scope: e.g. one child sees only the property.
+  const scope = opts.nominee?.scope?.length ? new Set(opts.nominee.scope) : null;
+  const inScope = (categoryId: string) => {
+    if (!scope) return true;
+    const g = svc.category(categoryId)?.group ?? 'other';
+    return ALLOCATION_GROUPS.some((x) => scope.has(x.id) && x.groups.includes(g)) || (scope.has('debts') && g === 'liabilities');
+  };
+  const assets = svc.liveAssets().filter((a) => inScope(a.categoryId)).map((a) => {
     const cat = svc.category(a.categoryId);
     const details = (cat?.fields ?? [])
       .filter((f) => a.fields[f.key] != null && a.fields[f.key] !== '' && f.type !== 'file')
@@ -83,14 +111,14 @@ export async function handoverData(svc: VaultService, opts: { includeFiles?: boo
       icon: cat?.icon ?? '',
       title: a.title,
       owners: svc.ownersText(a.owners),
-      value: formatMoneyAscii(svc.valueInBase(a)),
+      value: (svc.isLiability(a) ? '-' : '') + formatMoneyAscii(svc.valueInBase(a)),
       nominee: a.nominee ?? '',
       notes: a.notes ?? '',
       details,
       documents: svc.documentsFor('asset', a.id).map((d) => ({ id: d.id, title: d.title, type: d.docType, fileName: d.fileName, mimeType: d.mimeType })),
     };
   });
-  const ids = svc.identities.filter((i) => !i.deletedAt).map((i) => ({ member: svc.memberName(i.memberId), kind: i.kind === 'passport' ? 'Passport' : 'Driving licence', number: i.number, expiry: i.expiryDate ? formatDate(i.expiryDate) : '' }));
+  const ids = (scope ? [] : svc.identities.filter((i) => !i.deletedAt)).map((i) => ({ member: svc.memberName(i.memberId), kind: i.kind === 'passport' ? 'Passport' : 'Driving licence', number: i.number, expiry: i.expiryDate ? formatDate(i.expiryDate) : '' }));
   const files: Record<string, string> = {};
   if (opts.includeFiles) for (const a of assets) for (const d of a.documents) files[d.id] = toBase64((await svc.openDocument(d.id)).bytes);
   return {
@@ -100,7 +128,8 @@ export async function handoverData(svc: VaultService, opts: { includeFiles?: boo
     note: hs?.note ?? '',
     whereKept: hs?.whereKept ?? '',
     nominees: hs?.nominees ?? [],
-    total: formatMoneyAscii(svc.netWorth()),
+    preparedFor: opts.nominee?.name ?? '',
+    total: scope ? formatMoneyAscii(svc.liveAssets().filter((a) => inScope(a.categoryId)).reduce((s, a) => s + svc.signedValue(a), 0)) : formatMoneyAscii(svc.netWorth()),
     members,
     assets,
     identities: ids,
@@ -112,7 +141,7 @@ export async function handoverData(svc: VaultService, opts: { includeFiles?: boo
  * The sealed pack: a single HTML page. Its content is AES-256-GCM encrypted with a key derived from the passphrase
  * (PBKDF2-SHA256, 200,000 rounds); the page decrypts it in the browser with the standard Web Crypto API.
  */
-export async function buildHandoverPack(svc: VaultService, passphrase: string, opts: { includeFiles?: boolean; iterations?: number } = {}): Promise<string> {
+export async function buildHandoverPack(svc: VaultService, passphrase: string, opts: { includeFiles?: boolean; iterations?: number; nominee?: Nominee } = {}): Promise<string> {
   if (svc.me?.role !== 'admin') throw new Error('Only the head of household (an admin) can make the hand-over pack');
   if (passphrase.trim().length < 8) throw new Error('Use a pack passphrase of at least 8 characters');
   const data = await handoverData(svc, opts);
@@ -153,7 +182,7 @@ show(JSON.parse(new TextDecoder().decode(plain)));document.getElementById('unloc
 catch(err){m.textContent='That passphrase did not open the pack. Check it and try again.';}}
 function show(d){let h='';
 if(d.note)h+='<div class="card"><h2>A note from the family</h2><p>'+e(d.note).replace(/\\n/g,'<br>')+'</p></div>';
-h+='<div class="card"><h2>Where things are kept</h2><p>'+e(d.whereKept||'Not written down.')+'</p><p class="sub">Prepared by '+e(d.createdBy)+' on '+e(d.createdAt.slice(0,10))+'. Family total at that time: <b>'+e(d.total)+'</b></p></div>';
+h+='<div class="card"><h2>Where things are kept</h2><p>'+e(d.whereKept||'Not written down.')+'</p><p class="sub">Prepared by '+e(d.createdBy)+(d.preparedFor?' for '+e(d.preparedFor):'')+' on '+e(d.createdAt.slice(0,10))+'. Total at that time: <b>'+e(d.total)+'</b></p></div>';
 h+='<div class="card"><h2>Family members</h2><table>'+d.members.map(m=>'<tr><td>'+e(m.name)+'</td><td>'+e(m.relation)+'</td><td>'+e(m.email)+'</td><td>'+e(m.mobile)+'</td></tr>').join('')+'</table></div>';
 const groups={};d.assets.forEach(a=>(groups[a.category]=groups[a.category]||[]).push(a));
 h+='<h2>Everything the family owns ('+d.assets.length+')</h2>';
