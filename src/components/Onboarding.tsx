@@ -258,8 +258,8 @@ function catLabel(id: string) {
 
 const GROUPS: { title: string; image: string; ids: string[]; docs: string }[] = [
   { title: 'Real Estate & Land', image: IMG.land, ids: ['land', 'agri_land', 'apartment', 'house'], docs: 'Sale deed · Encumbrance · Patta' },
-  { title: 'Valuables & Heirlooms', image: IMG.valuables, ids: ['jewelry', 'diamond', 'watch', 'locker', 'cash'], docs: 'Hallmark · Diamond certificate · Invoice · Locker agreement' },
-  { title: 'Banking & Investments', image: IMG.banking, ids: ['bank', 'demat', 'loan_individual', 'loan_company'], docs: 'Passbook · CML · Promissory note' },
+  { title: 'Valuables & Heirlooms', image: IMG.valuables, ids: ['jewelry', 'diamond', 'antique', 'watch', 'locker', 'cash'], docs: 'Hallmark · Diamond certificate · Invoice · Locker agreement' },
+  { title: 'Banking & Investments', image: IMG.banking, ids: ['bank', 'demat', 'loan_individual', 'loan_company', 'liability'], docs: 'Passbook · CML · Promissory note · Loan sanction letter' },
   { title: 'Mobility & Protection', image: IMG.mobility, ids: ['vehicle', 'term_insurance', 'life_insurance', 'accident_insurance'], docs: 'RC · Policy document · PUC' },
 ];
 
