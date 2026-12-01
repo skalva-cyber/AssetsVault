@@ -147,7 +147,7 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
    ```
 5. Build phones apps with EAS: `npx eas build -p android` / `-p ios`.
 6. Keep the free Supabase project awake (it pauses after 7 days with no activity). Two GitHub Actions do this:
-   - `.github/workflows/supabase-keepalive.yml` reads one row through the REST API every 3 days (the anonymous key sees no family data) and fails if the answer is not HTTP 200. It also keeps both scheduled workflows switched on, since GitHub turns off schedules in a repo with no commits for 60 days.
+   - `.github/workflows/supabase-keepalive.yml` runs one database query through the REST API every 3 days (the anonymous key is refused family data, which still wakes the database), then checks the auth service answers HTTP 200. It also keeps both scheduled workflows switched on, since GitHub turns off schedules in a repo with no commits for 60 days.
    - `.github/workflows/supabase-reminder.yml` emails a plain reminder every 6 days, through Brevo, to check the Supabase dashboard and the keep-alive run.
    - Add these in repo Settings > Secrets and variables > Actions > New repository secret: `SUPABASE_ANON_KEY` (same as `EXPO_PUBLIC_SUPABASE_ANON_KEY`), `BREVO_API_KEY` (same as in Vercel) and `REMINDER_EMAIL` (a sender verified in Brevo, used as sender and recipient). Optional variable `SUPABASE_URL` for a different project.
 
