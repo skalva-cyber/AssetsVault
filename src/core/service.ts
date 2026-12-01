@@ -545,6 +545,13 @@ export class VaultService {
     return this.activeMembers.filter((m) => ids.has(m.id));
   }
 
+  /** Members the current user may record as an asset's owner: everyone for admins; otherwise themselves and the minors they are guardian of. */
+  ownerChoices(): Member[] {
+    const me = this.requireOpen();
+    if (me.role === 'admin') return this.activeMembers;
+    return this.activeMembers.filter((m) => m.id === me.id || m.guardianIds?.includes(me.id));
+  }
+
   member(id: string) {
     return this.members.find((m) => m.id === id);
   }

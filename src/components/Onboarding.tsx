@@ -7,11 +7,13 @@ import { seedDemo } from '../core/seed';
 import { Household } from '../core/types';
 import { FONT, SERIF, useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
-import { Btn, Card, Field, H, Row, T, TrText } from './ui';
+import { Btn, Card, Chips, Field, H, Row, T, TrText } from './ui';
 import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage } from '../lib/i18n';
 import { kv } from '../lib/platform';
 import * as IMG from './landingImages';
 import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
+
+const RELATIONS = ['Husband', 'Wife', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 
 export const DEMO = { email: 'ravi@example.com', passphrase: 'demo-family-2026', family: 'Kumar family' };
 
@@ -221,7 +223,7 @@ export function SignIn() {
             {via === 'gmail' ? 'Signed in with your Gmail account' : 'Email verified'}: {email.trim().toLowerCase()}. Fill in your details to finish.
           </T>
           <Field label="Your full name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} testID="your-name" />
-          <Field label="Relation in the family (e.g. Husband, Wife)" value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} testID="your-relation" />
+          <Chips label="Relation" options={['Self', ...RELATIONS].map((r) => ({ id: r, label: r }))} value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} testID="your-relation" />
           <Field label="Mobile (optional)" value={form.mobile} onChange={(v) => setForm({ ...form, mobile: v })} keyboard="phone-pad" />
           <Field label="Family name" value={form.family} onChange={(v) => setForm({ ...form, family: v })} testID="family-name" placeholder="e.g. Kumar family" />
           <Btn

@@ -427,7 +427,7 @@ await check('New user signs up with a Gmail address: code emailed, fresh details
   await id('verify-code').click();
   await page.getByText('Signed in with your Gmail account').waitFor({ timeout: 15000 });
   await id('your-name').fill('Anita Rao');
-  await id('your-relation').fill('Wife');
+  await id('your-relation-Wife').click();
   await id('family-name').fill('Rao family');
   await id('create-household').click();
   await id('family-total').waitFor({ timeout: 20000 });

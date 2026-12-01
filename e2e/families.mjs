@@ -125,7 +125,7 @@ for (const F of FAMILIES) {
     await id('code-input').fill(code);
     await id('verify-code').click();
     await id('your-name').fill(admin.name);
-    await id('your-relation').fill(admin.relation);
+    await id(`your-relation-${admin.relation}`).click();
     await id('family-name').fill(F.family);
     await id('create-household').click();
     await id('family-total').waitFor({ timeout: 20000 });

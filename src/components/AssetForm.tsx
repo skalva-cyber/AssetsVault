@@ -77,7 +77,8 @@ export function AssetForm({ category, initial: editing, defaultOwner, prefill, s
   const router = useRouter();
   // "Add another like this": start from a copy of the last one (new title, no documents).
   const initial = editing ?? (copyOf ? { ...copyOf, title: '' } : undefined);
-  const members = svc.activeMembers;
+  // A guardian only sees the people they can record assets for (themselves and their children), as in the asset rules.
+  const members = svc.ownerChoices().concat(svc.activeMembers.filter((m) => initial?.owners.some((o) => o.memberId === m.id) && !svc.ownerChoices().some((c) => c.id === m.id)));
   const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '');
   const [owners, setOwners] = useState<Owner[]>(initial?.owners ?? [{ memberId: prefill?.ownerId ?? defaultOwner ?? svc.me!.id, percent: 100 }]);
   const [joint, setJoint] = useState((initial?.owners.length ?? 1) > 1);

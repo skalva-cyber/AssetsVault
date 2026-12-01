@@ -35,6 +35,8 @@ export default function Setup() {
     setTypes((cur) => [...new Set([...cur, ...pr.types.filter((t) => svc.category(t)), ...(pr.templates ?? [])])]);
   };
   const toggle = (id: string) => setTypes((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
+  // Only the head of the household adds family members (the service refuses anyone else too).
+  if (svc.me?.role !== 'admin') return <Screen title="Set up your family"><T>Only the head of the household can set this up.</T></Screen>;
   return (
     <Screen title="Set up your family" testID="setup">
       <Row>
