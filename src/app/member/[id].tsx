@@ -87,6 +87,10 @@ export default function MemberScreen() {
   const me = svc.me!;
   const isAdmin = me.role === 'admin';
   const canEdit = isAdmin || me.id === m.id || !!m.guardianIds?.includes(me.id);
+  // Guardians may add documents and ID details for a child, but only admins and the person themselves change the profile.
+  const canEditProfile = isAdmin || me.id === m.id;
+  // Switches save at once; show the reason if the save is refused instead of failing silently.
+  const save = (patch: Parameters<typeof svc.updateMember>[1]) => svc.updateMember(m.id, patch).catch((e: any) => showToast(e?.message ?? String(e)));
   const others = svc.activeMembers.filter((x) => x.id !== m.id);
   const owned = svc.liveAssets().filter((a) => a.owners.some((o) => o.memberId === m.id)).length;
   return (
@@ -101,7 +105,7 @@ export default function MemberScreen() {
         {m.mobile ? <T>Mobile: {m.mobile}</T> : null}
         {m.pan ? <T>PAN: {mask(m.pan)}</T> : null}
         {m.aadhaar ? <T>Aadhaar: {mask(m.aadhaar)}</T> : null}
-        {canEdit ? <Btn small kind="secondary" label="Edit profile" onPress={() => go('/member/edit', { id: m.id })} testID="edit-member" /> : null}
+        {canEditProfile ? <Btn small kind="secondary" label="Edit profile" onPress={() => go('/member/edit', { id: m.id })} testID="edit-member" /> : null}
       </Card>
       <IdentityCard memberId={m.id} kind="driving_licence" canEdit={canEdit} />
       <IdentityCard memberId={m.id} kind="passport" canEdit={canEdit} />
@@ -109,14 +113,14 @@ export default function MemberScreen() {
       {m.email ? (
         <Card>
           <H>Email alerts</H>
-          <Toggle label="Emails for additions and edits" value={m.notificationPrefs?.updates !== false} disabled={!canEdit} onChange={(v) => void svc.updateMember(m.id, { notificationPrefs: { ...m.notificationPrefs, updates: v } })} />
+          <Toggle label="Emails for additions and edits" value={m.notificationPrefs?.updates !== false} disabled={!canEditProfile} onChange={(v) => save({ notificationPrefs: { ...m.notificationPrefs, updates: v } })} />
           {m.notificationPrefs?.updates !== false ? (
             <Toggle
               label="Group them into one email a day (daily digest)"
               value={!!m.notificationPrefs?.digest}
-              disabled={!canEdit}
+              disabled={!canEditProfile}
               testID="digest-toggle"
-              onChange={(v) => void svc.updateMember(m.id, { notificationPrefs: { ...m.notificationPrefs, updates: true, digest: v } })}
+              onChange={(v) => save({ notificationPrefs: { ...m.notificationPrefs, updates: true, digest: v } })}
             />
           ) : null}
           <T sub>Delete alerts and the quarterly summary are always sent and cannot be turned off.</T>
@@ -125,8 +129,8 @@ export default function MemberScreen() {
       {isAdmin && m.role === 'adult' ? (
         <Card testID="member-permissions">
           <H>What they can do</H>
-          <Toggle label="View only (can look, cannot add, edit or delete)" value={!!m.viewOnly} testID="view-only-toggle" onChange={(v) => void svc.updateMember(m.id, { viewOnly: v })} />
-          <Toggle label="Hide amounts from them (values show as ••••)" value={!!m.hideValues} testID="hide-values-toggle" onChange={(v) => void svc.updateMember(m.id, { hideValues: v })} />
+          <Toggle label="View only (can look, cannot add, edit or delete)" value={!!m.viewOnly} testID="view-only-toggle" onChange={(v) => save({ viewOnly: v })} />
+          <Toggle label="Hide amounts from them (values show as ••••)" value={!!m.hideValues} testID="hide-values-toggle" onChange={(v) => save({ hideValues: v })} />
           <T sub>Useful for a child, an accountant or a helper who only needs to see what exists and where the papers are.</T>
         </Card>
       ) : null}
@@ -140,7 +144,7 @@ export default function MemberScreen() {
               label={o.name}
               value={!!m.canViewMemberIds?.includes(o.id)}
               testID={`grant-${o.name}`}
-              onChange={(v) => void svc.updateMember(m.id, { canViewMemberIds: v ? [...(m.canViewMemberIds ?? []), o.id] : (m.canViewMemberIds ?? []).filter((x) => x !== o.id) })}
+              onChange={(v) => save({ canViewMemberIds: v ? [...(m.canViewMemberIds ?? []), o.id] : (m.canViewMemberIds ?? []).filter((x) => x !== o.id) })}
             />
           ))}
         </Card>
@@ -149,7 +153,7 @@ export default function MemberScreen() {
         <Card>
           <H>Guardians (receive {m.name}'s alerts)</H>
           {others.filter((o) => o.role !== 'minor').map((o) => (
-            <Toggle key={o.id} label={o.name} value={!!m.guardianIds?.includes(o.id)} onChange={(v) => void svc.updateMember(m.id, { guardianIds: v ? [...(m.guardianIds ?? []), o.id] : (m.guardianIds ?? []).filter((x) => x !== o.id) })} />
+            <Toggle key={o.id} label={o.name} value={!!m.guardianIds?.includes(o.id)} onChange={(v) => save({ guardianIds: v ? [...(m.guardianIds ?? []), o.id] : (m.guardianIds ?? []).filter((x) => x !== o.id) })} />
           ))}
         </Card>
       ) : null}

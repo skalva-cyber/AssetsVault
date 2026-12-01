@@ -145,7 +145,11 @@ export class SupabaseBackend implements Backend {
   }
 
   async grantAccess(householdId: string, email: string) {
-    const { error } = await this.client.from('household_access').upsert({ household_id: householdId, email: email.trim().toLowerCase() });
+    // ON CONFLICT DO NOTHING: re-granting an address that already has access must not need an UPDATE
+    // (household_access has no update policy, so a plain upsert failed with "violates row-level security").
+    const { error } = await this.client
+      .from('household_access')
+      .upsert({ household_id: householdId, email: email.trim().toLowerCase() }, { onConflict: 'household_id,email', ignoreDuplicates: true });
     if (error) throw new Error(error.message);
   }
 
@@ -171,6 +175,23 @@ export class SupabaseBackend implements Backend {
 
   async upsertMany(table: Table, rows: Row[]) {
     if (!rows.length) return;
+    if (table === 'members') {
+      // Only admins may INSERT members, and an upsert is checked as an insert too. So a member editing their
+      // own profile (or saving their device list) failed. Existing members are saved with a plain UPDATE.
+      const fresh: Row[] = [];
+      for (const r of rows) {
+        const { data, error } = await this.client
+          .from('members')
+          .update({ data: r, updated_at: new Date().toISOString() })
+          .eq('id', r.id)
+          .eq('household_id', r.householdId)
+          .select('id');
+        if (error) throw new Error(error.message);
+        if (!data?.length) fresh.push(r);
+      }
+      rows = fresh;
+      if (!rows.length) return;
+    }
     const { error } = await this.client.from(SNAKE[table]).upsert(rows.map((r) => ({ id: r.id, household_id: r.householdId, data: r, updated_at: new Date().toISOString() })));
     if (error) throw new Error(error.message);
   }
