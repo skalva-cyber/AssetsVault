@@ -1,6 +1,6 @@
 // VaultService: all business rules of the app. UI screens call this; it is fully unit tested.
 import { AccessDenied, Backend, Row, Table } from './backend';
-import { BUILTIN_CATEGORIES, findCategory, IDENTITY_RECOMMENDED, INSURANCE_GROUP } from './categories';
+import { ALLOCATION_GROUPS, BILL_DOCS, BUILTIN_CATEGORIES, CATEGORY_TEMPLATES, findCategory, IDENTITY_RECOMMENDED, INSURANCE_GROUP, NO_NOMINEE, OPEN_STATUSES } from './categories';
 import { decryptBytes, encryptBytes, generateDataKey, KDF_ITERATIONS, newSalt, unwrapKey, wrapKey } from './crypto';
 import { EmailTransport } from './email';
 import {
@@ -10,6 +10,7 @@ import {
   Asset,
   CategoryDef,
   Change,
+  CustomReminder,
   DocParentType,
   EmailMessage,
   EntityType,
@@ -18,6 +19,7 @@ import {
   IdentityKind,
   IdentityRecord,
   Member,
+  MetalRates,
   Owner,
   QuarterlyReport,
   VaultDocument,
@@ -26,6 +28,7 @@ import {
   addMonths,
   daysBetween,
   escapeHtml,
+  fromBase64,
   formatDate,
   formatDateTime,
   formatMoney,
@@ -36,6 +39,8 @@ import {
   toBase64,
   uid,
   useBaseCurrencyFrom,
+  utf8Decode,
+  utf8Encode,
 } from './util';
 import { useLanguageFrom } from '../lib/i18n';
 
@@ -69,6 +74,8 @@ export interface MemberInput {
   guardianIds?: string[];
   canViewMemberIds?: string[];
   notificationPrefs?: Member['notificationPrefs'];
+  viewOnly?: boolean;
+  hideValues?: boolean;
 }
 
 export interface AssetInput {
@@ -89,6 +96,7 @@ export interface AssetInput {
   repayments?: Asset['repayments'];
   subItems?: Asset['subItems'];
   linkedAssetIds?: string[];
+  notApplicableDocs?: string[];
 }
 
 export interface DocumentInput {
@@ -104,6 +112,8 @@ export interface DocumentInput {
   mimeType: string;
   bytes: Uint8Array;
   pages?: number;
+  /** Text read from the document (kept encrypted, used by search). */
+  text?: string;
 }
 
 export interface Reminder {
@@ -113,9 +123,16 @@ export interface Reminder {
   label: string;
   title: string;
   memberIds: string[];
-  entityType: EntityType;
+  entityType: EntityType | 'custom';
   entityId: string;
+  /** Repeating custom reminders: the base reminder id (state is kept per occurrence id). */
+  customId?: string;
 }
+
+/** Purity of each karat / fineness as a fraction of pure metal. */
+export const PURITY: Record<string, number> = { '24K': 1, '22K': 0.916, '18K': 0.75, '14K': 0.585, '925': 0.925 };
+/** Grams in one troy ounce (metal spot prices are quoted per ounce). */
+export const TROY_OUNCE_G = 31.1035;
 
 interface PendingBatch {
   actorId: string;
@@ -420,6 +437,7 @@ export class VaultService {
     } else if (step.kind === 'warn') {
       await this.queueEmail({ kind: 'reminder', to: this.activeMembers.filter((m) => m.role === 'admin' && m.email).map((m) => m.email!), ...adminWarningEmail(h.name, hs, step.daysLeft) });
       hs.warnedAt = this.nowIso();
+      hs.warnedLevel = step.level;
     }
     if (step.kind !== 'none') {
       this.household = { ...h, settings: { ...h.settings, handover: hs } };
@@ -504,6 +522,8 @@ export class VaultService {
       guardianIds: input.guardianIds,
       canViewMemberIds: input.canViewMemberIds ?? [],
       notificationPrefs: input.notificationPrefs ?? { updates: true },
+      ...(input.viewOnly ? { viewOnly: true } : {}),
+      ...(input.hideValues ? { hideValues: true } : {}),
       createdAt: t,
       updatedAt: t,
       deletedAt: null,
@@ -554,7 +574,8 @@ export class VaultService {
     const old = this.member(id);
     if (!old || old.deletedAt) throw new Error('Member not found');
     if (me.role !== 'admin' && me.id !== id) throw new AccessDenied('You can only edit your own profile');
-    if (me.role !== 'admin' && (patch.role || patch.canViewMemberIds)) throw new AccessDenied('Only admins can change roles and access');
+    if (me.role !== 'admin' && (patch.role || patch.canViewMemberIds || patch.viewOnly !== undefined || patch.hideValues !== undefined)) throw new AccessDenied('Only admins can change roles and access');
+    if (patch.viewOnly && old.role === 'admin') throw new Error('An admin cannot be view-only');
     if (patch.email !== undefined && patch.email && !isValidEmail(patch.email)) throw new Error('Enter a valid email address');
     const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<MemberInput>;
     const next: Member = { ...old, ...clean, email: clean.email !== undefined ? clean.email.trim().toLowerCase() || undefined : old.email, updatedAt: this.nowIso() } as Member;
@@ -567,7 +588,7 @@ export class VaultService {
     if (next.email && next.role !== 'minor') await this.backend.grantAccess(next.householdId, next.email);
     this.members = this.members.map((m) => (m.id === id ? next : m));
     if (this.me?.id === id) this.me = next;
-    const changes = diffObjects(old as any, next as any, ['name', 'relation', 'role', 'dob', 'email', 'mobile', 'pan', 'aadhaar'], {
+    const changes = diffObjects(old as any, next as any, ['name', 'relation', 'role', 'dob', 'email', 'mobile', 'pan', 'aadhaar', 'viewOnly', 'hideValues'], {
       pan: true,
       aadhaar: true,
     });
@@ -607,6 +628,7 @@ export class VaultService {
 
   canEditAsset(a: Pick<Asset, 'owners'>): boolean {
     const me = this.requireOpen();
+    if (me.viewOnly) return false;
     if (me.role === 'admin') return true;
     const guardianOf = new Set(this.activeMembers.filter((m) => m.guardianIds?.includes(me.id)).map((m) => m.id));
     return a.owners.length > 0 && a.owners.every((o) => o.memberId === me.id || guardianOf.has(o.memberId)) ;
@@ -676,7 +698,7 @@ export class VaultService {
       acquisitionDate: input.acquisitionDate,
       acquisitionType: input.acquisitionType,
       acquiredFrom: input.acquiredFrom,
-      nominee: input.nominee,
+      nominee: NO_NOMINEE.includes(input.categoryId) ? undefined : input.nominee,
       notes: input.notes,
       tags: input.tags ?? [],
       links: input.links ?? [],
@@ -684,6 +706,7 @@ export class VaultService {
       repayments: input.repayments ?? [],
       subItems: input.subItems ?? [],
       linkedAssetIds: input.linkedAssetIds ?? [],
+      notApplicableDocs: input.notApplicableDocs ?? [],
       valueHistory: [],
       createdBy: me.id,
       createdAt: t,
@@ -774,6 +797,7 @@ export class VaultService {
     push('Repayments', String(old.repayments?.length ?? 0), String(next.repayments?.length ?? 0));
     push('FD/RD items', String(old.subItems?.length ?? 0), String(next.subItems?.length ?? 0));
     push('Linked items', String(old.linkedAssetIds?.length ?? 0), String(next.linkedAssetIds?.length ?? 0));
+    push('Documents not needed', (old.notApplicableDocs ?? []).join(', '), (next.notApplicableDocs ?? []).join(', '));
     for (const f of cat.fields) {
       const a = old.fields[f.key];
       const b = next.fields[f.key];
@@ -876,17 +900,165 @@ export class VaultService {
     return a.currentValue * rate;
   }
 
-  /** Counts toward net worth? Insurance "sum assured" is cover, so only its currentValue (e.g. surrender value) counts. */
+  /** A loan taken (debt): subtracted from net worth. */
+  isLiability(a: Pick<Asset, 'categoryId'>): boolean {
+    return !!this.category(a.categoryId)?.isLiabilityLike;
+  }
+
+  /** Value with its sign: debts count negative. */
+  signedValue(a: Asset): number {
+    return this.isLiability(a) ? -this.valueInBase(a) : this.valueInBase(a);
+  }
+
+  /**
+   * Net worth = what is owned minus what is owed (loans taken). Joint items count once, split by ownership %.
+   * Insurance "sum assured" is cover, so only its currentValue (e.g. surrender value) counts.
+   */
   netWorth(memberIds?: string[]): number {
+    return this.worth(memberIds).net;
+  }
+
+  /** Assets, debts and net worth for some members (all when omitted), joint items split by %. */
+  worth(memberIds?: string[], assets: Asset[] = this.liveAssets(), valueOf: (a: Asset) => number = (a) => this.valueInBase(a)) {
     const filter = memberIds ? new Set(memberIds) : null;
-    let total = 0;
-    for (const a of this.liveAssets()) {
+    let gross = 0;
+    let debts = 0;
+    for (const a of assets) {
+      const debt = this.isLiability(a);
       for (const o of a.owners) {
         if (filter && !filter.has(o.memberId)) continue;
-        total += (this.valueInBase(a) * o.percent) / 100;
+        const v = (valueOf(a) * o.percent) / 100;
+        if (debt) debts += v;
+        else gross += v;
       }
     }
-    return round2(total);
+    return { gross: round2(gross), debts: round2(debts), net: round2(gross - debts) };
+  }
+
+  /** Loans taken that are secured against this asset (e.g. the home loan on a flat). */
+  loansAgainst(assetId: string): Asset[] {
+    return this.liveAssets().filter((l) => this.isLiability(l) && l.linkedAssetIds?.includes(assetId));
+  }
+
+  /**
+   * Net worth month by month, rebuilt from every asset's value history (when it was added, each value
+   * change, and when it was deleted), so the chart works from the first day without stored snapshots.
+   */
+  netWorthSeries(months = 12, memberIds?: string[]): { date: string; value: number; gross: number; debts: number }[] {
+    const now = this.now();
+    const ids = memberIds ?? this.visibleMembers().map((m) => m.id);
+    const out: { date: string; value: number; gross: number; debts: number }[] = [];
+    for (let i = months - 1; i >= 0; i--) {
+      // End of each month (today for the current month).
+      const d = i === 0 ? now : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i + 1, 0, 23, 59, 59));
+      const at = d.toISOString();
+      const alive = this.assets.filter((a) => a.createdAt <= at && (!a.deletedAt || a.deletedAt > at));
+      const valueAt = (a: Asset) => {
+        let v = a.valueHistory[0]?.value ?? a.currentValue;
+        for (const h of a.valueHistory) if (h.date <= at) v = h.value;
+        const rates = this.household?.settings.fxRates ?? DEFAULT_SETTINGS.fxRates;
+        return v * (a.currency === (this.household?.settings.baseCurrency ?? 'INR') ? 1 : rates[a.currency] ?? 1);
+      };
+      const w = this.worth(ids, alive, valueAt);
+      out.push({ date: at.slice(0, 10), value: w.net, gross: w.gross, debts: w.debts });
+    }
+    return out;
+  }
+
+  /** Share of each kind of asset (property, gold, financial...) in what the family owns. */
+  allocation(memberIds?: string[]) {
+    const ids = new Set(memberIds ?? this.visibleMembers().map((m) => m.id));
+    const sums = new Map<string, number>();
+    for (const a of this.liveAssets()) {
+      if (this.isLiability(a)) continue;
+      const g = this.category(a.categoryId)?.group ?? 'other';
+      const bucket = ALLOCATION_GROUPS.find((x) => x.groups.includes(g))?.id ?? 'other';
+      const share = a.owners.filter((o) => ids.has(o.memberId)).reduce((s, o) => s + o.percent, 0);
+      if (share) sums.set(bucket, (sums.get(bucket) ?? 0) + (this.valueInBase(a) * share) / 100);
+    }
+    const total = [...sums.values()].reduce((s, v) => s + v, 0);
+    return ALLOCATION_GROUPS.map((g) => ({ id: g.id, label: g.label, value: round2(sums.get(g.id) ?? 0), percent: total ? Math.round(((sums.get(g.id) ?? 0) / total) * 1000) / 10 : 0 })).filter((x) => x.value > 0);
+  }
+
+  /** When the value was last set or confirmed, and how many days ago. */
+  valueAsOf(a: Asset): { date: string; days: number } {
+    const date = a.valueHistory.at(-1)?.date ?? a.updatedAt;
+    return { date, days: Math.max(0, daysBetween(date.slice(0, 10), istDateString(this.now()))) };
+  }
+
+  /** Gain since it was bought (or received), when the acquisition value is known. */
+  gain(a: Asset): { amount: number; percent: number; perYear?: number } | null {
+    if (this.isLiability(a) || a.acquisitionValue == null || !(a.acquisitionValue > 0)) return null;
+    const amount = round2(a.currentValue - a.acquisitionValue);
+    const percent = Math.round((amount / a.acquisitionValue) * 1000) / 10;
+    let perYear: number | undefined;
+    if (a.acquisitionDate) {
+      const years = daysBetween(a.acquisitionDate, istDateString(this.now())) / 365.25;
+      if (years >= 1 && a.currentValue > 0) perYear = Math.round((Math.pow(a.currentValue / a.acquisitionValue, 1 / years) - 1) * 1000) / 10;
+    }
+    return { amount, percent, perYear };
+  }
+
+  /** "The value is still right": records today as the value date without changing it. */
+  async confirmValue(id: string) {
+    const a = this.asset(id);
+    if (!a || a.deletedAt) throw new Error('Asset not found');
+    if (!this.canEditAsset(a)) throw new AccessDenied('You can only edit your own assets');
+    const next: Asset = { ...a, valueHistory: [...a.valueHistory, { date: this.nowIso(), value: a.currentValue }], updatedBy: this.me!.id, updatedAt: this.nowIso() };
+    await this.backend.upsert('assets', next as unknown as Row);
+    this.assets = this.assets.map((x) => (x.id === id ? next : x));
+    this.changed();
+    return next;
+  }
+
+  // ======================= Metal rates & automatic valuation =======================
+
+  /**
+   * Value from weight × purity × today's rate (gold, silver, platinum) or carats × rate (diamonds).
+   * Returns null when the item has no weight or no rate has been set.
+   */
+  estimateValue(a: Asset, rates: MetalRates | undefined = this.household?.settings.metalRates): { value: number; basis: string } | null {
+    if (!rates) return null;
+    const f = a.fields;
+    const isJewel = a.categoryId === 'jewelry' || a.categoryId === 'tpl_jewellery_stock';
+    if (isJewel) {
+      const grams = Number(f.weight ?? 0);
+      const metal = String(f.metal ?? 'Gold');
+      const purity = PURITY[String(f.purity ?? '')] ?? (metal === 'Silver' ? 0.925 : metal === 'Gold' ? 0.916 : 1);
+      const rate = metal === 'Silver' ? rates.silver : metal === 'Platinum' ? rates.platinum : metal === 'Gold' ? rates.gold24 : undefined;
+      if (!(grams > 0) || !rate) return null;
+      return { value: Math.round(grams * purity * rate), basis: `${grams} g × ${String(f.purity ?? '')} (${Math.round(purity * 1000) / 10}%) × ${formatMoney(rate)}/g` };
+    }
+    if (a.categoryId === 'diamond') {
+      const ct = Number(f.carat ?? 0);
+      const rate = f.origin === 'Lab-grown' ? rates.labDiamondPerCarat : rates.diamondPerCarat;
+      if (!(ct > 0) || !rate) return null;
+      return { value: Math.round(ct * rate), basis: `${ct} ct × ${formatMoney(rate)}/ct` };
+    }
+    return null;
+  }
+
+  async setMetalRates(rates: MetalRates) {
+    await this.updateSettings({ metalRates: { ...(this.household!.settings.metalRates ?? {}), ...rates, updatedAt: this.nowIso() } });
+  }
+
+  /** Re-values every jewellery / diamond item that has a weight, from today's rates. Returns how many changed. */
+  async revalueFromRates(): Promise<number> {
+    this.requireOpen();
+    let n = 0;
+    for (const a of this.visibleAssets()) {
+      const est = this.estimateValue(a);
+      if (!est || !this.canEditAsset(a) || Math.abs(est.value - this.valueInBase(a)) < 1) continue;
+      await this.updateAsset(a.id, { currentValue: a.currency === this.household!.settings.baseCurrency ? est.value : round2(est.value / (this.household!.settings.fxRates[a.currency] ?? 1)) });
+      n++;
+    }
+    return n;
+  }
+
+  /** Saves exchange rates fetched from a rates service (1 unit of each currency = x family currency). */
+  async setLiveFxRates(rates: Record<string, number>, source: string) {
+    const clean = Object.fromEntries(Object.entries(rates).filter(([, v]) => Number.isFinite(v) && v > 0));
+    await this.updateSettings({ fxRates: { ...this.household!.settings.fxRates, ...clean, [this.household!.settings.baseCurrency]: 1 }, fxUpdatedAt: this.nowIso(), fxSource: source });
   }
 
   /** Consolidated view for the current user: joint assets counted once, split by %. */
@@ -897,6 +1069,7 @@ export class VaultService {
     const byCategoryMap = new Map<string, number>();
     const idSet = new Set(ids);
     for (const a of this.liveAssets()) {
+      if (this.isLiability(a)) continue;
       const share = a.owners.filter((o) => idSet.has(o.memberId)).reduce((s, o) => s + o.percent, 0);
       if (!share) continue;
       byCategoryMap.set(a.categoryId, (byCategoryMap.get(a.categoryId) ?? 0) + (this.valueInBase(a) * share) / 100);
@@ -908,7 +1081,9 @@ export class VaultService {
     const insuranceCover = this.liveAssets()
       .filter((a) => this.category(a.categoryId)?.group === INSURANCE_GROUP && a.owners.some((o) => idSet.has(o.memberId)))
       .reduce((s, a) => s + Number(a.fields.sumAssured ?? 0), 0);
-    return { total: this.netWorth(ids), byMember, byCategory, assetCount, insuranceCover };
+    const w = this.worth(ids);
+    const loans = this.liveAssets().filter((a) => this.isLiability(a) && a.owners.some((o) => idSet.has(o.memberId)));
+    return { total: w.net, gross: w.gross, debts: w.debts, loans, byMember, byCategory: byCategory.filter((b) => b.value > 0), zeroValue: byCategory.filter((b) => b.value <= 0), assetCount, insuranceCover };
   }
 
   // ======================= Documents =======================
@@ -936,6 +1111,7 @@ export class VaultService {
 
   private canEditDocParent(parentType: DocParentType, parentId: string) {
     const me = this.requireOpen();
+    if (me.viewOnly) return false;
     if (me.role === 'admin') return true;
     const owners = this.docOwners({ parentType, parentId });
     return owners.length > 0 && this.canEditAsset({ owners: owners.map((memberId) => ({ memberId, percent: 0 })) });
@@ -978,6 +1154,7 @@ export class VaultService {
       storagePath,
       nonce,
       pages: input.pages,
+      textIndex: input.text?.trim() ? this.sealText(input.text) : undefined,
       uploadedBy: me.id,
       uploadedAt: this.nowIso(),
       deletedAt: null,
@@ -988,6 +1165,39 @@ export class VaultService {
     await this.log('add', 'document', d.id, `${d.title} (${parent})`, this.docOwners(d), [{ field: 'Document type', from: '', to: d.docType }], this.parentAsset(d));
     this.changed();
     return d;
+  }
+
+  private sealText(text: string) {
+    const { nonce, ciphertext } = encryptBytes(this.key!, utf8Encode(text.slice(0, 20000)));
+    return { nonce, data: toBase64(ciphertext) };
+  }
+
+  private textCache = new Map<string, string>();
+  /** The document's text read by OCR (decrypted on this device only). */
+  documentText(d: VaultDocument): string {
+    if (!d.textIndex || !this.key) return '';
+    const k = `${d.id}:${d.textIndex.nonce}`;
+    let t = this.textCache.get(k);
+    if (t == null) {
+      try {
+        t = utf8Decode(decryptBytes(this.key, d.textIndex.nonce, fromBase64(d.textIndex.data)));
+      } catch {
+        t = '';
+      }
+      this.textCache.set(k, t);
+    }
+    return t;
+  }
+
+  /** Saves the text read from a document so search can find words inside it. */
+  async setDocumentText(id: string, text: string) {
+    const d = this.documents.find((x) => x.id === id && !x.deletedAt);
+    if (!d) throw new Error('Document not found');
+    if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot edit this document');
+    const next = { ...d, textIndex: text.trim() ? this.sealText(text) : undefined };
+    await this.backend.upsert('documents', next as unknown as Row);
+    this.documents = this.documents.map((x) => (x.id === id ? next : x));
+    this.changed();
   }
 
   private parentAsset(d: VaultDocument) {
@@ -1048,7 +1258,24 @@ export class VaultService {
     const cat = this.category(a.categoryId);
     if (!cat) return [];
     const have = new Set(this.documentsFor('asset', a.id).map((d) => d.docType));
-    return cat.recommendedDocs.filter((t) => !have.has(t));
+    const na = new Set(this.notNeededDocs(a));
+    return cat.recommendedDocs.filter((t) => !have.has(t) && !na.has(t));
+  }
+
+  /** Documents not needed for this asset: marked by the family, plus the bill for inherited or gifted items. */
+  notNeededDocs(a: Asset): string[] {
+    const auto = a.acquisitionType === 'Inherited' || a.acquisitionType === 'Gifted' ? BILL_DOCS : [];
+    return [...new Set([...(a.notApplicableDocs ?? []), ...auto])];
+  }
+
+  /** Marks one recommended document as not needed for an asset (or needed again). */
+  async setDocNotNeeded(assetId: string, docType: string, notNeeded = true) {
+    const a = this.asset(assetId);
+    if (!a) throw new Error('Asset not found');
+    const cur = new Set(a.notApplicableDocs ?? []);
+    if (notNeeded) cur.add(docType);
+    else cur.delete(docType);
+    return this.updateAsset(assetId, { notApplicableDocs: [...cur] });
   }
 
   missingIdentityDocs(i: IdentityRecord): string[] {
@@ -1058,17 +1285,17 @@ export class VaultService {
 
   /** Document checklist across everything the user can see. */
   documentChecklist() {
-    const rows: { kind: 'asset' | 'identity'; id: string; title: string; memberIds: string[]; have: number; missing: string[] }[] = [];
-    for (const a of this.visibleAssets()) rows.push({ kind: 'asset', id: a.id, title: a.title, memberIds: ownerIds(a), have: this.documentsFor('asset', a.id).length, missing: this.missingDocs(a) });
+    const rows: { kind: 'asset' | 'identity'; id: string; title: string; memberIds: string[]; have: number; missing: string[]; notNeeded: string[] }[] = [];
+    for (const a of this.visibleAssets()) rows.push({ kind: 'asset', id: a.id, title: a.title, memberIds: ownerIds(a), have: this.documentsFor('asset', a.id).length, missing: this.missingDocs(a), notNeeded: this.notNeededDocs(a).filter((d) => this.category(a.categoryId)?.recommendedDocs.includes(d)) });
     const vis = new Set(this.visibleMembers().map((m) => m.id));
     for (const i of this.identities.filter((x) => !x.deletedAt && vis.has(x.memberId)))
-      rows.push({ kind: 'identity', id: i.id, title: `${this.memberName(i.memberId)} – ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}`, memberIds: [i.memberId], have: this.documentsFor('identity', i.id).length, missing: this.missingIdentityDocs(i) });
+      rows.push({ kind: 'identity', id: i.id, title: `${this.memberName(i.memberId)} – ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}`, memberIds: [i.memberId], have: this.documentsFor('identity', i.id).length, missing: this.missingIdentityDocs(i), notNeeded: [] });
     return rows;
   }
 
   /** Nominee readiness: an asset is "ready" when it has a nominee and all recommended documents. */
   nomineeReadiness(memberId?: string) {
-    const rows = this.visibleAssets(memberId).map((a) => {
+    const rows = this.visibleAssets(memberId).filter((a) => !this.isLiability(a)).map((a) => {
       const missing = this.missingDocs(a);
       const checks = { nominee: !!a.nominee?.trim(), documents: missing.length === 0, value: a.currentValue > 0 };
       return { asset: a, checks, missing, ready: checks.nominee && checks.documents };
@@ -1218,6 +1445,43 @@ export class VaultService {
     }
     await this.retryFailedEmails();
     await this.runQuarterlyIfDue();
+    await this.runDigests().catch(() => 0);
+  }
+
+  // ======================= Daily digest =======================
+
+  /** Members who get one email a day with all additions and edits, instead of one email per change. */
+  digestMembers(): Member[] {
+    return this.activeMembers.filter((m) => m.email && m.notificationPrefs?.digest && m.notificationPrefs?.updates !== false);
+  }
+
+  /**
+   * Sends each digest member one email covering the changes since their last digest (at most once a day).
+   * Changes still waiting to be grouped are left for the next run. Deletions are always emailed straight away too.
+   */
+  async runDigests(): Promise<number> {
+    if (!this.isOpen) return 0;
+    const nowMs = this.now().getTime();
+    let sent = 0;
+    for (const m of this.digestMembers()) {
+      const tag = `[digest:${m.id}]`;
+      const last = this.emails.find((e) => e.kind === 'digest' && e.text.includes(tag));
+      if (last && nowMs - Date.parse(last.createdAt) < 24 * 3600_000) continue;
+      const since = last?.createdAt ?? m.updatedAt;
+      const vis = new Set(this.activeMembers.map((x) => x.id));
+      const entries = this.activity.filter((e) => (last ? e.at > since : e.at >= since) && e.action !== 'purge' && (e.memberIds.length === 0 || e.memberIds.some((id) => vis.has(id)))).reverse();
+      if (!entries.length) continue;
+      const lines = entries.map((e) => `• ${formatDateTime(e.at)} ${this.memberName(e.actorId)} ${verb(e.action)} ${entityLabel(e.entityType)} "${e.entityTitle}"` + e.changes.map((c) => `\n   ${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join(''));
+      await this.queueEmail({
+        kind: 'digest',
+        to: [m.email!],
+        subject: `${this.household!.name}: daily summary – ${entries.length} change${entries.length === 1 ? '' : 's'}`,
+        text: `Changes in ${this.household!.name} since ${formatDateTime(since)}:\n\n${lines.join('\n')}\n\nYou chose one email a day in your member settings.\n${this.appUrl}activity\n${tag}`,
+        html: `<div style="font-family:Arial,sans-serif;font-size:15px"><h2 style="color:#0f5132">${escapeHtml(this.household!.name)} – daily summary</h2><ul>${entries.map((e) => `<li>${escapeHtml(formatDateTime(e.at))} <b>${escapeHtml(this.memberName(e.actorId))}</b> ${verb(e.action)} ${entityLabel(e.entityType)} “${escapeHtml(e.entityTitle)}”${e.changes.length ? `<br><small>${e.changes.map((c) => `${escapeHtml(c.field)}: ${escapeHtml(c.from || '—')} → ${escapeHtml(c.to || '—')}`).join('; ')}</small>` : ''}</li>`).join('')}</ul><p><a href="${this.appUrl}activity">Open the activity log</a></p><span style="display:none">${tag}</span></div>`,
+      });
+      sent++;
+    }
+    return sent;
   }
 
   /**
@@ -1257,10 +1521,12 @@ export class VaultService {
     for (const m of this.activeMembers) {
       if (m.email) {
         if (kind === 'update' && m.notificationPrefs?.updates === false) continue;
+        // Members who chose the daily digest get additions and edits once a day instead.
+        if (kind === 'update' && m.notificationPrefs?.digest) continue;
         out.add(m.email);
       } else {
         const guardians = (m.guardianIds?.length ? m.guardianIds.map((id) => this.member(id)!).filter(Boolean) : admins).filter((g) => !g.deletedAt);
-        guardians.forEach((g) => g.email && out.add(g.email));
+        guardians.forEach((g) => g.email && !(kind === 'update' && (g.notificationPrefs?.digest || g.notificationPrefs?.updates === false)) && out.add(g.email));
       }
     }
     return [...out];
@@ -1400,7 +1666,57 @@ export class VaultService {
       push(i.expiryDate, `${kindLabel(i.kind)} expiry`, this.memberName(i.memberId), [i.memberId], 'identity', i.id);
     for (const d of this.documents.filter((x) => !x.deletedAt && x.expiryDate && this.canViewDocument(x)))
       push(d.expiryDate, 'Document expiry', `${d.title} (${this.docParentTitle(d.parentType, d.parentId)})`, this.docOwners(d), 'document', d.id);
-    return out.sort((a, b) => a.date.localeCompare(b.date));
+    for (const c of this.household?.settings.customReminders ?? []) {
+      if (c.memberIds.length && !c.memberIds.some((id) => vis.has(id))) continue;
+      // Repeating reminders: the next occurrence that is not marked done.
+      let date = c.date;
+      for (let k = 0; k < 400 && c.repeat !== 'none'; k++) {
+        const done = this.household?.settings.reminderState?.[`${c.id}@${date}`]?.doneAt;
+        if (!done && daysBetween(today, date) >= -30) break;
+        date = addMonths(date, c.repeat === 'monthly' ? 1 : 12);
+      }
+      const days = daysBetween(today, date);
+      if (days <= horizonDays && days >= -30) out.push({ id: c.repeat === 'none' ? c.id : `${c.id}@${date}`, date, daysLeft: days, label: c.title, title: c.notes ?? '', memberIds: c.memberIds, entityType: 'custom', entityId: c.id, customId: c.id });
+    }
+    const state = this.household?.settings.reminderState ?? {};
+    return out
+      .filter((r) => !state[r.id]?.doneAt && !(state[r.id]?.snoozeUntil && state[r.id]!.snoozeUntil! > today))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /** Reminders marked done (kept for the record). */
+  doneReminders() {
+    return Object.entries(this.household?.settings.reminderState ?? {}).filter(([, v]) => v.doneAt).map(([id, v]) => ({ id, doneAt: v.doneAt! }));
+  }
+
+  async addCustomReminder(input: { title: string; date: string; repeat?: CustomReminder['repeat']; memberIds?: string[]; notes?: string }) {
+    const me = this.requireAdmin();
+    if (!input.title.trim()) throw new Error('Give the reminder a name');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error('Choose a date');
+    const r: CustomReminder = { id: uid('rem'), title: input.title.trim(), date: input.date, repeat: input.repeat ?? 'none', memberIds: input.memberIds ?? [], notes: input.notes?.trim() || undefined, createdBy: me.id };
+    await this.updateSettings({ customReminders: [...(this.household!.settings.customReminders ?? []), r] });
+    return r;
+  }
+
+  async deleteCustomReminder(id: string) {
+    this.requireAdmin();
+    await this.updateSettings({ customReminders: (this.household!.settings.customReminders ?? []).filter((r) => r.id !== id) });
+  }
+
+  /** Marks a reminder done (a repeating one moves on to its next date). */
+  async markReminderDone(id: string, done = true) {
+    this.requireAdmin();
+    const st = { ...(this.household!.settings.reminderState ?? {}) };
+    if (done) st[id] = { ...st[id], doneAt: this.nowIso() };
+    else delete st[id];
+    await this.updateSettings({ reminderState: st });
+  }
+
+  /** Hides a reminder for some days. */
+  async snoozeReminder(id: string, days: number) {
+    this.requireAdmin();
+    const until = istDateString(new Date(this.now().getTime() + days * 86_400_000));
+    await this.updateSettings({ reminderState: { ...(this.household!.settings.reminderState ?? {}), [id]: { snoozeUntil: until } } });
   }
 
   /**
@@ -1432,14 +1748,30 @@ export class VaultService {
         sent++;
       }
     }
+    // Documents with an expiry date (insurance papers, PUC, agreements...): one email a month before.
+    for (const d of this.documents.filter((x) => !x.deletedAt && x.expiryDate)) {
+      const trigger = addMonths(d.expiryDate!, -1);
+      if (today < trigger || today > d.expiryDate!) continue;
+      const tag = `[docexpiry:${d.id}:${d.expiryDate}]`;
+      if (this.emails.some((e) => e.kind === 'reminder' && e.text.includes(tag))) continue;
+      const what = `${d.title} (${this.docParentTitle(d.parentType, d.parentId)})`;
+      await this.queueEmail({
+        kind: 'reminder',
+        to: this.recipients('delete'),
+        subject: `${what} expires on ${formatDate(d.expiryDate)}`,
+        text: `${what} expires on ${formatDate(d.expiryDate)}. Please plan the renewal and add the new copy.\n${this.appUrl}doc/${d.id}\n${tag}`,
+        html: `<p><b>${escapeHtml(what)}</b> expires on <b>${formatDate(d.expiryDate)}</b>. Please plan the renewal and add the new copy.</p><p><a href="${this.appUrl}doc/${d.id}">Open in app</a></p><span style="display:none">${tag}</span>`,
+      });
+      sent++;
+    }
     return sent;
   }
 
   // ======================= Search =======================
 
-  search(q: string, opts: { categoryId?: string; memberId?: string; sort?: 'value' | 'title' | 'updated' } = {}) {
+  search(q: string, opts: { categoryId?: string; memberId?: string; sort?: 'value' | 'title' | 'updated'; incomplete?: boolean } = {}) {
     const query = q.trim().toLowerCase();
-    const assets = this.visibleAssets(opts.memberId).filter((a) => !opts.categoryId || a.categoryId === opts.categoryId);
+    const assets = this.visibleAssets(opts.memberId).filter((a) => (!opts.categoryId || a.categoryId === opts.categoryId) && (!opts.incomplete || this.missingDocs(a).length > 0 || (!this.isLiability(a) && !a.nominee)));
     const matchAsset = (a: Asset) => {
       if (!query) return true;
       const cat = this.category(a.categoryId);
@@ -1449,12 +1781,113 @@ export class VaultService {
     };
     const assetHits = assets.filter(matchAsset);
     const docHits = this.documents.filter(
-      (d) => !d.deletedAt && this.canViewDocument(d) && !!query && [d.title, d.docNumber, d.docType, d.fileName, d.notes].some((h) => h && h.toLowerCase().includes(query)),
+      (d) => !d.deletedAt && this.canViewDocument(d) && !!query && [d.title, d.docNumber, d.docType, d.fileName, d.notes, this.documentText(d)].some((h) => h && h.toLowerCase().includes(query)),
     );
     const memberHits = this.visibleMembers().filter((m) => !!query && [m.name, m.relation].some((h) => h.toLowerCase().includes(query)));
     const sort = opts.sort ?? 'updated';
     assetHits.sort((a, b) => (sort === 'value' ? this.valueInBase(b) - this.valueInBase(a) : sort === 'title' ? a.title.localeCompare(b.title) : b.updatedAt.localeCompare(a.updatedAt)));
-    return { assets: assetHits, documents: docHits, members: memberHits };
+    /** Where inside a document's text the words were found (a short snippet). */
+    const snippet = (d: VaultDocument) => {
+      const t = this.documentText(d);
+      const i = t.toLowerCase().indexOf(query);
+      return i < 0 ? '' : `…${t.slice(Math.max(0, i - 30), i + query.length + 40).replace(/\s+/g, ' ').trim()}…`;
+    };
+    return { assets: assetHits, documents: docHits, members: memberHits, snippet };
+  }
+
+  // ======================= Templates, bulk add and stock summary =======================
+
+  /** Creates one of the ready-made categories (builders, landowners, jewellers), once. */
+  async addTemplateCategory(templateId: string): Promise<CategoryDef> {
+    const t = CATEGORY_TEMPLATES.find((x) => x.id === templateId);
+    if (!t) throw new Error('Unknown template');
+    const existing = this.customCategories.find((c) => c.id === t.id && !(c as any).deletedAt);
+    if (existing) return existing;
+    const old = this.customCategories.find((c) => c.id === t.id);
+    if (old) {
+      // Deleted earlier: bring it back.
+      const back = { ...old, deletedAt: undefined } as CategoryDef & { householdId: string };
+      await this.backend.upsert('categories', back as unknown as Row);
+      this.customCategories = this.customCategories.map((c) => (c.id === t.id ? back : c));
+      this.changed();
+      return back;
+    }
+    return this.addCustomCategory({ id: t.id, label: t.label, icon: t.icon, fields: t.fields, docTypes: t.docTypes, recommendedDocs: t.recommendedDocs });
+  }
+
+  /**
+   * Adds many similar units at once, e.g. "Site A, flats 101 to 120, unsold".
+   * Numbers run from `from` to `to`; `{n}` in the title is replaced by each number.
+   */
+  async bulkAdd(base: AssetInput, opts: { from: number; to: number; titlePattern: string; unitField?: string }): Promise<Asset[]> {
+    const count = opts.to - opts.from + 1;
+    if (!Number.isInteger(opts.from) || !Number.isInteger(opts.to) || count < 1) throw new Error('Enter a number range, e.g. 101 to 120');
+    if (count > 200) throw new Error('Add at most 200 at a time');
+    if (!opts.titlePattern.includes('{n}')) throw new Error('Put {n} in the name where the number goes');
+    const out: Asset[] = [];
+    for (let n = opts.from; n <= opts.to; n++) {
+      out.push(await this.addAsset({ ...base, title: opts.titlePattern.replace('{n}', String(n)), fields: { ...(base.fields ?? {}), ...(opts.unitField ? { [opts.unitField]: String(n) } : {}) } }));
+    }
+    return out;
+  }
+
+  /** "Site A: 12 of 40 flats unsold" for every category that has a status field (builders, landowners, jewellers). */
+  stockSummary() {
+    const rows: { categoryId: string; icon: string; label: string; group: string; unit: string; total: number; open: number; booked: number; sold: number; openValue: number }[] = [];
+    for (const cat of this.categories) {
+      const statusField = cat.fields.find((f) => f.key === 'status' && f.type === 'dropdown');
+      if (!statusField) continue;
+      const t = CATEGORY_TEMPLATES.find((x) => x.id === cat.id);
+      const groupKey = t?.groupKey ?? cat.fields.find((f) => /site|layout|project|venture|counter/i.test(f.key + f.label))?.key;
+      const list = this.visibleAssets().filter((a) => a.categoryId === cat.id);
+      const groups = new Map<string, Asset[]>();
+      for (const a of list) {
+        const g = String((groupKey && a.fields[groupKey]) || cat.label);
+        groups.set(g, [...(groups.get(g) ?? []), a]);
+      }
+      for (const [g, xs] of groups) {
+        const st = (a: Asset) => String(a.fields.status ?? statusField.options?.[0] ?? '');
+        const open = xs.filter((a) => OPEN_STATUSES.includes(st(a)) || !a.fields.status);
+        rows.push({
+          categoryId: cat.id, icon: cat.icon, label: cat.label, group: g, unit: t?.unit ?? 'items', total: xs.length, open: open.length,
+          booked: xs.filter((a) => /booked|reserved/i.test(st(a))).length, sold: xs.filter((a) => /^sold$/i.test(st(a))).length,
+          openValue: round2(open.reduce((s, a) => s + this.valueInBase(a), 0)),
+        });
+      }
+    }
+    return rows.sort((a, b) => a.label.localeCompare(b.label) || a.group.localeCompare(b.group));
+  }
+
+  // ======================= Devices (sign-in history) =======================
+
+  /** Remembers this device for the signed-in member (shown in Settings > Security). Saved quietly, no email. */
+  async recordDevice(deviceId: string, label: string) {
+    const me = this.me;
+    if (!me || !deviceId) return;
+    const t = this.nowIso();
+    const list = [...(me.devices ?? [])];
+    const i = list.findIndex((d) => d.id === deviceId);
+    if (i >= 0 && Date.parse(t) - Date.parse(list[i].lastAt) < 6 * 3600_000) return;
+    const entry = i >= 0 ? { ...list[i], label, lastAt: t } : { id: deviceId, label, firstAt: t, lastAt: t };
+    if (i >= 0) list.splice(i, 1);
+    const next: Member = { ...me, devices: [entry, ...list].slice(0, 10) };
+    await this.backend.upsert('members', next as unknown as Row);
+    this.members = this.members.map((m) => (m.id === me.id ? next : m));
+    this.me = next;
+  }
+
+  async forgetDevice(deviceId: string) {
+    const me = this.requireOpen();
+    const next: Member = { ...me, devices: (me.devices ?? []).filter((d) => d.id !== deviceId) };
+    await this.backend.upsert('members', next as unknown as Row);
+    this.members = this.members.map((m) => (m.id === me.id ? next : m));
+    this.me = next;
+    this.changed();
+  }
+
+  /** True when amounts should be hidden on this member's screens. */
+  get hideValues() {
+    return !!this.me?.hideValues;
   }
 
   // ======================= Quarterly (implemented in quarterly.ts) =======================

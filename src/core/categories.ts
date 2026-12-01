@@ -187,6 +187,32 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
   { id: 'term_insurance', label: 'Term Insurance', icon: '🛡️', group: 'insurance', fields: insuranceFields, docTypes: insuranceDocs, recommendedDocs: ['Policy document'] },
   { id: 'accident_insurance', label: 'Accidental Insurance', icon: '🩹', group: 'insurance', fields: insuranceFields, docTypes: insuranceDocs, recommendedDocs: ['Policy document'] },
   { id: 'life_insurance', label: 'Life Insurance', icon: '☂️', group: 'insurance', fields: insuranceFields, docTypes: insuranceDocs, recommendedDocs: ['Policy document'] },
+  {
+    // A debt the family owes. Its outstanding amount is subtracted from net worth, and it can be linked
+    // to the asset it is secured against (a home loan against a flat, a gold loan against jewellery).
+    id: 'liability', label: 'Loans Taken (Debts)', icon: '🧾', group: 'liabilities', isLiabilityLike: true,
+    docTypes: ['Loan sanction letter', 'Loan agreement', 'Repayment schedule', 'Loan statement', 'Loan closure / NOC', 'Other'],
+    recommendedDocs: ['Loan sanction letter'],
+    fields: [
+      { key: 'loanType', label: 'Loan type', type: 'dropdown', options: ['Home loan', 'Vehicle loan', 'Gold loan', 'Personal loan', 'Education loan', 'Loan against property', 'Credit card', 'Other'] },
+      { key: 'lender', label: 'Lender (bank / person)', type: 'text', required: true },
+      { key: 'last4', label: 'Loan account no. (last 4 digits only)', type: 'last4' },
+      { key: 'sanctioned', label: 'Amount borrowed', type: 'currency' },
+      { key: 'interestRate', label: 'Interest rate (% per year)', type: 'percent' },
+      { key: 'emi', label: 'EMI (monthly instalment)', type: 'currency' },
+      { key: 'emiDate', label: 'Next EMI date', type: 'date', reminder: 'EMI due' },
+      { key: 'endDate', label: 'Loan end date', type: 'date', reminder: 'Loan ends' },
+    ],
+  },
+];
+
+/** Groups shown together in the allocation chart. */
+export const ALLOCATION_GROUPS: { id: string; label: string; groups: CategoryDef['group'][] }[] = [
+  { id: 'property', label: 'Property', groups: ['property'] },
+  { id: 'valuables', label: 'Gold & valuables', groups: ['valuables'] },
+  { id: 'financial', label: 'Bank, stocks & cash', groups: ['financial', 'insurance'] },
+  { id: 'loans', label: 'Money lent', groups: ['loans'] },
+  { id: 'other', label: 'Vehicles & other', groups: ['other', 'custom'] },
 ];
 
 /** Insurance sum-assured is a cover, not an asset you own; net worth uses currentValue (e.g. surrender value). */
@@ -214,4 +240,88 @@ export function findCategory(custom: CategoryDef[], id: string): CategoryDef | u
 export const CUSTOM_FIELD_TYPES = ['text', 'number', 'date', 'currency', 'phone', 'email', 'link', 'file', 'dropdown'] as const;
 
 /** Bank accounts and loans are opened or lent, not bought, inherited or gifted: their form has no acquisition section (nominee is kept). */
-export const NO_ACQUISITION = ['bank', 'loan_individual', 'loan_company'];
+export const NO_ACQUISITION = ['bank', 'loan_individual', 'loan_company', 'liability'];
+
+/** Loans taken are debts, not things to hand over: no nominee and no acquisition section. */
+export const NO_NOMINEE = ['liability'];
+
+/** Inherited or gifted items rarely have a purchase bill: these are not counted as missing for them. */
+export const BILL_DOCS = ['Bill / Invoice', 'Invoice'];
+
+/**
+ * Ready-made custom categories for the target users who track stock rather than family assets:
+ * builders (flats per site), landowners (plots per layout) and jewellers (stock items).
+ * `groupKey` names the field that groups units (site / layout) and `statusKey` the sold / unsold field,
+ * which drive the "Site A: 12 of 40 flats unsold" summary.
+ */
+export interface CategoryTemplate {
+  id: string;
+  label: string;
+  icon: string;
+  audience: string;
+  unit: string;
+  groupKey: string;
+  statusKey: string;
+  fields: FieldDef[];
+  docTypes: string[];
+  recommendedDocs: string[];
+}
+
+const UNIT_STATUS = ['Unsold', 'Booked', 'Sold'];
+export const CATEGORY_TEMPLATES: CategoryTemplate[] = [
+  {
+    id: 'tpl_site_flats', label: 'Construction site flats', icon: '🏗️', audience: 'Builders', unit: 'flats', groupKey: 'site', statusKey: 'status',
+    fields: [
+      { key: 'site', label: 'Site / project', type: 'text', required: true },
+      { key: 'unitNo', label: 'Flat number', type: 'text' },
+      { key: 'floor', label: 'Floor', type: 'number' },
+      { key: 'area', label: 'Area (sq ft)', type: 'number' },
+      { key: 'facing', label: 'Facing', type: 'dropdown', options: ['East', 'West', 'North', 'South', 'Other'] },
+      { key: 'status', label: 'Status', type: 'dropdown', options: UNIT_STATUS },
+      { key: 'buyer', label: 'Buyer name', type: 'text' },
+      { key: 'buyerPhone', label: 'Buyer phone', type: 'phone' },
+      { key: 'bookingAmount', label: 'Booking amount', type: 'currency' },
+      { key: 'salePrice', label: 'Sale price', type: 'currency' },
+    ],
+    docTypes: ['Approved building plan', 'Allotment letter', 'Sale agreement', 'Sale deed', 'Booking receipt', 'Photo', 'Other'],
+    recommendedDocs: ['Approved building plan'],
+  },
+  {
+    id: 'tpl_layout_plots', label: 'Layout plots', icon: '📐', audience: 'Landowners', unit: 'plots', groupKey: 'layout', statusKey: 'status',
+    fields: [
+      { key: 'layout', label: 'Layout / venture', type: 'text', required: true },
+      { key: 'unitNo', label: 'Plot number', type: 'text' },
+      { key: 'surveyNo', label: 'Survey number', type: 'text' },
+      { key: 'size', label: 'Size', type: 'number' },
+      { key: 'sizeUnit', label: 'Size unit', type: 'dropdown', options: ['sq yd', 'sq ft', 'sq m', 'cents', 'guntas', 'acres'] },
+      { key: 'facing', label: 'Facing', type: 'dropdown', options: ['East', 'West', 'North', 'South', 'Other'] },
+      { key: 'status', label: 'Status', type: 'dropdown', options: UNIT_STATUS },
+      { key: 'buyer', label: 'Buyer name', type: 'text' },
+      { key: 'buyerPhone', label: 'Buyer phone', type: 'phone' },
+      { key: 'salePrice', label: 'Sale price', type: 'currency' },
+    ],
+    docTypes: ['Layout approval', 'Sale deed', 'Sale agreement', 'Encumbrance certificate', 'Survey sketch / FMB', 'Photo', 'Other'],
+    recommendedDocs: ['Layout approval'],
+  },
+  {
+    id: 'tpl_jewellery_stock', label: 'Jewellery stock', icon: '🪙', audience: 'Jewellers', unit: 'items', groupKey: 'counter', statusKey: 'status',
+    fields: [
+      { key: 'counter', label: 'Counter / tray', type: 'text' },
+      { key: 'sku', label: 'SKU / tag number', type: 'text', required: true },
+      { key: 'itemType', label: 'Type', type: 'dropdown', options: ['Necklace', 'Chain', 'Bangle', 'Ring', 'Earrings', 'Coin / Bar', 'Other'] },
+      { key: 'metal', label: 'Metal', type: 'dropdown', options: ['Gold', 'Silver', 'Platinum', 'Diamond', 'Other'] },
+      { key: 'purity', label: 'Purity', type: 'dropdown', options: ['24K', '22K', '18K', '14K', '925', 'Other'] },
+      { key: 'weight', label: 'Net weight (grams)', type: 'number' },
+      { key: 'grossWeight', label: 'Gross weight (grams)', type: 'number' },
+      { key: 'makingCharges', label: 'Making charges', type: 'currency' },
+      { key: 'stones', label: 'Stone details', type: 'text' },
+      { key: 'status', label: 'Status', type: 'dropdown', options: ['In stock', 'Reserved', 'Sold'] },
+      { key: 'supplier', label: 'Supplier', type: 'text' },
+    ],
+    docTypes: ['Hallmark certificate', 'Purchase invoice', 'Photo', 'Other'],
+    recommendedDocs: ['Photo', 'Hallmark certificate'],
+  },
+];
+
+/** Statuses that count as "still to sell". */
+export const OPEN_STATUSES = ['Unsold', 'In stock'];

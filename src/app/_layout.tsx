@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SignIn } from '../components/Onboarding';
+import { LockScreen } from '../components/Security';
 import { ConfirmHost, T, Toast } from '../components/ui';
 import { SERIF, useTheme } from '../lib/theme';
 import { useVault, VaultProvider } from '../lib/VaultContext';
@@ -31,6 +32,7 @@ function Gate() {
       </View>
     );
   else if (stage === 'signedOut') overlay = <SignIn />;
+  else if (stage === 'locked') overlay = <LockScreen />;
   const content = (
     <>
       {opened ? (

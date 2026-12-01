@@ -33,11 +33,59 @@ export interface HouseholdSettings {
   /** Simple mode: bigger text and buttons, fewer choices (a display preference, like theme and language). */
   simple?: boolean;
   /** Guided first-time setup: the kinds of assets this family said it has, and whether setup was finished. */
-  setup?: { done: boolean; types: string[] };
+  setup?: { done: boolean; types: string[]; profile?: string };
   /** Backup reminder: how often (days) and when the last backup file was made. */
   backup?: { everyDays: number; lastAt?: string };
   /** Nominee hand-over pack and inactivity check (see core/handover.ts). */
   handover?: import('./handover').HandoverSettings;
+  /** Today's metal and diamond rates (family currency) used to value jewellery by weight. */
+  metalRates?: MetalRates;
+  /** When the exchange rates were last fetched automatically, and from where. */
+  fxUpdatedAt?: string;
+  fxSource?: string;
+  /** Reminders the family added by hand (property tax, FD maturity, SIP review...). */
+  customReminders?: CustomReminder[];
+  /** Done / snoozed state of reminders, by reminder id. */
+  reminderState?: Record<string, { doneAt?: string; snoozeUntil?: string }>;
+  /** Secure share links made for one asset or document (only the encrypted copy is uploaded). */
+  shares?: ShareLink[];
+}
+
+export interface MetalRates {
+  /** Price of 1 gram of 24K (pure) gold. */
+  gold24?: number;
+  /** Price of 1 gram of pure silver. */
+  silver?: number;
+  /** Price of 1 gram of platinum. */
+  platinum?: number;
+  /** Price of 1 carat of natural diamond (an average; certificates vary a lot). */
+  diamondPerCarat?: number;
+  /** Price of 1 carat of lab-grown diamond. */
+  labDiamondPerCarat?: number;
+  updatedAt?: string;
+  source?: string;
+}
+
+export interface CustomReminder {
+  id: string;
+  title: string;
+  date: ISODate;
+  repeat: 'none' | 'monthly' | 'yearly';
+  memberIds: ID[];
+  notes?: string;
+  createdBy: ID;
+}
+
+export interface ShareLink {
+  id: string;
+  title: string;
+  kind: 'asset' | 'document';
+  targetId: ID;
+  storagePath: string;
+  expiresAt: string;
+  createdBy: ID;
+  createdAt: string;
+  revokedAt?: string;
 }
 
 export interface Member {
@@ -56,7 +104,13 @@ export interface Member {
   guardianIds?: ID[];
   /** For adults: which other members' assets they may view (granted by admin). */
   canViewMemberIds?: ID[];
-  notificationPrefs: { updates: boolean }; // delete alerts and quarterly summary cannot be turned off
+  notificationPrefs: { updates: boolean; digest?: boolean }; // delete alerts and quarterly summary cannot be turned off
+  /** Can look but not add, edit or delete anything (set by an admin). */
+  viewOnly?: boolean;
+  /** Amounts are hidden on this member's screens (e.g. young adults). */
+  hideValues?: boolean;
+  /** Devices this member signed in on (most recent first, at most 10). */
+  devices?: { id: string; label: string; firstAt: ISODate; lastAt: ISODate }[];
   createdAt: ISODate;
   updatedAt: ISODate;
   deletedAt?: ISODate | null;
@@ -93,12 +147,12 @@ export interface CategoryDef {
   id: string;
   label: string;
   icon: string; // emoji, keeps it dependency free and elderly-friendly
-  group: 'property' | 'financial' | 'loans' | 'valuables' | 'other' | 'insurance' | 'custom';
+  group: 'property' | 'financial' | 'loans' | 'valuables' | 'other' | 'insurance' | 'liabilities' | 'custom';
   fields: FieldDef[];
   docTypes: string[];
   /** Doc types that should be present; drives the "missing documents" indicator. */
   recommendedDocs: string[];
-  /** Field keys that hold a value counted toward net worth (falls back to asset.currentValue). */
+  /** A debt (loan taken): its value is subtracted from net worth. */
   isLiabilityLike?: boolean;
   custom?: boolean;
   householdId?: ID;
@@ -137,7 +191,9 @@ export interface Asset {
   fields: Record<string, string | number | boolean | undefined>;
   repayments?: Repayment[];
   subItems?: { id: ID; label: string; kind: string; amount: number; maturityDate?: ISODate }[];
-  linkedAssetIds?: ID[]; // locker contents
+  linkedAssetIds?: ID[]; // locker contents; for a loan taken: the asset(s) it is secured against
+  /** Document types the family marked "not needed" for this asset (e.g. no bill for inherited jewellery). */
+  notApplicableDocs?: string[];
   valueHistory: { date: ISODate; value: number }[];
   createdBy: ID;
   createdAt: ISODate;
@@ -167,6 +223,8 @@ export interface VaultDocument {
   storagePath: string;
   nonce: string; // base64 AES-GCM nonce
   pages?: number;
+  /** Text read from the document (OCR), encrypted with the household key, so it can be searched. */
+  textIndex?: { nonce: string; data: string };
   uploadedBy: ID;
   uploadedAt: ISODate;
   deletedAt?: ISODate | null;
@@ -231,7 +289,7 @@ export interface EmailMessage {
   text: string;
   html: string;
   attachments: EmailAttachment[];
-  kind: 'instant' | 'quarterly' | 'reminder' | 'otp' | 'approval';
+  kind: 'instant' | 'quarterly' | 'reminder' | 'otp' | 'approval' | 'digest';
   /** Activity entries this email reports (instant emails); used to resume unsent alerts after a restart. */
   activityIds?: ID[];
   status: EmailStatus;

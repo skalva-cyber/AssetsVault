@@ -14,3 +14,5 @@ PSQL="psql -X -q -v ON_ERROR_STOP=1 -h $DIR -p $PORT -U postgres -d postgres"
 $PSQL -f tests/00_stub_supabase.sql
 $PSQL -f migrations/20261128000000_familyvault.sql
 $PSQL -f tests/rls_test.sql
+$PSQL -f migrations/20261201000000_mfa_required.sql
+$PSQL -f tests/rls_mfa_test.sql

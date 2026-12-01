@@ -1,10 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { VaultService } from '../core/service';
+import { deviceId, deviceLabel, lockEnabled } from './deviceLock';
 import { clearPin, clearSession, createRuntime, restoreSession, Runtime, saveSession } from './runtime';
 
-/** Simple sign-in: an emailed code is the only check (no PIN, lock screen or family passphrase). */
-export type Stage = 'loading' | 'signedOut' | 'ready';
+/**
+ * Simple sign-in: an emailed code (plus the authenticator-app code for people who turned on 2-step sign-in).
+ * 'locked' = signed in on this device, waiting for the optional fingerprint / face check.
+ */
+export type Stage = 'loading' | 'signedOut' | 'locked' | 'ready';
 
 interface Ctx {
   rt: Runtime | null;
@@ -41,7 +45,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       setRt(r);
       const ok = await restoreSession(r);
-      setStage(ok ? 'ready' : 'signedOut');
+      if (ok) void rememberDevice(r);
+      setStage(ok ? ((await lockEnabled()) ? 'locked' : 'ready') : 'signedOut');
     })();
     return () => {
       cancelled = true;
@@ -81,6 +86,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       if (!rt) return;
       await saveSession(rt);
       last.current = Date.now();
+      void rememberDevice(rt);
       setStage('ready');
     },
     signOut: async () => {
@@ -102,6 +108,15 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     },
   };
   return <VaultCtx.Provider value={value}>{children}</VaultCtx.Provider>;
+}
+
+/** Adds this device to the member's sign-in history (Settings > Security). */
+async function rememberDevice(rt: Runtime) {
+  try {
+    await rt.svc.recordDevice(await deviceId(), deviceLabel());
+  } catch {
+    /* not important enough to bother anyone */
+  }
 }
 
 export function useVault() {
