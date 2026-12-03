@@ -68,3 +68,5 @@ Last pack made on {date} | पिछला पैक {date} को बना | �
 
 You can only edit your own profile | आप केवल अपनी प्रोफ़ाइल बदल सकते हैं | మీరు మీ ప్రొఫైల్‌ను మాత్రమే మార్చగలరు | உங்கள் சுயவிவரத்தை மட்டுமே நீங்கள் மாற்ற முடியும் | ನೀವು ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಅನ್ನು ಮಾತ್ರ ಬದಲಾಯಿಸಬಹುದು | Solo puedes editar tu propio perfil | Vous ne pouvez modifier que votre propre profil | Sie können nur Ihr eigenes Profil bearbeiten | Você só pode editar o seu próprio perfil | 您只能编辑自己的资料
 Self | स्वयं | స్వయంగా | நானே | ನಾನೇ | Yo | Moi-même | Ich selbst | Eu | 本人
+Privacy policy | गोपनीयता नीति | గోప్యతా విధానం | தனியுரிமைக் கொள்கை | ಗೌಪ್ಯತಾ ನೀತಿ | Política de privacidad | Politique de confidentialité | Datenschutzerklärung | Política de privacidade | 隐私政策
+Terms of use | उपयोग की शर्तें | వినియోగ నిబంధనలు | பயன்பாட்டு விதிமுறைகள் | ಬಳಕೆಯ ನಿಯಮಗಳು | Condiciones de uso | Conditions d'utilisation | Nutzungsbedingungen | Termos de uso | 使用条款

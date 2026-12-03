@@ -4,53 +4,111 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AssetsVault privacy policy</title>
+<meta name="description" content="How AssetsVault stores, uses and protects your family's asset records.">
 <style>
   body { margin: 0; background: #F8F3EB; color: #1F2A24; font: 16px/1.6 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; overflow-wrap: anywhere; }
   h1, h2 { font-family: Georgia, serif; color: #164A32; }
   h1 { font-size: 32px; margin-bottom: 4px; }
   h2 { font-size: 21px; margin-top: 28px; }
   a { color: #164A32; }
+  li { margin: 4px 0; }
   .muted { color: #5B6660; font-size: 14px; }
+  .note { background: #FFFDF8; border: 1px solid #E7DDCD; border-radius: 12px; padding: 12px 16px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 </style>
 </head>
 <body>
 <main>
-  <p><a href="/">← AssetsVault home</a></p>
+  <nav><a href="/">← AssetsVault home</a><a href="/terms.html">Terms of use</a></nav>
   <h1>Privacy policy</h1>
-  <p class="muted">Last updated 30 November 2026</p>
+  <p class="muted">Last updated 3 December 2026</p>
 
-  <p>AssetsVault is a private vault where a family records what it owns and keeps copies of the documents that prove it. It is for tracking only: it never moves money, trades or makes payments.</p>
+  <p>AssetsVault is a private vault where a family, or one person, records what they own and keeps copies of the documents that prove it. This page explains in plain words what we store, why, who can see it and how to remove it. It applies to the website <a href="https://assetsvault.vercel.app">assetsvault.vercel.app</a>, the phone home-screen app and the AssetsVault Windows app, which all use the same service.</p>
+
+  <div class="note">
+    <p><strong>Tracking only.</strong> AssetsVault never moves money, trades, buys, sells or makes payments. It cannot connect to your bank or broker accounts to act on them.</p>
+    <p><strong>Financial assets only.</strong> AssetsVault is not meant for medical records, doctors, health details or emergency contacts, and has no place to enter them. Please do not put that kind of information in notes.</p>
+  </div>
 
   <h2>What we store</h2>
   <ul>
-    <li>Your email address and name, so you can sign in and your family can see who changed what.</li>
-    <li>The family details you choose to enter: members, assets, values, nominees, ID details and expiry dates, notes and links.</li>
-    <li>Document copies and photos you upload. These are encrypted on your device (AES-256-GCM) before they are uploaded.</li>
-    <li>An activity log of additions, edits and deletions inside your family vault.</li>
+    <li><strong>Account details:</strong> your name and email address, so you can sign in and your family can see who changed what.</li>
+    <li><strong>Family details you enter:</strong> family members, their relation, email address and any guardians for a child; assets and their values; loans and other debts; nominees; driving licence and passport details with expiry dates; notes and links.</li>
+    <li><strong>Document copies and photos you upload</strong>, such as deeds, RC books, policies and jewellery photos, together with any text read from them for search.</li>
+    <li><strong>An activity log</strong> of additions, edits and deletions inside your family vault, and copies of the emails the app sent.</li>
+  </ul>
+  <p>Children's profiles are created and managed by a parent or guardian in the family. Children do not sign up on their own.</p>
+
+  <h2>Signing in</h2>
+  <ul>
+    <li><strong>Emailed code:</strong> we send a 6-digit code to your email address. The code is used once and expires.</li>
+    <li><strong>Continue with Google:</strong> we receive only your name, email address and Google account ID, to sign you in.</li>
+    <li><strong>2-step sign-in (optional):</strong> if you turn it on, our sign-in provider keeps the secret for your authenticator app so it can check your codes.</li>
+    <li><strong>Fingerprint or face lock (optional):</strong> this uses your phone's or computer's own lock (for example Windows Hello or Touch ID). Your fingerprint or face never leaves your device and we never see it.</li>
   </ul>
 
-  <h2>Signing in with Google</h2>
-  <p>If you choose "Continue with Google", we receive only your name, email address and Google account ID from Google, to sign you in. We do not read your Gmail, contacts, Drive or any other Google data.</p>
+  <h2>The statement agent and Gmail (optional)</h2>
+  <p>If you choose to connect Gmail so the statement agent can read bank and broker statement emails, Google asks you to allow <strong>read-only</strong> access. That permission stays in your open browser tab only. It is not saved and is not sent to our servers. AssetsVault never sends, changes or deletes your email, and it only proposes new balances for you to approve. You can also paste or upload a statement instead of connecting Gmail. Signing in with Google on its own does not give us any access to your Gmail, contacts or Drive.</p>
+
+  <h2>AI features</h2>
+  <ul>
+    <li>By default AI runs <strong>on your own device</strong>: a small open model from Microsoft (MiniLM) suggests the asset type and fills forms, and open-source OCR (Tesseract) reads photographed documents. These are downloaded from public code libraries (jsDelivr and Hugging Face); your text and documents are not sent to them. No AI key or account is needed.</li>
+    <li><strong>Online AI is optional and currently switched off.</strong> If it is ever switched on, only the sentence or statement text you ask it to read is sent to Anthropic (Claude) or GitHub Models (OpenAI) to suggest field values. We do not store it there, and every suggestion is checked against your own data before you save.</li>
+    <li>We only use models from Microsoft, OpenAI and Anthropic. We do not use AI models from Chinese companies.</li>
+    <li>AI never changes a figure in your vault without your OK.</li>
+  </ul>
 
   <h2>Who can see your data</h2>
-  <p>Only people your family admin has added to your family vault. Every table and file is protected so that one family can never read or change another family's data. We do not sell, rent or share your data with advertisers or anyone else.</p>
+  <p>Only people your family admin has added to your family vault, and only as far as their role allows (for example a guardian sees themselves and the children they look after). Every table and file is protected so that one family can never read or change another family's data. We do not sell, rent or share your data with advertisers or anyone else, and there are no ads or tracking cookies.</p>
 
-  <h2>Emails we send</h2>
-  <p>Sign-in codes, change alerts to your own family members, expiry reminders and an optional quarterly summary. Emails are delivered through our email provider (Brevo) only to addresses in your family vault.</p>
+  <h2>Share links</h2>
+  <p>You can share one asset or one document with someone outside the family, such as a lawyer or a bank. The item is locked with a passcode on your device before an encrypted copy is uploaded. The link stops working when it expires (at most 30 days) or when you withdraw it. Give the passcode to the person separately.</p>
 
-  <h2>Where it is stored</h2>
-  <p>Data is stored with Supabase (database, sign-in and private file storage) and the site is served by Vercel. Both act on our behalf to run the service.</p>
-
-  <h2>Your choices</h2>
+  <h2>How your data is protected</h2>
   <ul>
-    <li>Export or back up your data at any time from Settings (PDF, Excel, JSON or an encrypted backup).</li>
-    <li>Delete assets, documents or members from inside the app.</li>
-    <li>To delete your account and all of your family's data, email us and we will remove it.</li>
+    <li>All traffic uses HTTPS.</li>
+    <li>Document copies and photos are encrypted on your device (AES-256-GCM) before they are uploaded, so the storage holds only scrambled files.</li>
+    <li>The key that opens your family's files is kept with your family's vault record and is protected by the same access rules. This means AssetsVault's operator could technically open them if required by law; it is not "zero-knowledge" encryption.</li>
+    <li>Asset details such as names and values are stored in our database, protected by per-family access rules, so that the app can show totals and send alerts.</li>
   </ul>
 
+  <h2>Emails we send</h2>
+  <p>Sign-in codes; an alert to every family member whenever an asset is added, changed or deleted; expiry reminders; and a quarterly summary, sent only when there were additions or deletions that quarter. These emails may include the asset name, the change and its value. They are delivered through our email provider (Brevo) and only to addresses in your family vault.</p>
+
+  <h2>Services we use</h2>
+  <ul>
+    <li><strong>Supabase:</strong> database, sign-in and private file storage.</li>
+    <li><strong>Vercel:</strong> serves the website and the small server functions that send email.</li>
+    <li><strong>Brevo:</strong> delivers emails.</li>
+    <li><strong>Google:</strong> only if you use "Continue with Google" or connect Gmail.</li>
+    <li><strong>A free public exchange-rate feed:</strong> for currency and gold, silver and platinum prices. No personal data is sent to it.</li>
+  </ul>
+  <p>These companies act on our behalf to run the service and may store data outside your country. AssetsVault is used by families worldwide.</p>
+
+  <h2>How long we keep it</h2>
+  <ul>
+    <li>Your vault is kept for as long as your account is in use.</li>
+    <li>Deleted assets and documents stay in the app's Bin for 30 days so you can restore them, and are then removed permanently.</li>
+    <li>When you ask us to delete your account, we remove your family's data within 30 days.</li>
+  </ul>
+
+  <h2>Your choices and rights</h2>
+  <ul>
+    <li>See, correct or export your data at any time (PDF, Excel, JSON or an encrypted backup) from Export &amp; import.</li>
+    <li>Delete assets, documents or members from inside the app.</li>
+    <li>Remove everything stored on one device from Settings, Data.</li>
+    <li>Ask us to delete your account and all of your family's data by emailing us (see Contact). Please send deletion requests by email, not on the public GitHub page.</li>
+  </ul>
+  <p>Depending on where you live, laws such as India's Digital Personal Data Protection Act 2023 or the EU and UK GDPR may give you further rights. Contact us and we will help.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If we change this policy we will update the date at the top of this page. For important changes we will also tell signed-in users in the app or by email.</p>
+
   <h2>Contact</h2>
-  <p>Questions or deletion requests: <a href="mailto:skalva@gmail.com">skalva@gmail.com</a></p>
+  <p>AssetsVault is run by Srinivas Kalva. Questions or deletion requests: <a href="mailto:skalva@gmail.com">skalva@gmail.com</a>. The source code is at <a href="https://github.com/skalva-cyber/AssetsVault">github.com/skalva-cyber/AssetsVault</a>.</p>
+
+  <p class="muted">See also the <a href="/terms.html">terms of use</a>.</p>
 </main>
 </body>
 </html>
