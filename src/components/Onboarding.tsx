@@ -1,4 +1,5 @@
 import { MfaCodeCard } from './Security';
+import { LegalLinks } from './LegalLinks';
 import { realCodeEmail } from '../lib/codeMail';
 import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -427,6 +428,9 @@ export function Landing({ onStart, onDemo }: { onStart: () => void; onDemo?: () 
           >
             skalva@gmail.com
           </Text>
+          <View style={{ paddingTop: 8 }}>
+            <LegalLinks center />
+          </View>
         </View>
       </View>
     </ScrollView>

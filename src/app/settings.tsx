@@ -11,6 +11,7 @@ import { SecuritySettings } from '../components/Security';
 import { fetchLiveRates, RATE_SOURCE_NAME } from '../core/rates';
 import { tr } from '../lib/i18n';
 import { useLocalSearchParams } from 'expo-router';
+import { LegalLinks } from '../components/LegalLinks';
 
 export default function Settings() {
   const { svc, rt, signOut, showToast } = useVault();
@@ -209,6 +210,7 @@ export default function Settings() {
       <Card>
         <H>Privacy (DPDP Act 2023)</H>
         <T sub>Your data is used only to track your family's assets. No ads, no third-party sharing, no medical data. Export everything any time from Export & import.</T>
+        <LegalLinks />
         <Btn kind="secondary" icon="📤" label="Export my data" onPress={() => go('/exports')} />
         <Btn
           kind="danger"
