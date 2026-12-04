@@ -106,11 +106,11 @@ export function parseYahooChart(json: any): Quote | null {
   };
 }
 
-/** Price with 2 decimals (more for penny stocks) and the currency's symbol. */
+/** Price with 2 decimals (more for penny stocks) and the currency's symbol; Indian digit grouping for rupees. */
 export function formatPrice(value: number, currency?: string): string {
   const sym: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥', CAD: 'C$', AUD: 'A$', SGD: 'S$', NZD: 'NZ$', GBp: 'GBp ' };
   const digits = Math.abs(value) < 1 && value !== 0 ? 4 : 2;
-  const n = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const n = Math.abs(value).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const s = currency ? sym[currency] ?? `${currency} ` : '';
   return `${value < 0 ? '-' : ''}${s}${n}`;
 }

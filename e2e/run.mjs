@@ -143,6 +143,7 @@ await check('Stocks tab: every share held, with ticker, current price and change
   for (const t of ['AAPL', 'HDFCBANK.NS', 'INFY.NS', 'RELIANCE.NS', 'TCS.NS']) assert((await id(`stock-${t}`).count()) === 1, `row ${t} missing`);
   assert((await id('stock-RELIANCE.NS').innerText()).includes('500 shares'), 'RELIANCE.NS quantity not added up across accounts');
   assert((await id('stock-RELIANCE.NS').innerText()).includes('Zerodha demat, Groww demat'), 'accounts not listed');
+  assert((await id('stock-RELIANCE.NS').innerText()).includes('₹6,67,850.00'), 'holding value (Indian grouping)');
   assert((await id('stock-price-RELIANCE.NS').innerText()) === '₹1,335.70', await id('stock-price-RELIANCE.NS').innerText());
   const down = await id('stock-change-RELIANCE.NS').innerText();
   assert(down === '▼ -₹13.40 (-0.99%)', `change ${down}`);

@@ -105,6 +105,8 @@ describe('Stocks: prices and the change since yesterday', () => {
     expect(formatPrice(-13.4, 'INR')).toBe('-₹13.40');
     expect(formatPrice(0.1234, 'USD')).toBe('$0.1234');
     expect(formatPrice(12, 'CHF')).toBe('CHF 12.00');
+    expect(formatPrice(510000, 'INR')).toBe('₹5,10,000.00');
+    expect(formatPrice(510000, 'USD')).toBe('$510,000.00');
   });
 });
 
