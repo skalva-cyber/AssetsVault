@@ -29,7 +29,7 @@ export function FieldInput({ f, value, onChange }: { f: FieldDef; value: any; on
     case 'last4':
       return <Field label={f.label} value={value ?? ''} onChange={(v) => onChange(v.replace(/\D/g, '').slice(-4))} keyboard="numeric" testID={tid} hint="Only the last 4 digits are stored. Never enter full account numbers, passwords or OTPs." />;
     case 'multiline':
-      return <Field label={f.label} value={value ?? ''} onChange={onChange} multiline testID={tid} />;
+      return <Field label={f.label} value={value ?? ''} onChange={onChange} multiline testID={tid} placeholder={f.placeholder} hint={f.hint} />;
     case 'phone':
       return <Field label={f.label} value={value ?? ''} onChange={onChange} keyboard="phone-pad" testID={tid} />;
     case 'email':
