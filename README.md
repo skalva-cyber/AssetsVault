@@ -86,6 +86,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 
 - **Debts and true net worth**: "Loans Taken (Debts)" (home, vehicle, gold, personal, education loans, credit cards) count as negative, so the Family tab shows *owned − owed*; a debt can be linked to the asset it is secured against, which then shows your equity.
 - **Net worth over time** chart, allocation bar, change since last quarter, value "as of" with a "Still right" button, and gain since purchase.
+- **Stocks tab** (📈, next to Family): every share the family holds, typed on each Stock / Demat account as "ticker, quantity" lines (e.g. `RELIANCE.NS, 50`, `AAPL, 10`), with the **current price** and the **change since yesterday's close** in amount and % (green up, red down), plus total value and today's change in the family currency. Prices come from Yahoo Finance's free feed through the app's own `/api/quotes` (only ticker symbols are sent, cached 5 minutes); if the feed is down the last saved prices are shown with a notice, or "Price unavailable". Behind sign-in like every tab; tracking only.
 - **Gold, silver and diamond rates**: type or fetch today's rates and re-value all jewellery from weight × purity (or carats) in one step; live exchange rates too.
 - **Ready-made templates** for builders (flats per site), landowners (plots per layout) and jewellers (stock per counter) with Unsold / Booked / Sold status, bulk add of up to 200 units and a "what's left" summary.
 - **Jewellery photo gallery**, "Save and add another like this", "What describes you best?" in setup.

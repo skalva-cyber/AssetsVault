@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState } from 'react-native';
 import { VaultService } from '../core/service';
 import { deviceId, deviceLabel, lockEnabled } from './deviceLock';
+import { clearQuoteCache } from './quotes';
 import { clearPin, clearSession, createRuntime, restoreSession, Runtime, saveSession } from './runtime';
 
 /**
@@ -97,6 +98,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       await rt.svc.signOut();
       await clearSession();
       await clearPin();
+      await clearQuoteCache();
       setStage('signedOut');
     },
     touch,

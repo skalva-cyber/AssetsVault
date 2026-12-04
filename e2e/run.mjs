@@ -45,6 +45,21 @@ const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, ac
 let aiServer = null;
 await ctx.route('**/api/ai', (r) => (aiServer ? aiServer(r) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, provider: null, model: null }) })));
 await ctx.route('https://cdn.jsdelivr.net/npm/@huggingface/**', (r) => r.abort());
+// Stock prices: a stand-in for /api/quotes (the real one asks Yahoo Finance). quotesDown = the feed can't be reached.
+let quotesDown = false;
+const quoteAsks = [];
+const Q = {
+  'RELIANCE.NS': { symbol: 'RELIANCE.NS', name: 'Reliance Industries Limited', currency: 'INR', price: 1335.7, previousClose: 1349.1 },
+  'TCS.NS': { symbol: 'TCS.NS', name: 'Tata Consultancy Services Limited', currency: 'INR', price: 3200, previousClose: 3150 },
+  'HDFCBANK.NS': { symbol: 'HDFCBANK.NS', name: 'HDFC Bank Limited', currency: 'INR', price: 1700, previousClose: 1700 },
+  AAPL: { symbol: 'AAPL', name: 'Apple Inc.', currency: 'USD', price: 210.5, previousClose: 200 },
+};
+await ctx.route('**/api/quotes?**', (r) => {
+  const syms = new URL(r.request().url()).searchParams.get('symbols').split(',');
+  quoteAsks.push(syms);
+  if (quotesDown) return r.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ quotes: Object.fromEntries(syms.map((s) => [s, null])) }) });
+  return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ quotes: Object.fromEntries(syms.map((s) => [s, Q[s] ?? null])) }) });
+});
 page = await ctx.newPage();
 page.setDefaultTimeout(12000);
 const pageErrors = [];
@@ -119,6 +134,52 @@ await check('Member tabs: sum of member totals equals consolidated total (joint 
   }
   assert(sum === familyTotal, `sum ${sum} != ${familyTotal}`);
   await id('tab-Family').click();
+});
+
+await check('Stocks tab: every share held, with ticker, current price and change since yesterday (green up, red down)', async () => {
+  await id('tab-Stocks').click();
+  await id('stock-price-RELIANCE.NS').waitFor({ timeout: 15000 });
+  // Demo: Zerodha (Ravi) RELIANCE.NS 400, TCS.NS 120, HDFCBANK.NS 300; Groww (Lakshmi) INFY.NS 150, RELIANCE.NS 100, AAPL 5.
+  for (const t of ['AAPL', 'HDFCBANK.NS', 'INFY.NS', 'RELIANCE.NS', 'TCS.NS']) assert((await id(`stock-${t}`).count()) === 1, `row ${t} missing`);
+  assert((await id('stock-RELIANCE.NS').innerText()).includes('500 shares'), 'RELIANCE.NS quantity not added up across accounts');
+  assert((await id('stock-RELIANCE.NS').innerText()).includes('Zerodha demat, Groww demat'), 'accounts not listed');
+  assert((await id('stock-price-RELIANCE.NS').innerText()) === '₹1,335.70', await id('stock-price-RELIANCE.NS').innerText());
+  const down = await id('stock-change-RELIANCE.NS').innerText();
+  assert(down === '▼ -₹13.40 (-0.99%)', `change ${down}`);
+  assert((await id('stock-change-AAPL').innerText()) === '▲ +$10.50 (+5.25%)', await id('stock-change-AAPL').innerText());
+  const red = await id('stock-change-RELIANCE.NS').evaluate((e) => getComputedStyle(e).color);
+  const green = await id('stock-change-AAPL').evaluate((e) => getComputedStyle(e).color);
+  assert(red !== green && /179, 38, 30/.test(red) && /30, 123, 52/.test(green), `colours ${red} / ${green}`);
+  // INFY.NS: no price from the feed -> says so instead of a blank.
+  assert((await id('stock-unavailable-INFY.NS').innerText()) === 'Price unavailable', 'INFY.NS should say Price unavailable');
+  // Total in family currency: 500*1335.7 + 120*3200 + 300*1700 + AAPL 5*210.5 at the demo's ₹84 per USD (INFY has no price).
+  assert(money(await id('stocks-total').innerText()) === 1650260, await id('stocks-total').innerText());
+  // Today's change: 500*-13.4 + 120*50 + 0 + 5*10.5*84 = -6700 + 6000 + 4410.
+  assert((await id('stocks-total-change').innerText()) === '▲ +₹3,710 today', await id('stocks-total-change').innerText());
+  assert(quoteAsks.flat().every((s) => /^[A-Z0-9.^-]+$/.test(s)), 'only tickers are sent');
+});
+
+await check('Stocks tab: when the price feed is down, saved prices stay with a notice; Refresh works again when it is back', async () => {
+  quotesDown = true;
+  await id('stocks-refresh').click();
+  await id('stocks-stale').waitFor();
+  assert((await id('stock-price-RELIANCE.NS').innerText()) === '₹1,335.70', 'saved price not kept');
+  assert((await id('stock-unavailable-INFY.NS').innerText()) === 'Price unavailable', 'no-price row');
+  quotesDown = false;
+  await id('stocks-refresh').click();
+  await id('stocks-stale').waitFor({ state: 'detached' });
+  await id('tab-Family').click();
+});
+
+await check('Stocks tab and its notes are shown in Hindi', async () => {
+  await nav('/settings');
+  await id('language-hi').click();
+  await home();
+  await page.getByText('📈 शेयर').first().click();
+  await page.getByText('भाव Yahoo Finance से हैं', { exact: false }).first().waitFor();
+  await nav('/settings');
+  await id('language-en').click();
+  await home();
 });
 
 await check('AC1: adding a member creates their tab immediately', async () => {
@@ -434,6 +495,11 @@ await check('New user signs up with a Gmail address: code emailed, fresh details
   assert(money(await id('family-total').innerText()) === 0, 'new vault is not empty');
   await id('tab-AnitaRao').waitFor();
   assert((await id('tab-Ravi').count()) === 0, 'sees another family');
+  // Stocks tab with no shares: explains how to add them, never blank.
+  await id('tab-Stocks').click();
+  await id('stocks-empty').getByText('No shares listed yet.').waitFor();
+  await id('stocks-add').waitFor();
+  await id('tab-Family').click();
   // Empty vault offers the sample data.
   await id('load-sample-data').click();
   await confirmOk();
@@ -532,6 +598,11 @@ await check('The link opens properly on a phone: mobile viewport tag, no sideway
       const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
       assert(sw <= iw + 1, `${p} scrolls sideways on a phone (${sw} > ${iw})`);
     }
+    await nav('/');
+    await id('tab-Stocks').click();
+    await id('stock-price-RELIANCE.NS').waitFor();
+    const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    assert(sw <= iw + 1, `Stocks tab scrolls sideways on a phone (${sw} > ${iw})`);
   } finally {
     await page.setViewportSize({ width: 412, height: 915 });
   }
