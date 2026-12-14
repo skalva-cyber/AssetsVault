@@ -26,7 +26,7 @@ export default function AddDocument() {
   const [meta, setMeta] = useState({ docType: '', title: '', docNumber: '', issueDate: undefined as string | undefined, expiryDate: undefined as string | undefined, notes: '' });
 
   let docTypes: string[] = ['Other'];
-  if (p.parentType === 'asset') docTypes = svc.category(svc.asset(p.parentId)?.categoryId ?? '')?.docTypes ?? docTypes;
+  if (p.parentType === 'asset') { const pa = svc.asset(p.parentId); docTypes = (pa && svc.categoryFor(pa)?.docTypes) || docTypes; }
   else if (p.parentType === 'identity') docTypes = IDENTITY_DOC_TYPES[svc.identities.find((i) => i.id === p.parentId)?.kind ?? 'driving_licence'];
   else docTypes = IDENTITY_DOC_TYPES.member;
 

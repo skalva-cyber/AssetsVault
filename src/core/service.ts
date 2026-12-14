@@ -1,6 +1,6 @@
 // VaultService: all business rules of the app. UI screens call this; it is fully unit tested.
 import { AccessDenied, Backend, Row, Table } from './backend';
-import { ALLOCATION_GROUPS, BILL_DOCS, BUILTIN_CATEGORIES, CATEGORY_TEMPLATES, findCategory, IDENTITY_RECOMMENDED, INSURANCE_GROUP, NO_NOMINEE, OPEN_STATUSES } from './categories';
+import { ALLOCATION_GROUPS, BILL_DOCS, BUILTIN_CATEGORIES, CATEGORY_TEMPLATES, fieldProblem, findCategory, IDENTITY_RECOMMENDED, localizeCategory, INSURANCE_GROUP, NO_NOMINEE, OPEN_STATUSES } from './categories';
 import { decryptBytes, encryptBytes, generateDataKey, KDF_ITERATIONS, newSalt, unwrapKey, wrapKey } from './crypto';
 import { EmailTransport } from './email';
 import {
@@ -522,8 +522,33 @@ export class VaultService {
     return [...BUILTIN_CATEGORIES, ...this.customCategories.filter((c) => !(c as any).deletedAt)];
   }
 
+  /** Categories with the family's country wording (e.g. "Brokerage & Retirement Accounts" for US families). */
+  get localCategories(): CategoryDef[] {
+    const r = this.household ? this.region : 'IN';
+    return this.categories.map((c) => localizeCategory(c, r));
+  }
+
   category(id: string) {
     return findCategory(this.customCategories, id);
+  }
+
+  /**
+   * Which country's fields an asset gets: its country field, else its currency (USD = US, INR = India).
+   * A Global family's USD assets stay Global unless marked as US, since many families abroad keep USD as base.
+   */
+  regionForAsset(a: { currency?: string; fields?: Record<string, unknown> }): RegionCode {
+    const fam = this.household ? this.region : 'IN';
+    const c = assetCountry(a);
+    if (c === 'OTHER') return fam === 'IN' ? 'GLOBAL' : fam;
+    const explicit = a.fields?.country !== undefined && a.fields?.country !== '';
+    if (!explicit && fam === 'GLOBAL') return 'GLOBAL';
+    return c;
+  }
+
+  /** The category as this asset's country sees it (US: APN, ZIP, routing number, VIN, 401(k)/IRA, deed and 1099 papers). */
+  categoryFor(a: { categoryId: string; currency?: string; fields?: Record<string, unknown> }): CategoryDef | undefined {
+    const cat = this.category(a.categoryId);
+    return cat && localizeCategory(cat, this.regionForAsset(a), a.fields ?? {});
   }
 
   async addCustomCategory(def: Omit<CategoryDef, 'id' | 'custom' | 'householdId' | 'group'> & { id?: string }) {
@@ -751,7 +776,11 @@ export class VaultService {
     }
     for (const f of cat.fields) {
       if (f.required && (a.fields[f.key] === undefined || a.fields[f.key] === '')) throw new Error(`${f.label} is required`);
+      const problem = fieldProblem(f, a.fields[f.key]);
+      if (problem) throw new Error(problem);
     }
+    if (typeof a.fields.vin === 'string') a.fields.vin = a.fields.vin.toUpperCase().replace(/\s/g, '');
+    if (typeof a.fields.routing === 'string') a.fields.routing = a.fields.routing.replace(/\s/g, '');
     return a;
   }
 
@@ -1333,7 +1362,7 @@ export class VaultService {
   }
 
   missingDocs(a: Asset): string[] {
-    const cat = this.category(a.categoryId);
+    const cat = this.categoryFor(a);
     if (!cat) return [];
     const have = new Set(this.documentsFor('asset', a.id).map((d) => d.docType));
     const na = new Set(this.notNeededDocs(a));
@@ -1364,7 +1393,7 @@ export class VaultService {
   /** Document checklist across everything the user can see. */
   documentChecklist() {
     const rows: { kind: 'asset' | 'identity'; id: string; title: string; memberIds: string[]; have: number; missing: string[]; notNeeded: string[] }[] = [];
-    for (const a of this.visibleAssets()) rows.push({ kind: 'asset', id: a.id, title: a.title, memberIds: ownerIds(a), have: this.documentsFor('asset', a.id).length, missing: this.missingDocs(a), notNeeded: this.notNeededDocs(a).filter((d) => this.category(a.categoryId)?.recommendedDocs.includes(d)) });
+    for (const a of this.visibleAssets()) rows.push({ kind: 'asset', id: a.id, title: a.title, memberIds: ownerIds(a), have: this.documentsFor('asset', a.id).length, missing: this.missingDocs(a), notNeeded: this.notNeededDocs(a).filter((d) => this.categoryFor(a)?.recommendedDocs.includes(d)) });
     const vis = new Set(this.visibleMembers().map((m) => m.id));
     for (const i of this.identities.filter((x) => !x.deletedAt && vis.has(x.memberId)))
       rows.push({ kind: 'identity', id: i.id, title: `${this.memberName(i.memberId)} – ${kindLabel(i.kind)}`, memberIds: [i.memberId], have: this.documentsFor('identity', i.id).length, missing: this.missingIdentityDocs(i), notNeeded: [] });

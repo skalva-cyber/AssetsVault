@@ -761,6 +761,26 @@ await check('US family with India assets: "By country" totals in $ and ₹, and 
   await page.getByText('Chase Total Checking').first().waitFor();
 });
 
+await check('US fields follow the asset country: APN and ZIP for a US house, survey no. for an India one; a wrong VIN is flagged', async () => {
+  await nav('/asset/new');
+  assert((await id('cat-demat').innerText()).includes('Brokerage & Retirement'), 'US family does not see "Brokerage & Retirement Accounts"');
+  await id('cat-house').click();
+  await vis(id('field-apn')).waitFor();
+  assert((await id('field-surveyNo').count()) === 0, 'survey number shown on a US house');
+  await page.getByText('ZIP code').first().waitFor();
+  await id('asset-currency-INR').click();
+  await vis(id('field-surveyNo')).waitFor();
+  assert((await id('field-apn').count()) === 0, 'APN shown on an India house');
+  await nav('/asset/new');
+  await id('cat-vehicle').click();
+  await vis(id('field-vin')).fill('1HGCM82643A004352');
+  await page.getByText('This VIN is not valid', { exact: false }).first().waitFor();
+  await vis(id('field-vin')).fill('1HGCM82633A004352');
+  await page.waitForTimeout(200);
+  assert((await page.getByText('This VIN is not valid', { exact: false }).count()) === 0, 'valid VIN still flagged');
+  assert((await id('field-pucExpiry').count()) === 0, 'PUC shown on a US car');
+});
+
 await check('Region switch: admin moves the family to India (₹, DD-MM-YYYY); a device can keep US dates', async () => {
   await nav('/settings');
   await vis(id('settings-tab-household')).click();
