@@ -9,6 +9,21 @@ const DESK = path.join(__dirname, '..', '..', 'desktop');
 const ENTRY = __dirname;
 const run = Number(process.argv[2] || 1);
 (async () => {
+  // A local stand-in for the Supabase project. It sends no cross-site (CORS) headers, like Supabase for the app://
+  // origin, so a call only reaches it through the app's own forwarding (app://assetsvault/__sb/...).
+  const http = require('http');
+  const seen = [];
+  const fake = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      seen.push({ method: req.method, url: req.url, apikey: req.headers.apikey, body });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(req.url.startsWith('/auth/v1/settings') ? '{"external":{"google":false}}' : '{}');
+    });
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  process.env.AV_E2E_SUPABASE = `http://127.0.0.1:${fake.address().port}`;
   const userData = fs.mkdtempSync('/tmp/av-desk-');
   const launch = (dpapi = true) => _electron.launch({ executablePath: path.join(DESK, 'node_modules/electron/dist/electron'), args: [ENTRY, '--no-sandbox', `--user-data-dir=${userData}`], env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1', AV_NO_DPAPI: dpapi ? '0' : '1' } });
   let app = await launch();
@@ -48,6 +63,17 @@ const run = Number(process.argv[2] || 1);
     await page.getByText(/Use the email of a family admin/).first().waitFor({ timeout: 10000 });
     await id('upload-email').fill('ravi@example.com');
   });
+  await check('Upload to web reaches the web account through the app (code requested, code box shown)', async () => {
+    await id('upload-start').click();
+    await id('upload-code').waitFor({ timeout: 15000 });
+    const otp = seen.find((r) => r.method === 'POST' && r.url.startsWith('/auth/v1/otp'));
+    if (!otp) throw new Error('no code request reached the web account: ' + JSON.stringify(seen.map((r) => r.url)));
+    if (!otp.apikey || !/ravi@example\.com/.test(otp.body)) throw new Error('code request incomplete');
+  });
+  await check('the app forwards only Supabase addresses', async () => {
+    const st = await page.evaluate(async () => (await fetch('app://assetsvault/__sb/example.com/x')).status);
+    if (st !== 404) throw new Error('status ' + st);
+  });
   await check('Settings > Data has Download everything (Excel)', async () => { await id('settings-export-everything').waitFor({ timeout: 5000 }); });
   await check('data is still there after the app restarts (sealed vault re-opens)', async () => {
     await app.close();
@@ -66,6 +92,7 @@ const run = Number(process.argv[2] || 1);
     await page.getByTestId('nav-settings').first().waitFor({ timeout: 30000 });
   });
   await page.screenshot({ path: `/tmp/av-desktop-run${run}.png` });
+  fake.close();
   await app.close();
 
   // Upgrade: data saved before encryption existed (no device key) is sealed on the next start, and still opens.

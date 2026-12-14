@@ -56,6 +56,23 @@ async function forwardApi(req, url) {
   return net.fetch(`${SITE}${url.pathname}${url.search}`, init);
 }
 
+/**
+ * app://assetsvault/__sb/<project>.supabase.co/<path> is sent on to that Supabase project from here (web account
+ * sign-in, Upload to web). Supabase does not answer cross-site calls from the app:// origin, so the window cannot
+ * call it directly. Only *.supabase.co hosts are forwarded. AV_E2E_SUPABASE (tests only) points it at a local stand-in.
+ */
+async function forwardSupabase(req, url) {
+  const m = /^\/__sb\/([a-z0-9-]+\.supabase\.co)(\/.*)?$/i.exec(url.pathname);
+  if (!m) return new Response('Not found', { status: 404 });
+  const base = process.env.AV_E2E_SUPABASE || `https://${m[1]}`;
+  const headers = new Headers(req.headers);
+  headers.delete('origin');
+  headers.delete('referer');
+  const init = { method: req.method, headers, redirect: 'follow' };
+  if (req.method !== 'GET' && req.method !== 'HEAD') init.body = Buffer.from(await req.arrayBuffer());
+  return net.fetch(`${base}${m[2] ?? '/'}${url.search}`, init);
+}
+
 /** Google sign-in ends on the live site's address with ?code=…; hand that code back to the app instead. */
 function signInReturn(url) {
   try {
@@ -127,6 +144,7 @@ else {
     protocol.handle('app', (req) => {
       const url = new URL(req.url);
       if (url.pathname.startsWith('/api/')) return forwardApi(req, url);
+      if (url.pathname.startsWith('/__sb/')) return forwardSupabase(req, url);
       return net.fetch(pathToFileURL(fileFor(url.pathname)).toString());
     });
     Menu.setApplicationMenu(Menu.buildFromTemplate([

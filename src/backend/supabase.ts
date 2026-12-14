@@ -19,13 +19,32 @@ const SNAKE: Record<Table, string> = {
   categories: 'categories',
 };
 
+/**
+ * Desktop app (app://assetsvault): calls to the Supabase project go through the app itself
+ * (app://assetsvault/__sb/<host>/<path>), which sends them on from the main process. The window's own origin is
+ * app://, and Supabase does not answer cross-site requests from that origin, so a direct call fails with
+ * "Failed to fetch". Everywhere else this is plain fetch.
+ */
+export function viaDesktop(url: string): string {
+  if (typeof window === 'undefined' || window.location?.protocol !== 'app:') return url;
+  const m = /^https:\/\/([a-z0-9-]+\.supabase\.co)(\/.*)?$/i.exec(url);
+  return m ? `${window.location.origin}/__sb/${m[1]}${m[2] ?? '/'}` : url;
+}
+
+export const desktopFetch: typeof fetch = (input: any, init?: any) => {
+  if (typeof input === 'string') return fetch(viaDesktop(input), init);
+  if (input instanceof URL) return fetch(viaDesktop(input.toString()), init);
+  const to = viaDesktop(input.url);
+  return fetch(to === input.url ? input : new Request(to, input), init);
+};
+
 export class SupabaseBackend implements Backend {
   readonly kind = 'supabase' as const;
   readonly client: SupabaseClient;
   private user: AuthUser | null = null;
 
   constructor(private readonly url: string, private readonly anonKey: string, storage?: any) {
-    this.client = createClient(url, anonKey, { auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web', flowType: 'pkce' } });
+    this.client = createClient(url, anonKey, { auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web', flowType: 'pkce' }, global: { fetch: desktopFetch } });
   }
 
   async restore() {
@@ -90,7 +109,7 @@ export class SupabaseBackend implements Backend {
   /** True only when the Google provider is switched on in Supabase (Auth > Providers). */
   async googleAvailable(): Promise<boolean> {
     try {
-      const r = await fetch(`${this.url}/auth/v1/settings`, { headers: { apikey: this.anonKey } });
+      const r = await desktopFetch(`${this.url}/auth/v1/settings`, { headers: { apikey: this.anonKey } });
       return !!(await r.json())?.external?.google;
     } catch {
       return false;
@@ -217,7 +236,7 @@ export class SupabaseBackend implements Backend {
   }
 
   async downloadSigned(url: string) {
-    const res = await fetch(url);
+    const res = await desktopFetch(url);
     if (!res.ok) throw new Error(`Download failed (${res.status})`);
     return new Uint8Array(await res.arrayBuffer());
   }
