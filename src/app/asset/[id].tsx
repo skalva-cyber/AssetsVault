@@ -7,7 +7,7 @@ import { ShareCard } from '../../components/ShareCard';
 import { NO_NOMINEE } from '../../core/categories';
 import { tr } from '../../lib/i18n';
 import { loanInterestAccrued } from '../../core/service';
-import { formatDate, formatDateTime, formatMoney, istDateString, mask } from '../../core/util';
+import { formatDate, formatLocalDateTime, formatMoney, istDateString, mask } from '../../core/util';
 import { confirmAsync } from '../../lib/platform';
 import { useVault } from '../../lib/VaultContext';
 
@@ -190,7 +190,7 @@ export default function AssetDetail() {
         <H>Activity</H>
         {history.map((e) => (
           <T key={e.id} sub testID="asset-activity-line" raw>
-            {[formatDateTime(e.at), `${svc.memberName(e.actorId)} ${tr(ACTION_WORD[e.action] ?? e.action)} ${e.entityType === 'document' ? tr('document') : ''} “${e.entityTitle}”`.replace(/\s+/g, ' '), e.changes.map((c) => `${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join('; ')].filter(Boolean).join(' · ')}
+            {[formatLocalDateTime(e.at), `${svc.memberName(e.actorId)} ${tr(ACTION_WORD[e.action] ?? e.action)} ${e.entityType === 'document' ? tr('document') : ''} “${e.entityTitle}”`.replace(/\s+/g, ' '), e.changes.map((c) => `${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join('; ')].filter(Boolean).join(' · ')}
           </T>
         ))}
         <T sub>

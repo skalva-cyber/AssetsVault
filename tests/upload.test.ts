@@ -2,7 +2,7 @@
 // Runs against the in-memory cloud and, where Postgres is installed, against the REAL Supabase security rules.
 import { Backend } from '../src/core/backend';
 import { DevMailbox } from '../src/core/email';
-import { checkUploadEmail, uploadToWeb, webTarget } from '../src/core/upload';
+import { checkUploadEmail, mergeChoice, stamp, uploadToWeb, webTarget } from '../src/core/upload';
 import { VaultService } from '../src/core/service';
 import { demoHousehold, makeCloud, newHousehold } from './support/harness';
 import { seedDemo } from '../src/core/seed';
@@ -131,6 +131,74 @@ describe.each(kinds)('Upload to web (%s)', (_name, makeWeb) => {
     expect(ids.wife).toBeTruthy();
   });
 
+  test('merge compares each side with the last upload, so a laptop clock that runs ahead cannot overwrite newer web edits', async () => {
+    const { laptop, email } = await laptopFamily();
+    (laptop as any).now = () => new Date('2027-06-01T00:00:00Z'); // laptop clock six months fast
+    const [a1, a2] = laptop.liveAssets();
+    await laptop.updateAsset(a1.id, { currentValue: 101 });
+    const web = makeWeb();
+    const r1 = await uploadToWeb(laptop, await web.signIn(email), { webUrl: WEB });
+    expect(r1.base[`assets:${a1.id}`]).toBe(stamp(laptop.asset(a1.id) as any));
+
+    // The web edits a2 (its real clock is far behind the laptop's); the laptop edits a1 again.
+    const site = await openOnWeb(await web.signIn(email));
+    await site.updateAsset(a2.id, { currentValue: 555 });
+    (laptop as any).now = () => new Date('2027-06-02T00:00:00Z');
+    await laptop.updateAsset(a1.id, { currentValue: 202 });
+
+    // Without the base the laptop's later-looking stamp would win; with it, the web edit is kept and the laptop edit goes up.
+    const r2 = await uploadToWeb(laptop, await web.signIn(email), { webUrl: WEB, base: r1.base });
+    expect(r2.conflicts).toBe(0);
+    await site.reload();
+    expect(site.asset(a2.id)!.currentValue).toBe(555);
+    expect(site.asset(a1.id)!.currentValue).toBe(202);
+
+    // Changed on both sides since the last upload: a conflict, counted, and the later edit wins.
+    await site.updateAsset(a1.id, { currentValue: 303 });
+    (laptop as any).now = () => new Date('2027-06-03T00:00:00Z');
+    await laptop.updateAsset(a1.id, { currentValue: 404 });
+    const r3 = await uploadToWeb(laptop, await web.signIn(email), { webUrl: WEB, base: r2.base });
+    expect(r3.conflicts).toBe(1);
+    await site.reload();
+    expect(site.asset(a1.id)!.currentValue).toBe(404);
+  });
+
+  test('deletions travel both ways in merge: nothing deleted on the web or on the laptop comes back, and web-only items stay', async () => {
+    const { laptop, email } = await laptopFamily();
+    const clock = { t: Date.parse('2026-11-28T06:00:00Z') };
+    (laptop as any).now = () => new Date(clock.t);
+    const web = makeWeb();
+    const r1 = await uploadToWeb(laptop, await web.signIn(email), { webUrl: WEB });
+    const site = await openOnWeb(await web.signIn(email));
+    const cheap = [...laptop.liveAssets()].sort((a, b) => a.currentValue - b.currentValue);
+    const [onWeb, onLaptop, purged] = cheap;
+
+    // Deleted on the web after the upload; the laptop copy is untouched.
+    await site.deleteAsset(onWeb.id);
+    // Deleted on the laptop (to Recently deleted), and another deleted and then emptied from the bin for good.
+    clock.t += 60_000;
+    await laptop.deleteAsset(purged.id);
+    clock.t += 31 * 86_400_000;
+    await laptop.purgeBin();
+    expect(laptop.asset(purged.id)).toBeUndefined();
+    await laptop.deleteAsset(onLaptop.id);
+    // Made on the web.
+    const webOnly = await site.addAsset({ categoryId: 'cash', title: 'Cash added on the web', owners: [{ memberId: site.me!.id, percent: 100 }], currentValue: 5000, fields: { location: 'Home safe' } });
+
+    const r2 = await uploadToWeb(laptop, await web.signIn(email), { webUrl: WEB, base: r1.base });
+    await site.reload();
+    expect(site.asset(onWeb.id)?.deletedAt).toBeTruthy(); // not resurrected by the laptop's older copy
+    expect(site.asset(onLaptop.id)?.deletedAt).toBeTruthy(); // the laptop's deletion reached the web
+    expect(site.asset(purged.id)).toBeUndefined(); // removed for good on the laptop: removed on the web too
+    expect(r2.removed).toBeGreaterThanOrEqual(1);
+    expect(site.asset(webOnly.id)?.deletedAt).toBeFalsy(); // made on the web: kept
+
+    // A later upload still keeps the web-only item.
+    await uploadToWeb(laptop, await web.signIn(email), { webUrl: WEB, base: r2.base });
+    await site.reload();
+    expect(site.asset(webOnly.id)?.deletedAt).toBeFalsy();
+  });
+
   test('a web account that already has its own family gets the laptop data added into it', async () => {
     const { laptop, email } = await laptopFamily();
     const web = makeWeb();
@@ -149,6 +217,24 @@ describe.each(kinds)('Upload to web (%s)', (_name, makeWeb) => {
     const d = laptop.documents.find((x) => !x.deletedAt)!;
     const copy = site.documents.find((x) => x.title === d.title && !x.deletedAt)!;
     expect(Buffer.from((await site.openDocument(copy.id)).bytes)).toEqual(Buffer.from((await laptop.openDocument(d.id)).bytes));
+  });
+});
+
+describe('Upload to web: three-way merge rule', () => {
+  const row = (updatedAt: string, deletedAt?: string) => ({ id: 'x', updatedAt, deletedAt } as any);
+  test('decides by what changed since the last upload, not by whose clock is later', () => {
+    const b = '2026-12-01T00:00:00.000Z';
+    // Only the laptop changed, even though its clock reads earlier than the web copy.
+    expect(mergeChoice(row('2026-11-01T00:00:00.000Z'), row(b), b)).toEqual({ keep: 'laptop', conflict: false });
+    // Only the web changed, even though the laptop clock reads later.
+    expect(mergeChoice(row(b), row('2026-11-01T00:00:00.000Z'), b)).toEqual({ keep: 'web', conflict: false });
+    // Both changed: conflict, later stamp wins.
+    expect(mergeChoice(row('2026-12-03T00:00:00.000Z'), row('2026-12-02T00:00:00.000Z'), b)).toEqual({ keep: 'laptop', conflict: true });
+    // No base (first upload): later stamp wins.
+    expect(mergeChoice(row('2026-12-03T00:00:00.000Z'), row('2026-12-04T00:00:00.000Z'))).toEqual({ keep: 'web', conflict: false });
+    // A deletion counts as a change.
+    expect(stamp(row(b, '2026-12-05T00:00:00.000Z'))).toBe('2026-12-05T00:00:00.000Z');
+    expect(mergeChoice(row(b), row(b, '2026-12-05T00:00:00.000Z'), b).keep).toBe('web');
   });
 });
 
@@ -220,5 +306,19 @@ describe('Download everything (Excel)', () => {
     const wb2 = XLSX.read(exportEverythingXlsx(arjun, { full: true }), { type: 'array' });
     const ravi = XLSX.utils.sheet_to_json(wb2.Sheets['Members']).find((m: any) => m.Name === 'Ravi');
     if (ravi) expect(ravi.PAN).not.toBe('ABCPK1234F');
+  });
+});
+
+describe('Times on screen use the device time zone', () => {
+  test('the same instant shows in each family member’s own zone, with its name', () => {
+    const { formatLocalDateTime, formatDateTime } = require('../src/core/util');
+    const at = '2026-12-14T20:11:00Z';
+    expect(formatLocalDateTime(at, 'America/Indiana/Indianapolis')).toBe('14-12-2026 15:11 EST');
+    expect(formatLocalDateTime(at, 'Asia/Kolkata')).toBe('15-12-2026 01:41 IST');
+    expect(formatLocalDateTime(at, 'UTC')).toBe('14-12-2026 20:11 UTC');
+    expect(formatLocalDateTime(at, 'Australia/Sydney')).toBe('15-12-2026 07:11 GMT+11');
+    expect(formatLocalDateTime('not a date')).toBe('');
+    // Emails and reports, made once for the whole family, keep the fixed IST form.
+    expect(formatDateTime(at)).toBe('15-12-2026 01:41 IST');
   });
 });

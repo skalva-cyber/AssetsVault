@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Btn, Card, Chips, Field, H, Row, Screen, T, Toggle, useGo } from '../components/ui';
-import { CURRENCIES, currencySymbol, formatDateTime, formatMoney } from '../core/util';
+import { CURRENCIES, currencySymbol, formatLocalDateTime, formatMoney } from '../core/util';
 import { aiEngine, aiEngineLabel, aiHelpOn, setAiHelp } from '../lib/ai';
 import type { AiEngine } from '../core/aiFill';
 import { LANGUAGES, t } from '../lib/i18n';
@@ -61,7 +61,7 @@ export default function Settings() {
           {approvals.map((a) => (
             <Card key={a.id}>
               <T bold>{svc.memberName(a.requestedBy)} wants to {a.kind === 'delete_asset' ? 'delete' : 'remove'} “{a.targetTitle}”</T>
-              <T sub>{formatDateTime(a.requestedAt)}</T>
+              <T sub>{formatLocalDateTime(a.requestedAt)}</T>
               {isAdmin && a.requestedBy !== svc.me?.id ? (
                 <Row>
                   <Btn small label="Approve" onPress={async () => { await svc.decideApproval(a.id, true); }} />
@@ -130,7 +130,7 @@ export default function Settings() {
           ))}
           {s.fxUpdatedAt ? (
             <T sub testID="fx-updated" raw>
-              {tr('Rates fetched')} {formatDateTime(s.fxUpdatedAt)} · {s.fxSource}
+              {tr('Rates fetched')} {formatLocalDateTime(s.fxUpdatedAt)} · {s.fxSource}
             </T>
           ) : null}
           <Btn
@@ -172,7 +172,7 @@ export default function Settings() {
           ))}
           {mr.updatedAt ? (
             <T sub raw>
-              {tr('Last updated')} {formatDateTime(mr.updatedAt)}
+              {tr('Last updated')} {formatLocalDateTime(mr.updatedAt)}
               {mr.source ? ` · ${mr.source}` : ''}
             </T>
           ) : null}

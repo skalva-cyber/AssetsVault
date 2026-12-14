@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Card, Chips, Empty, Screen, T } from '../components/ui';
-import { formatDateTime } from '../core/util';
+import { formatLocalDateTime } from '../core/util';
 import { useVault } from '../lib/VaultContext';
 
 const ICON: Record<string, string> = { add: '➕', update: '✏️', delete: '🗑️', restore: '♻️', reassign: '🔁', purge: '🧹' };
@@ -30,7 +30,7 @@ export default function Activity() {
       {list.map((e) => (
         <Card key={e.id} testID="activity-item">
           <T bold>{ICON[e.action]} {svc.memberName(e.actorId)} {ACTION_WORD[e.action] ?? e.action} {e.entityType} “{e.entityTitle}”</T>
-          <T sub>{formatDateTime(e.at)}{e.memberIds.length ? ` · ${e.memberIds.map((m) => svc.memberName(m)).join(', ')}` : ''}</T>
+          <T sub>{formatLocalDateTime(e.at)}{e.memberIds.length ? ` · ${e.memberIds.map((m) => svc.memberName(m)).join(', ')}` : ''}</T>
           {e.changes.map((c, i) => <T key={i} sub>{c.field}: {c.from || '—'} → {c.to || '—'}</T>)}
         </Card>
       ))}

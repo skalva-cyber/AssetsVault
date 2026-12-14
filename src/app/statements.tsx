@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { AiBadge, Badge, Btn, Card, Chips, Empty, Field, H, Row, Screen, T, Toggle } from '../components/ui';
 import { demoMailSource, textAttachment } from '../core/statementDemo';
 import { agentState, applyProposal, ignoreProposal, manualMessage, MailSource, runStatementAgent, setAutoApply, StatementProposal } from '../core/statements';
-import { currencySymbol, formatDate, formatDateTime, formatMoney } from '../core/util';
+import { currencySymbol, formatDate, formatLocalDateTime, formatMoney } from '../core/util';
 import { statementAiReader } from '../lib/ai';
 import { t } from '../lib/i18n';
 import { connectGmail, disconnectGmail, gmailConfigured, gmailConnection, gmailSource } from '../lib/gmail';
@@ -105,7 +105,7 @@ export default function Statements() {
         ) : (
           <T sub>Only a family admin can run the statement agent.</T>
         )}
-        <T sub testID="agent-last-run">{st.lastRunAt ? `Last checked ${formatDateTime(st.lastRunAt)} · ${st.lastSource}` : 'Not checked yet'}</T>
+        <T sub testID="agent-last-run">{st.lastRunAt ? `Last checked ${formatLocalDateTime(st.lastRunAt)} · ${st.lastSource}` : 'Not checked yet'}</T>
       </Card>
 
       {isAdmin ? (

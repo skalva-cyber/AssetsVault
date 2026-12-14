@@ -227,6 +227,8 @@ export interface VaultDocument {
   textIndex?: { nonce: string; data: string };
   uploadedBy: ID;
   uploadedAt: ISODate;
+  /** Last change to the record (details, read text, delete or restore); used when laptop and web copies are merged. */
+  updatedAt?: ISODate;
   deletedAt?: ISODate | null;
   deletedBy?: ID;
 }

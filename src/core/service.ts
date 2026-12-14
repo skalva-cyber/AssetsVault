@@ -498,7 +498,8 @@ export class VaultService {
     if (!c) throw new Error('Only custom categories can be deleted');
     const inUse = this.assets.filter((a) => !a.deletedAt && a.categoryId === id).length;
     if (inUse) throw new Error(`“${c.label}” still has ${inUse} asset${inUse === 1 ? '' : 's'}. Move or delete ${inUse === 1 ? 'it' : 'them'} first.`);
-    const next = { ...c, deletedAt: this.nowIso() } as CategoryDef & { householdId: string };
+    const t = this.nowIso();
+    const next = { ...c, deletedAt: t, updatedAt: t } as CategoryDef & { householdId: string };
     await this.backend.upsert('categories', next as unknown as Row);
     this.customCategories = this.customCategories.map((x) => (x.id === id ? next : x));
     await this.log('delete', 'category', c.id, c.label, [], []);
@@ -844,7 +845,9 @@ export class VaultService {
   private async doDeleteAsset(id: string) {
     const me = this.requireOpen();
     const a = this.asset(id)!;
-    const next = { ...a, deletedAt: this.nowIso(), deletedBy: me.id };
+    const t = this.nowIso();
+    // updatedAt moves too, so the deletion counts as the item's latest change when laptop and web copies are merged.
+    const next = { ...a, deletedAt: t, deletedBy: me.id, updatedAt: t };
     await this.backend.upsert('assets', next as unknown as Row);
     this.assets = this.assets.map((x) => (x.id === id ? next : x));
     await this.log('delete', 'asset', id, a.title, ownerIds(a), [{ field: 'Value', from: formatMoney(a.currentValue, a.currency), to: '' }], a);
@@ -857,7 +860,7 @@ export class VaultService {
     if (!a || !a.deletedAt) throw new Error('Nothing to restore');
     if (!this.canEditAsset(a)) throw new AccessDenied('You can only restore your own assets');
     if (a.owners.some((o) => this.member(o.memberId)?.deletedAt)) throw new Error('An owner was removed; restore needs reassignment by an admin');
-    const next = { ...a, deletedAt: null, deletedBy: undefined };
+    const next = { ...a, deletedAt: null, deletedBy: undefined, updatedAt: this.nowIso() };
     await this.backend.upsert('assets', next as unknown as Row);
     this.assets = this.assets.map((x) => (x.id === id ? next : x));
     await this.log('restore', 'asset', id, a.title, ownerIds(a), [], a);
@@ -1206,7 +1209,7 @@ export class VaultService {
     const d = this.documents.find((x) => x.id === id && !x.deletedAt);
     if (!d) throw new Error('Document not found');
     if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot edit this document');
-    const next = { ...d, textIndex: text.trim() ? this.sealText(text) : undefined };
+    const next = { ...d, textIndex: text.trim() ? this.sealText(text) : undefined, updatedAt: this.nowIso() };
     await this.backend.upsert('documents', next as unknown as Row);
     this.documents = this.documents.map((x) => (x.id === id ? next : x));
     this.changed();
@@ -1221,7 +1224,7 @@ export class VaultService {
     const d = this.documents.find((x) => x.id === id && !x.deletedAt);
     if (!d) throw new Error('Document not found');
     if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot edit this document');
-    const next = { ...d, ...patch };
+    const next = { ...d, ...patch, updatedAt: this.nowIso() };
     const changes = diffObjects(d as any, next as any, ['title', 'docType', 'docNumber', 'issueDate', 'expiryDate', 'notes'], { docNumber: true });
     if (!changes.length) return d;
     await this.backend.upsert('documents', next as unknown as Row);
@@ -1247,7 +1250,8 @@ export class VaultService {
     const d = this.documents.find((x) => x.id === id && !x.deletedAt);
     if (!d) throw new Error('Document not found');
     if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot delete this document');
-    const next = { ...d, deletedAt: this.nowIso(), deletedBy: me.id };
+    const t = this.nowIso();
+    const next = { ...d, deletedAt: t, deletedBy: me.id, updatedAt: t };
     await this.backend.upsert('documents', next as unknown as Row);
     this.documents = this.documents.map((x) => (x.id === id ? next : x));
     await this.log('delete', 'document', id, `${d.title} (${this.docParentTitle(d.parentType, d.parentId)})`, this.docOwners(d), [{ field: 'Document type', from: d.docType, to: '' }], this.parentAsset(d));
@@ -1259,7 +1263,7 @@ export class VaultService {
     const d = this.documents.find((x) => x.id === id && x.deletedAt);
     if (!d) throw new Error('Nothing to restore');
     if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot restore this document');
-    const next = { ...d, deletedAt: null, deletedBy: undefined };
+    const next = { ...d, deletedAt: null, deletedBy: undefined, updatedAt: this.nowIso() };
     await this.backend.upsert('documents', next as unknown as Row);
     this.documents = this.documents.map((x) => (x.id === id ? next : x));
     await this.log('restore', 'document', id, d.title, this.docOwners(d), [], this.parentAsset(d));
@@ -1355,7 +1359,8 @@ export class VaultService {
     if (!rec) throw new Error('Not found');
     const m = this.member(rec.memberId);
     if (me.role !== 'admin' && me.id !== rec.memberId && !m?.guardianIds?.includes(me.id)) throw new AccessDenied('Not allowed');
-    const next = { ...rec, deletedAt: this.nowIso() };
+    const t = this.nowIso();
+    const next = { ...rec, deletedAt: t, updatedAt: t };
     await this.backend.upsert('identities', next as unknown as Row);
     this.identities = this.identities.map((i) => (i.id === id ? next : i));
     await this.log('delete', 'identity', id, `${this.memberName(rec.memberId)} – ${kindLabel(rec.kind)}`, [rec.memberId], []);
