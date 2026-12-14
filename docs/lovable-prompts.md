@@ -33,7 +33,7 @@ DESIGN SYSTEM (match the attached screenshots):
 HOME PAGE (public, before sign-in), exactly like the screenshots:
 1. Top bar: logo + "AssetsVault" on the left, "Sign in" outline button on the right.
 2. Hero (two columns on desktop, stacked on phones): a gold pill "Private family vault"; big serif headline "Every asset your family owns. Every paper that proves it."; text "Lands, homes, bank accounts, jewelry, lockers, policies, recorded per family member, with deeds and certificates stored safely beside them. Tracking only; no money ever moves."; buttons "Create your family vault" (green) and "Try the demo family" (outline). On the right, the land illustration in a rounded card, with a floating white card: "Ancestral land" and "₹48,00,000" in gold, a two-colour bar (green 50% / gold 50%) labelled "Ravi 50%" and "Lakshmi 50%", and "✓ Sale deed & EC on file".
-3. Heading "18 kinds of assets, one vault" and "Each category knows which papers matter, so AssetsVault can flag what's missing."
+3. Heading "19 kinds of assets, one vault" (the number is the length of the built-in category list) and "Each category knows which papers matter, so AssetsVault can flag what's missing."
 4. Four image cards in a 2x2 grid (one column on phones), each with an illustration, a serif title, category chips and a line of key papers:
    - Real Estate & Land: Lands, Agricultural Lands, Apartments, Houses. Papers: Sale deed · Encumbrance · Patta
    - Valuables & Heirlooms: Jewelry, Diamonds, Watches, Bank Lockers, Cash. Papers: Hallmark · Diamond certificate · Invoice · Locker agreement
