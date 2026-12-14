@@ -161,8 +161,8 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
    ```
 5. Build phones apps with EAS: `npx eas build -p android` / `-p ios`.
 6. Keep the free Supabase project awake (it pauses after 7 days with no activity). Two GitHub Actions do this:
-   - `.github/workflows/supabase-keepalive.yml` runs one database query through the REST API every 3 days (the anonymous key is refused family data, which still wakes the database), then checks the auth service answers HTTP 200. It also keeps both scheduled workflows switched on, since GitHub turns off schedules in a repo with no commits for 60 days.
-   - `.github/workflows/supabase-reminder.yml` emails a plain reminder every 6 days, through Brevo, to check the Supabase dashboard and the keep-alive run.
+   - `.github/workflows/supabase-keepalive.yml` runs twice a day. It calls `keepalive_ping()` (migration `20261214000000_keepalive.sql`), a real write to a one-row heartbeat table that holds no family data, then makes a database read and checks the auth service answers HTTP 200. Supabase counts only real database activity, so the old every-3-days refused read was not enough and the project paused in December 2026. If a run fails (for example "Could not resolve host", which means the project is paused), the job goes red and emails an alert through Brevo straight away. It also keeps both scheduled workflows switched on, since GitHub turns off schedules in a repo with no commits for 60 days.
+   - `.github/workflows/supabase-reminder.yml` emails a reminder every 6 days, through Brevo, listing the latest keep-alive runs; the subject starts with ALERT when the latest run failed.
    - Add these in repo Settings > Secrets and variables > Actions > New repository secret: `SUPABASE_ANON_KEY` (same as `EXPO_PUBLIC_SUPABASE_ANON_KEY`), `BREVO_API_KEY` (same as in Vercel) and `REMINDER_EMAIL` (a sender verified in Brevo, used as sender and recipient). Optional variable `SUPABASE_URL` for a different project.
 
 ## Desktop app (Windows installer)
