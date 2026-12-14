@@ -1,16 +1,25 @@
 # Keeps the Supabase free-plan project awake.
-# Supabase pauses a free project after 7 days with no activity. This job makes one
-# real database read through the REST API every 3 days (RLS returns an empty list
-# for the anonymous key, so no family data is ever read).
+# Supabase pauses a free project that gets too little real database activity in 7 days
+# ("a few requests to the database each day" is what Supabase says is enough). So, twice a day:
+#   1) calls public.keepalive_ping() (migration 20261214000000_keepalive.sql): a real write to a
+#      one-row heartbeat table, done with the anon / publishable key; no family data involved;
+#   2) reads households with the same key (Row Level Security refuses it; still a database query);
+#   3) checks the auth service (sign-in) answers HTTP 200.
+# If anything fails, the job goes red AND sends an alert email through Brevo straight away.
+#
+# History: until 2026-12-14 this ran every 3 days and only made the refused read. Supabase did not
+# count that as activity and paused the project between Dec 7 and Dec 10.
 #
 # Needs (repo Settings > Secrets and variables > Actions):
 #   Secret   SUPABASE_ANON_KEY  the project's anon / publishable key
+#   Secret   BREVO_API_KEY      for the failure alert email (same value as in Vercel)
+#   Secret   REMINDER_EMAIL     where the alert goes; also the sender, so a Brevo-verified address
 #   Variable SUPABASE_URL       optional, defaults to the AssetsVault project URL
 name: Supabase keep-alive
 
 on:
   schedule:
-    - cron: '17 6 */3 * *'   # 06:17 UTC on days 1, 4, 7, ... of each month
+    - cron: '17 6,18 * * *'   # 06:17 and 18:17 UTC every day
   workflow_dispatch:
 
 permissions:
@@ -20,7 +29,7 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Read one row through the Supabase REST API
+      - name: Ping the Supabase database and auth service
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://wajgowyatryljzosdgts.supabase.co' }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -32,7 +41,7 @@ jobs:
           # Trim stray spaces, newlines or quotes left over from pasting.
           key=$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '[:space:]"'"'")
           echo "::add-mask::$key"
-          url="${SUPABASE_URL%/}/rest/v1/households?select=id&limit=1"
+          base="${SUPABASE_URL%/}"
           # A legacy anon key is a JWT (starts with eyJ) and goes in both headers.
           # A new publishable key (sb_publishable_...) goes only in apikey; sending it
           # as a Bearer token makes Supabase answer 401.
@@ -42,32 +51,45 @@ jobs:
             sb_secret_*) echo "::error::This is a secret key. Use the anon / publishable key instead."; exit 1 ;;
             *) echo "::warning::Key does not look like a Supabase anon or publishable key."; auth=() ;;
           esac
-          # 1) Database: a real query reaches Postgres. Row Level Security and table
-          #    grants keep the anonymous key out of family data, so the database may
-          #    answer "permission denied" (42501). That still proves it is awake.
-          code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
-            -H "apikey: $key" "${auth[@]}" "$url")
-          echo "Database query answered HTTP $code"
-          if [ "$code" = "200" ] || grep -q '"42501"' body.txt; then
-            echo "Database is awake (query reached Postgres)."
-          else
+          # curl with 3 tries, so one network blip doesn't raise an alert. A paused project has
+          # no DNS name at all ("Could not resolve host"), which fails all 3.
+          call() { curl -sS --retry 3 --retry-delay 20 --retry-all-errors --max-time 30 -o body.txt -w '%{http_code}' "$@" || true; }
+          paused_hint="The project is probably PAUSED. Open https://supabase.com/dashboard/projects, open AssetsVault and click Restore, then run this workflow again."
+
+          # 1) Heartbeat write: the activity Supabase counts.
+          code=$(call -X POST -H "apikey: $key" "${auth[@]}" -H 'content-type: application/json' -d '{}' \
+            "$base/rest/v1/rpc/keepalive_ping")
+          echo "Heartbeat keepalive_ping() answered HTTP $code: $(head -c 120 body.txt 2>/dev/null)"
+          if [ "$code" = "000" ]; then
+            echo "::error::Could not reach $base. $paused_hint"; exit 1
+          elif [ "$code" = "404" ] && grep -q 'PGRST202' body.txt; then
+            echo "::warning::Function keepalive_ping() is not in the live database yet. Run supabase/migrations/20261214000000_keepalive.sql in the Supabase SQL Editor."
+          elif [ "$code" != "200" ]; then
+            echo "::error::Heartbeat got HTTP $code (expected 200)."; exit 1
+          fi
+
+          # 2) A read through Row Level Security. The anonymous key is refused family data
+          #    ("permission denied", 42501, PostgREST answers 401), which still reaches Postgres.
+          code=$(call -H "apikey: $key" "${auth[@]}" "$base/rest/v1/households?select=id&limit=1")
+          echo "Database read answered HTTP $code"
+          if [ "$code" = "000" ]; then
+            echo "::error::Could not reach $base. $paused_hint"; exit 1
+          elif [ "$code" != "200" ] && ! grep -q '"42501"' body.txt; then
             echo "Supabase said: $(head -c 300 body.txt)"
-            rm -f body.txt
-            echo "::error::Database query got HTTP $code. If the project is paused, restore it from the Supabase dashboard."
-            exit 1
+            echo "::error::Database read got HTTP $code. $paused_hint"; exit 1
           fi
-          rm -f body.txt
-          # 2) Auth service: must answer HTTP 200.
-          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
-            -H "apikey: $key" "${SUPABASE_URL%/}/auth/v1/settings")
+
+          # 3) Auth service (sign-in codes, Google sign-in): must answer HTTP 200.
+          code=$(call -H "apikey: $key" "$base/auth/v1/settings")
           echo "Auth settings answered HTTP $code"
+          rm -f body.txt
           if [ "$code" != "200" ]; then
-            echo "::error::Supabase keep-alive got HTTP $code (expected 200). If the project is paused, restore it from the Supabase dashboard."
-            exit 1
+            echo "::error::Auth service got HTTP $code (expected 200). $paused_hint"; exit 1
           fi
-          echo "Supabase keep-alive OK: HTTP 200"
+          echo "Supabase keep-alive OK"
 
       - name: Keep the scheduled workflows switched on
+        if: always()
         # GitHub switches off scheduled workflows in a repo with no commits for 60 days.
         # Re-enabling them through the API resets that clock.
         env:
@@ -77,3 +99,36 @@ jobs:
             gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" >/dev/null 2>&1 \
               && echo "Kept $wf switched on" || echo "Could not re-enable $wf (not fatal)"
           done
+
+      - name: Email an alert if the keep-alive failed
+        if: failure()
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          REMINDER_EMAIL: ${{ secrets.REMINDER_EMAIL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$BREVO_API_KEY" ] || [ -z "$REMINDER_EMAIL" ]; then
+            echo "::error::No alert email sent: secrets BREVO_API_KEY and REMINDER_EMAIL are needed."; exit 1
+          fi
+          text="The AssetsVault keep-alive just FAILED, so the Supabase project is probably paused and nobody can sign in on the live site.
+
+          What to do:
+          1. Open https://supabase.com/dashboard/projects and open the AssetsVault project.
+          2. If it says Paused, click Restore and wait until it is active (a few minutes).
+          3. Run the keep-alive again: ${RUN_URL%/runs/*}/workflows/supabase-keepalive.yml (Run workflow).
+
+          Failed run: $RUN_URL
+
+          AssetsVault"
+          payload=$(jq -n --arg to "$REMINDER_EMAIL" --arg text "$text" '{
+            sender: {name: "AssetsVault", email: $to},
+            to: [{email: $to}],
+            subject: "ALERT: AssetsVault Supabase keep-alive failed (project may be paused)",
+            textContent: $text
+          }')
+          code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
+            -X POST https://api.brevo.com/v3/smtp/email \
+            -H "api-key: $BREVO_API_KEY" -H 'content-type: application/json' -H 'accept: application/json' \
+            -d "$payload")
+          echo "Brevo answered HTTP $code"
+          case "$code" in 200|201|202) echo "Alert email sent." ;; *) cat body.txt; echo; exit 1 ;; esac
