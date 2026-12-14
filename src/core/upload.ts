@@ -18,7 +18,6 @@
 // through the backup/restore path (new ids, documents re-encrypted with that family's key).
 import { AccessDenied, Backend, Row, Table } from './backend';
 import { EmailTransport } from './email';
-import { exportJsonBackup, importJsonBackup } from './exports';
 import { VaultService } from './service';
 import { Household } from './types';
 import { isValidEmail } from './util';
@@ -159,6 +158,8 @@ export async function uploadToWeb(
     const web = new VaultService({ backend: cloud, mail: { name: 'none', send: async () => ({ id: 'none' }) }, appUrl: opts.webUrl, now: opts.now });
     await web.openHousehold(target.household!.id);
     if (web.me?.role !== 'admin') throw new AccessDenied('This web account is not an admin of its web family');
+    // Loaded only here: exports.ts pulls in the spreadsheet and ZIP libraries, which the app does not need at start.
+    const { exportJsonBackup, importJsonBackup } = await import('./exports');
     const backup = await exportJsonBackup(local, { includeFiles: true });
     result.counts = await importJsonBackup(web, backup);
     result.files = local.documents.filter((d) => !d.deletedAt).length;

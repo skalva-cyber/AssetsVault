@@ -12,6 +12,8 @@ import type { SmartFill } from '../core/smartfill';
 import { INSTITUTIONS, type InboxMessage, type ParsedStatement } from '../core/statements';
 import type { CategoryDef, Member } from '../core/types';
 
+import { cdnReachable } from './cdn';
+
 const TRANSFORMERS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
 const DEVICE_MODEL = 'Xenova/all-MiniLM-L6-v2';
 const PREF_KEY = 'av.aiHelp';
@@ -154,6 +156,8 @@ export async function aiFillAsset(text: string, source: 'sentence' | 'document',
         warmUpAi();
         return base;
       }
+      // Blocked or offline CDN: answer with the rules now rather than after the 45-second time-out.
+      if (!deviceReady && !(await cdnReachable(`${TRANSFORMERS}/package.json`))) return base;
       onStatus?.(deviceReady ? 'The on-device AI is reading it…' : 'The on-device AI is reading it… (first time: downloading the model)');
       return await withTimeout(deviceAsset(text, base, categories, members), 45_000);
     }
