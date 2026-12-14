@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
+import { AssetCountry } from '../core/region';
 import React, { useEffect, useState } from 'react';
 import { Badge, Btn, Card, Chips, Field, H, Money, Row, Screen, T, Toggle, useGo } from '../components/ui';
 import { formatDate } from '../core/util';
@@ -18,12 +19,15 @@ const SAVED_KEY = 'av.savedSearches.v1';
 export default function Search() {
   const { svc, showToast } = useVault();
   const go = useGo();
-  const p = useLocalSearchParams<{ categoryId?: string }>();
+  const p = useLocalSearchParams<{ categoryId?: string; country?: string }>();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState(p.categoryId ?? 'all');
   const [member, setMember] = useState('all');
   const [sort, setSort] = useState<'updated' | 'value' | 'title'>('updated');
   const [incomplete, setIncomplete] = useState(false);
+  // Families with assets in the US and India can look at one country at a time.
+  const mixed = svc.hasMixedCountries();
+  const [country, setCountry] = useState<'all' | AssetCountry>(p.country === 'US' || p.country === 'IN' || p.country === 'OTHER' ? p.country : 'all');
   const [saved, setSaved] = useState<Saved[]>([]);
   useEffect(() => {
     void kv.get(SAVED_KEY).then((x) => {
@@ -38,7 +42,7 @@ export default function Search() {
     setSaved(list);
     void kv.set(SAVED_KEY, JSON.stringify(list));
   };
-  const r = svc.search(q, { categoryId: cat === 'all' ? undefined : cat, memberId: member === 'all' ? undefined : member, sort, incomplete });
+  const r = svc.search(q, { categoryId: cat === 'all' ? undefined : cat, memberId: member === 'all' ? undefined : member, sort, incomplete, country: mixed && country !== 'all' ? country : undefined });
   return (
     <Screen title="Search">
       <Field label="Search assets, documents (and the words inside them), numbers, people" value={q} onChange={setQ} testID="search-input" autoFocus placeholder="e.g. Tenali, sale deed, 1234/1998" />
@@ -63,6 +67,15 @@ export default function Search() {
         </Row>
       ) : null}
       <Chips label="Member" options={[{ id: 'all', label: 'Everyone' }, ...svc.visibleMembers().map((m) => ({ id: m.id, label: m.name }))]} value={member} onChange={setMember} />
+      {mixed ? (
+        <Chips
+          label="Country"
+          options={[{ id: 'all', label: 'All countries' }, { id: 'US', label: '🇺🇸 United States' }, { id: 'IN', label: '🇮🇳 India' }, { id: 'OTHER', label: '🌐 Other' }]}
+          value={country}
+          onChange={(v) => setCountry(v as any)}
+          testID="search-country"
+        />
+      ) : null}
       <Chips label="Category" options={[{ id: 'all', label: 'All' }, ...svc.categories.map((c) => ({ id: c.id, label: `${c.icon} ${c.label}` }))]} value={cat} onChange={setCat} />
       <Chips label="Sort by" options={[{ id: 'updated', label: 'Recently updated' }, { id: 'value', label: 'Value' }, { id: 'title', label: 'Name' }]} value={sort} onChange={(v) => setSort(v as any)} />
       <Toggle label="Show only incomplete (papers or nominee missing)" value={incomplete} onChange={setIncomplete} testID="search-incomplete" />

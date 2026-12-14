@@ -43,6 +43,7 @@ import {
   utf8Encode,
 } from './util';
 import { useLanguageFrom } from '../lib/i18n';
+import { AssetCountry, assetCountry, cleanSsnLast4, inferRegion, isRegionCode, RegionCode, REGIONS, useRegionFrom } from './region';
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const BIN_RETENTION_DAYS = 30;
@@ -71,6 +72,8 @@ export interface MemberInput {
   mobile?: string;
   pan?: string;
   aadhaar?: string;
+  /** US: last 4 digits of the SSN only (a full SSN is refused). */
+  ssnLast4?: string;
   guardianIds?: string[];
   canViewMemberIds?: string[];
   notificationPrefs?: Member['notificationPrefs'];
@@ -150,6 +153,20 @@ const DEFAULT_SETTINGS: HouseholdSettings = {
   netWorthSnapshots: [],
 };
 
+/** New-vault settings for a region: its currency (exchange rates re-based so 1 unit of it = 1) and the region itself. */
+export function regionSettings(base: HouseholdSettings, region: RegionCode, source: HouseholdSettings['regionSource']): HouseholdSettings {
+  const cur = REGIONS[region].currency;
+  const old = { ...base.fxRates, [base.baseCurrency]: 1 };
+  const out: HouseholdSettings = { ...base, region, regionSource: source };
+  if (cur !== base.baseCurrency && old[cur]) {
+    const pivot = old[cur];
+    out.fxRates = Object.fromEntries(Object.entries(old).map(([c, r]) => [c, Math.round((r / pivot) * 1e6) / 1e6]));
+    out.fxRates[cur] = 1;
+    out.baseCurrency = cur;
+  }
+  return out;
+}
+
 export class VaultService {
   readonly backend: Backend;
   readonly mail: EmailTransport;
@@ -195,6 +212,47 @@ export class VaultService {
   makeCurrent() {
     useBaseCurrencyFrom(() => this.household?.settings.baseCurrency);
     useLanguageFrom(() => this.household?.settings.language);
+    useRegionFrom(() => (this.household ? inferRegion(this.household.settings) : undefined));
+  }
+
+  /** The family's region (United States, India or Global); vaults made before regions follow their currency. */
+  get region(): RegionCode {
+    return inferRegion(this.household?.settings);
+  }
+
+  /**
+   * Admin: change the family's region. The family currency moves to the region's currency too (when it has an
+   * exchange rate), unless keepCurrency is set, e.g. an Indian family living in the US that keeps counting in rupees.
+   */
+  async setRegion(code: RegionCode, opts: { keepCurrency?: boolean } = {}) {
+    this.requireAdmin();
+    if (!isRegionCode(code)) throw new Error('Unknown region');
+    const cur = REGIONS[code].currency;
+    if (!opts.keepCurrency && cur !== this.household!.settings.baseCurrency && this.household!.settings.fxRates[cur]) await this.setBaseCurrency(cur);
+    await this.updateSettings({ region: code, regionSource: 'manual' });
+  }
+
+  /** Assets per country (from each asset's currency), each total in that country's own currency. */
+  countryTotals(memberIds?: string[]): { country: AssetCountry; count: number; total: number; currency: string }[] {
+    const list = this.liveAssets().filter((a) => this.canViewAsset(a) && (!memberIds || a.owners.some((o) => memberIds.includes(o.memberId))));
+    const base = this.household?.settings.baseCurrency ?? 'INR';
+    const rates = { ...(this.household?.settings.fxRates ?? {}), [base]: 1 };
+    const out = new Map<AssetCountry, { country: AssetCountry; count: number; total: number; currency: string }>();
+    for (const a of list) {
+      const c = assetCountry(a);
+      const currency = c === 'US' ? 'USD' : c === 'IN' ? 'INR' : base;
+      const row = out.get(c) ?? { country: c, count: 0, total: 0, currency };
+      row.count++;
+      row.total += this.signedValue(a) / (rates[currency] ?? 1);
+      out.set(c, row);
+    }
+    return [...out.values()].map((r) => ({ ...r, total: Math.round(r.total) })).sort((a, b) => a.country.localeCompare(b.country));
+  }
+
+  /** True when the family has assets in both the US and India (shows the country filter). */
+  hasMixedCountries(): boolean {
+    const set = new Set(this.liveAssets().filter((a) => this.canViewAsset(a)).map((a) => assetCountry(a)));
+    return set.has('US') && set.has('IN');
   }
 
   changed() {
@@ -223,7 +281,7 @@ export class VaultService {
     return !!this.household && !!this.key && !!this.me;
   }
 
-  async createHousehold(input: { name: string; passphrase?: string; admin: MemberInput }) {
+  async createHousehold(input: { name: string; passphrase?: string; admin: MemberInput; region?: RegionCode; regionSource?: HouseholdSettings['regionSource'] }) {
     const user = this.backend.currentUser();
     if (!user) throw new AccessDenied('Sign in first');
     // No passphrase = simple sign-in: the app generates the secret and keeps it with the household.
@@ -239,7 +297,7 @@ export class VaultService {
       keySalt: salt,
       ...(autoKey ? { autoKey } : {}),
       wrappedKey: wrapKey(key, passphrase, salt, autoKey ? 1000 : this.kdfIterations),
-      settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
+      settings: regionSettings(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), input.region ?? 'IN', input.regionSource ?? 'default'),
     };
     this.household = h;
     this.key = key;
@@ -521,6 +579,7 @@ export class VaultService {
       mobile: input.mobile,
       pan: input.pan,
       aadhaar: input.aadhaar,
+      ...(input.ssnLast4 ? { ssnLast4: cleanSsnLast4(input.ssnLast4) } : {}),
       guardianIds: input.guardianIds,
       canViewMemberIds: input.canViewMemberIds ?? [],
       notificationPrefs: input.notificationPrefs ?? { updates: true },
@@ -587,6 +646,8 @@ export class VaultService {
     if (patch.viewOnly && old.role === 'admin') throw new Error('An admin cannot be view-only');
     if (patch.email !== undefined && patch.email && !isValidEmail(patch.email)) throw new Error('Enter a valid email address');
     const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<MemberInput>;
+    // Only the last 4 digits of an SSN are kept; an empty value removes it.
+    if (clean.ssnLast4 !== undefined) clean.ssnLast4 = cleanSsnLast4(clean.ssnLast4);
     const next: Member = { ...old, ...clean, email: clean.email !== undefined ? clean.email.trim().toLowerCase() || undefined : old.email, updatedAt: this.nowIso() } as Member;
     if (next.role !== 'minor' && !next.email) throw new Error('Adults need an email address for notifications');
     if (next.role === 'admin' && old.role !== 'admin' && !next.email) throw new Error('Admins need an email address');
@@ -601,9 +662,10 @@ export class VaultService {
     if (hasAccess && (!hadAccess || old.email !== next.email)) await this.backend.grantAccess(next.householdId, next.email!);
     this.members = this.members.map((m) => (m.id === id ? next : m));
     if (this.me?.id === id) this.me = next;
-    const changes = diffObjects(old as any, next as any, ['name', 'relation', 'role', 'dob', 'email', 'mobile', 'pan', 'aadhaar', 'viewOnly', 'hideValues'], {
+    const changes = diffObjects(old as any, next as any, ['name', 'relation', 'role', 'dob', 'email', 'mobile', 'pan', 'aadhaar', 'ssnLast4', 'viewOnly', 'hideValues'], {
       pan: true,
       aadhaar: true,
+      ssnLast4: true,
     });
     if (changes.length) await this.log('update', 'member', id, next.name, [id], changes);
     this.changed();
@@ -1136,7 +1198,7 @@ export class VaultService {
     if (parentType === 'asset') return this.asset(parentId)?.title ?? 'Asset';
     if (parentType === 'identity') {
       const i = this.identities.find((x) => x.id === parentId);
-      return i ? `${this.memberName(i.memberId)} – ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}` : 'Identity';
+      return i ? `${this.memberName(i.memberId)} – ${kindLabel(i.kind)}` : 'Identity';
     }
     return this.memberName(parentId);
   }
@@ -1305,7 +1367,7 @@ export class VaultService {
     for (const a of this.visibleAssets()) rows.push({ kind: 'asset', id: a.id, title: a.title, memberIds: ownerIds(a), have: this.documentsFor('asset', a.id).length, missing: this.missingDocs(a), notNeeded: this.notNeededDocs(a).filter((d) => this.category(a.categoryId)?.recommendedDocs.includes(d)) });
     const vis = new Set(this.visibleMembers().map((m) => m.id));
     for (const i of this.identities.filter((x) => !x.deletedAt && vis.has(x.memberId)))
-      rows.push({ kind: 'identity', id: i.id, title: `${this.memberName(i.memberId)} – ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}`, memberIds: [i.memberId], have: this.documentsFor('identity', i.id).length, missing: this.missingIdentityDocs(i), notNeeded: [] });
+      rows.push({ kind: 'identity', id: i.id, title: `${this.memberName(i.memberId)} – ${kindLabel(i.kind)}`, memberIds: [i.memberId], have: this.documentsFor('identity', i.id).length, missing: this.missingIdentityDocs(i), notNeeded: [] });
     return rows;
   }
 
@@ -1786,9 +1848,9 @@ export class VaultService {
 
   // ======================= Search =======================
 
-  search(q: string, opts: { categoryId?: string; memberId?: string; sort?: 'value' | 'title' | 'updated'; incomplete?: boolean } = {}) {
+  search(q: string, opts: { categoryId?: string; memberId?: string; sort?: 'value' | 'title' | 'updated'; incomplete?: boolean; country?: AssetCountry } = {}) {
     const query = q.trim().toLowerCase();
-    const assets = this.visibleAssets(opts.memberId).filter((a) => (!opts.categoryId || a.categoryId === opts.categoryId) && (!opts.incomplete || this.missingDocs(a).length > 0 || (!this.isLiability(a) && !a.nominee)));
+    const assets = this.visibleAssets(opts.memberId).filter((a) => (!opts.categoryId || a.categoryId === opts.categoryId) && (!opts.country || assetCountry(a) === opts.country) && (!opts.incomplete || this.missingDocs(a).length > 0 || (!this.isLiability(a) && !a.nominee)));
     const matchAsset = (a: Asset) => {
       if (!query) return true;
       const cat = this.category(a.categoryId);
@@ -1974,7 +2036,7 @@ function entityLabel(t: EntityType) {
 }
 
 export function kindLabel(k: IdentityKind) {
-  return k === 'passport' ? 'Passport' : 'Driving licence';
+  return k === 'passport' ? 'Passport' : k === 'state_id' ? 'State ID' : 'Driving licence';
 }
 
 function fmtField(type: string, v: unknown) {
@@ -1986,7 +2048,7 @@ function fmtField(type: string, v: unknown) {
 }
 
 const LABELS: Record<string, string> = {
-  name: 'Name', relation: 'Relation', role: 'Role', dob: 'Date of birth', email: 'Email', mobile: 'Mobile', pan: 'PAN', aadhaar: 'Aadhaar',
+  name: 'Name', relation: 'Relation', role: 'Role', dob: 'Date of birth', email: 'Email', mobile: 'Mobile', pan: 'PAN', aadhaar: 'Aadhaar', ssnLast4: 'SSN (last 4)',
   title: 'Title', docType: 'Document type', docNumber: 'Document number', issueDate: 'Issue date', expiryDate: 'Expiry date', notes: 'Notes',
   number: 'Number', issuedBy: 'Issued by', vehicleClasses: 'Vehicle classes', fileNumber: 'File number',
 };

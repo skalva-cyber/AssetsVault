@@ -30,6 +30,8 @@ export interface Institution {
   aliases: string[];
   /** Consolidated account statements cover every demat account a PAN holds. */
   consolidated?: boolean;
+  /** US banks and brokers write dates month first (11/30/2026) and amounts in dollars. Default: India. */
+  country?: 'US' | 'IN';
 }
 
 export const INSTITUTIONS: Institution[] = [
@@ -57,6 +59,16 @@ export const INSTITUTIONS: Institution[] = [
   { key: 'motilal', name: 'Motilal Oswal', kind: 'demat', domains: ['motilaloswal.com'], aliases: ['motilal oswal', 'motilal'] },
   { key: 'cdsl', name: 'CDSL (consolidated statement)', kind: 'demat', domains: ['cdslindia.com', 'cdslstatement.com'], aliases: ['cdsl', 'central depository services'], consolidated: true },
   { key: 'nsdl', name: 'NSDL (consolidated statement)', kind: 'demat', domains: ['nsdl.co.in', 'nsdl.com'], aliases: ['nsdl', 'national securities depository'], consolidated: true },
+  // United States. Each is covered by sample-statement tests (tests/us-statements.test.ts); "Stock / Demat Accounts"
+  // holds brokerage and retirement accounts (401(k), IRA). Not yet checked against real statements.
+  { key: 'chase', name: 'Chase', kind: 'bank', country: 'US', domains: ['chase.com', 'jpmorgan.com'], aliases: ['jpmorgan chase bank', 'jpmorgan chase', 'chase bank', 'chase'] },
+  { key: 'bofa', name: 'Bank of America', kind: 'bank', country: 'US', domains: ['bankofamerica.com', 'bofa.com'], aliases: ['bank of america', 'bofa'] },
+  { key: 'wellsfargo', name: 'Wells Fargo', kind: 'bank', country: 'US', domains: ['wellsfargo.com'], aliases: ['wells fargo bank', 'wells fargo'] },
+  { key: 'citi', name: 'Citibank', kind: 'bank', country: 'US', domains: ['citi.com', 'citibank.com'], aliases: ['citibank', 'citi'] },
+  { key: 'capitalone', name: 'Capital One', kind: 'bank', country: 'US', domains: ['capitalone.com'], aliases: ['capital one 360', 'capital one'] },
+  { key: 'fidelity', name: 'Fidelity', kind: 'demat', country: 'US', domains: ['fidelity.com', 'fmr.com'], aliases: ['fidelity investments', 'fidelity'] },
+  { key: 'vanguard', name: 'Vanguard', kind: 'demat', country: 'US', domains: ['vanguard.com'], aliases: ['vanguard'] },
+  { key: 'schwab', name: 'Charles Schwab', kind: 'demat', country: 'US', domains: ['schwab.com'], aliases: ['charles schwab', 'schwab'] },
 ];
 
 /** Gmail search used to find candidate emails (read-only scope). */
@@ -293,13 +305,13 @@ export type ParseOutcome =
 
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 
-/** dd-mm-yyyy, dd/mm/yy, dd Mon yyyy, Mon dd, yyyy, yyyy-mm-dd → yyyy-mm-dd */
-export function parseStatementDate(s: string): string | undefined {
+/** dd-mm-yyyy (mm-dd-yyyy for US statements), dd/mm/yy, dd Mon yyyy, Mon dd, yyyy, yyyy-mm-dd → yyyy-mm-dd */
+export function parseStatementDate(s: string, order: 'DMY' | 'MDY' = 'DMY'): string | undefined {
   const t = s.trim();
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
   if (m) return iso(+m[1], +m[2], +m[3]);
   m = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2,4})$/.exec(t);
-  if (m) return iso(year(+m[3]), +m[2], +m[1]);
+  if (m) return order === 'MDY' ? iso(year(+m[3]), +m[1], +m[2]) : iso(year(+m[3]), +m[2], +m[1]);
   m = /^(\d{1,2})[-/. ]?([A-Za-z]{3,9})[-/., ]+(\d{2,4})$/.exec(t);
   if (m) {
     const mo = MONTHS[m[2].slice(0, 4).toLowerCase()] ?? MONTHS[m[2].slice(0, 3).toLowerCase()];
@@ -319,7 +331,7 @@ const DATE_RE = /(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[
 
 /** An Indian or international amount with a currency sign, comma grouping or decimals. Returns rupees. */
 // The lookahead stops a date such as 31.10.2026 or 31-10-2026 being read as 31.10 or 31.
-const AMOUNT_RE = /(?:(₹|rs\.?|inr)\s*)?(-)?\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)\s*(cr|dr|lakh|lakhs|crore|crores)?(?:\/-)?\.?(?![\d/-]|\.\d|,\d|[a-z])/gi;
+const AMOUNT_RE = /(?:(₹|rs\.?|inr|usd|us\$|\$)\s*)?(-)?\s*((?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?)\s*(cr|dr|lakh|lakhs|crore|crores)?(?:\/-)?\.?(?![\d/-]|\.\d|,\d|[a-z])/gi;
 
 function amountsIn(seg: string, kind: StatementKind): { value: number; index: number }[] {
   const out: { value: number; index: number }[] = [];
@@ -382,8 +394,8 @@ function amountInTable(text: string, labelIdx: number, label: string, kind: Stat
   return null;
 }
 
-const BANK_LABELS = ['closing balance', 'closing bal', 'clos bal', 'balance as on', 'balance as of', 'available balance', 'avl bal', 'avbl bal', 'ledger balance', 'total balance'];
-const DEMAT_LABELS = ['total portfolio value', 'account value', 'net worth', 'closing value', 'total holdings value', 'portfolio value', 'total value of holdings', 'holdings value', 'holding value', 'total holding value', 'total market value', 'market value of holdings', 'consolidated portfolio valuation', 'total value', 'current value', 'net asset value'];
+const BANK_LABELS = ['closing balance', 'ending balance', 'closing bal', 'clos bal', 'balance as on', 'balance as of', 'available balance', 'avl bal', 'avbl bal', 'ledger balance', 'total balance'];
+const DEMAT_LABELS = ['ending account value', 'total account value', 'ending value', 'total portfolio value', 'account value', 'net worth', 'closing value', 'total holdings value', 'portfolio value', 'total value of holdings', 'holdings value', 'holding value', 'total holding value', 'total market value', 'market value of holdings', 'consolidated portfolio valuation', 'total value', 'current value', 'net asset value'];
 
 function findLabelledAmount(text: string, labels: string[], kind: StatementKind): { value: number; label: string } | undefined {
   const lower = text.toLowerCase();
@@ -426,20 +438,26 @@ function findAccountHints(text: string) {
   return out;
 }
 
-function findAsOf(text: string): string | undefined {
+/** US brokers name the account by its number (Fidelity "Z12-345678", Schwab "1234-5678", Vanguard "12345678"). */
+function findUsBrokerAccount(text: string): string | undefined {
+  const m = /account\s*(?:number|no\.?|#)?\s*[:\-]?\s*([A-Z]{0,3}\d[\d-]{4,14}\d)\b/i.exec(text);
+  return m ? m[1].toUpperCase().replace(/-/g, '') : undefined;
+}
+
+function findAsOf(text: string, order: 'DMY' | 'MDY' = 'DMY'): string | undefined {
   const lower = text.toLowerCase();
-  for (const label of ['closing balance as on', 'balance as on', 'balance as of', 'as on', 'as of', 'statement date', 'statement period', 'period', 'to date', ' to ']) {
+  for (const label of ['closing balance as on', 'balance as on', 'balance as of', 'as on', 'as of', 'statement date', 'statement period', 'period', 'through', 'to date', ' to ']) {
     let idx = lower.lastIndexOf(label);
     while (idx >= 0) {
       const seg = text.slice(idx + label.length, idx + label.length + 60);
       // For "period 01-07-2026 to 30-09-2026" take the later date.
-      const dates = [...seg.matchAll(new RegExp(DATE_RE.source, 'gi'))].map((m) => parseStatementDate(m[1].replace(/,/g, ', ').replace(/\s+/g, ' '))).filter(Boolean) as string[];
+      const dates = [...seg.matchAll(new RegExp(DATE_RE.source, 'gi'))].map((m) => parseStatementDate(m[1].replace(/,/g, ', ').replace(/\s+/g, ' '), order)).filter(Boolean) as string[];
       if (dates.length) return dates.sort().slice(-1)[0];
       idx = lower.lastIndexOf(label, idx - 1);
     }
   }
   // No label: the latest date written anywhere in the text.
-  const any = [...text.matchAll(new RegExp(DATE_RE.source, 'gi'))].map((m) => parseStatementDate(m[1].replace(/,/g, ', ').replace(/\s+/g, ' '))).filter(Boolean) as string[];
+  const any = [...text.matchAll(new RegExp(DATE_RE.source, 'gi'))].map((m) => parseStatementDate(m[1].replace(/,/g, ', ').replace(/\s+/g, ' '), order)).filter(Boolean) as string[];
   return any.length ? any.sort().slice(-1)[0] : undefined;
 }
 
@@ -488,7 +506,13 @@ export async function parseMessage(msg: InboxMessage): Promise<ParseOutcome> {
     const hit = findLabelledAmount(p.text, labels, inst.kind);
     if (!hit) continue;
     const hints = { ...findAccountHints(all), ...findAccountHints(p.text) };
-    const asOf = findAsOf(p.text) ?? findAsOf(all) ?? msg.date.slice(0, 10);
+    const us = inst.country === 'US';
+    if (us && inst.kind === 'demat' && !hints.clientId) {
+      const acct = findUsBrokerAccount(p.text) ?? findUsBrokerAccount(all);
+      if (acct) hints.clientId = acct;
+    }
+    const order = us ? 'MDY' : 'DMY';
+    const asOf = findAsOf(p.text, order) ?? findAsOf(all, order) ?? msg.date.slice(0, 10);
     return { ok: true, statement: { institution: inst, kind: inst.kind, ...hints, balance: hit.value, asOf, label: hit.label, fromAttachment: p.attachment } };
   }
   if (locked) return { ok: false, reason: 'password-protected', institution: inst, detail: 'The statement PDF is password-protected. Open it and enter the closing balance yourself.' };
@@ -512,7 +536,7 @@ export function matchStatement(svc: VaultService, s: ParsedStatement): { asset?:
   if (s.kind === 'demat' && (s.clientId || s.dpId)) {
     const ids = [s.clientId, s.dpId].filter(Boolean).map((x) => String(x).toUpperCase());
     const exact = sameInst.filter((a) => {
-      const own = [a.fields.clientId, a.fields.dpId].filter(Boolean).map((x) => String(x).toUpperCase().replace(/\s/g, ''));
+      const own = [a.fields.clientId, a.fields.dpId].filter(Boolean).map((x) => String(x).toUpperCase().replace(/[\s-]/g, ''));
       return own.some((o) => ids.some((i) => i === o || i.endsWith(o) || o.endsWith(i)));
     });
     if (exact.length === 1) return { asset: exact[0], confidence: 'high', candidates: all, why: `${s.institution.name} client / DP ID ${ids[0]}` };
