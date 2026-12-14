@@ -18,6 +18,9 @@ on:
         type: boolean
         default: true
 
+permissions:
+  actions: read   # to look up the latest keep-alive run for the email
+
 jobs:
   remind:
     runs-on: ubuntu-latest
@@ -28,6 +31,8 @@ jobs:
           REMINDER_EMAIL: ${{ secrets.REMINDER_EMAIL }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
           RUNS_URL: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/supabase-keepalive.yml
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           day=$(( $(date -u +%s) / 86400 ))
           if [ "$FORCE" != "true" ] && [ $(( day % 6 )) -ne 0 ]; then
@@ -38,9 +43,19 @@ jobs:
             echo "::error::Secrets BREVO_API_KEY and REMINDER_EMAIL are needed. Add them in repo Settings > Secrets and variables > Actions > New repository secret."
             exit 1
           fi
+          # Say how the latest keep-alive runs went, so the email itself shows a problem.
+          last=$(gh api "repos/$REPO/actions/workflows/supabase-keepalive.yml/runs?per_page=4" \
+            --jq '[.workflow_runs[] | "\(.created_at[0:16]) UTC: \(.conclusion // .status)"] | join("\n")' 2>/dev/null || true)
+          failed=$(gh api "repos/$REPO/actions/workflows/supabase-keepalive.yml/runs?per_page=1" \
+            --jq '.workflow_runs[0].conclusion' 2>/dev/null || true)
+          subject="Reminder: check Supabase and the keep-alive run"
+          if [ "$failed" = "failure" ]; then subject="ALERT: Supabase keep-alive is failing - check the project"; fi
           text="Hi,
 
           This is your AssetsVault reminder (every 6 days).
+
+          Latest keep-alive runs (twice a day):
+          ${last:-could not read them}
 
           1. Open the Supabase dashboard (https://supabase.com/dashboard/projects) and check the AssetsVault project shows as active, not paused.
           2. Check the latest keep-alive run is green: $RUNS_URL
@@ -48,10 +63,10 @@ jobs:
           If the project is paused, click Restore in the dashboard.
 
           AssetsVault"
-          payload=$(jq -n --arg to "$REMINDER_EMAIL" --arg text "$text" '{
+          payload=$(jq -n --arg to "$REMINDER_EMAIL" --arg text "$text" --arg subject "$subject" '{
             sender: {name: "AssetsVault", email: $to},
             to: [{email: $to}],
-            subject: "Reminder: check Supabase and the keep-alive run",
+            subject: $subject,
             textContent: $text
           }')
           code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
