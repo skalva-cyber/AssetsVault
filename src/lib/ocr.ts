@@ -3,6 +3,7 @@
 // which runs inside the browser: the photo is never uploaded anywhere.
 import { extractPdfText } from '../core/statements';
 import type { Lang } from './i18n';
+import { cdnReachable } from './cdn';
 import { isWeb } from './platform';
 
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
@@ -29,6 +30,7 @@ export async function readDocumentText(file: { bytes: Uint8Array; mimeType: stri
   }
   if (!/^image\//i.test(file.mimeType)) throw new Error('Choose a PDF or a photo (JPG or PNG).');
   if (!isWeb) throw new Error('Reading photos works in the web and desktop app. You can still attach the photo after saving.');
+  if (!(window as any).Tesseract && !(await cdnReachable(TESSERACT))) throw new Error('Could not load the photo reader. Check the internet connection, or fill the form by hand.');
   await loadScript(TESSERACT);
   const T = (window as any).Tesseract;
   const blob = new Blob([file.bytes as any], { type: file.mimeType });

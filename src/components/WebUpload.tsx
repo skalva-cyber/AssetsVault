@@ -4,8 +4,8 @@
 // email gets the web link and how to sign in. No password is ever made or sent.
 import React, { useEffect, useState } from 'react';
 import { EdgeFunctionTransport } from '../core/email';
-import { checkUploadEmail, uploadEmailChoices, UploadMode, UploadResult, uploadToWeb, webTarget, WebTarget } from '../core/upload';
-import { formatDateTime } from '../core/util';
+import { checkUploadEmail, SyncBase, uploadEmailChoices, UploadMode, UploadResult, uploadToWeb, webTarget, WebTarget } from '../core/upload';
+import { formatLocalDateTime } from '../core/util';
 import { apiBase } from '../lib/ai';
 import { kv } from '../lib/platform';
 import { cloudConfigured, isDesktop, makeCloudBackend, switchStorage, webPortalUrl } from '../lib/runtime';
@@ -14,6 +14,8 @@ import { Btn, Card, Chips, Field, H, T } from './ui';
 import type { SupabaseBackend } from '../backend/supabase';
 
 const LAST_KEY = 'av.webUpload.v1';
+/** What laptop and web both held after the last upload, per family (used for the three-way merge). */
+const baseKey = (householdId: string) => `av.webUpload.base.${householdId}`;
 type Last = { email: string; at: string; householdId: string };
 
 let cloudConn: SupabaseBackend | null = null;
@@ -78,7 +80,11 @@ export function WebUpload() {
     setStep('busy');
     try {
       const mail = new EdgeFunctionTransport(`${apiBase()}/api`, () => cloud().accessToken());
-      const r = await uploadToWeb(svc, cloud(), { mode, mail, webUrl: webPortalUrl(), onProgress: setProgress });
+      const bk = baseKey(svc.household!.id);
+      const saved = await kv.get(bk).catch(() => null);
+      const base: SyncBase | undefined = saved ? JSON.parse(saved) : undefined;
+      const r = await uploadToWeb(svc, cloud(), { mode, mail, webUrl: webPortalUrl(), onProgress: setProgress, base });
+      if (r.kind !== 'other') await kv.set(bk, JSON.stringify(r.base));
       const l = { email, at: new Date().toISOString(), householdId: r.householdId };
       await kv.set(LAST_KEY, JSON.stringify(l));
       setLast(l);
@@ -96,7 +102,7 @@ export function WebUpload() {
       <H>☁️ Upload to web</H>
       <T sub>{isDesktop() ? 'Your family is kept on this laptop.' : 'This family is kept in this browser.'} Upload copies it to your web account, so you can also open it at {webPortalUrl()} from any phone or computer. The first upload creates the web account and emails you the link and how to sign in. Your laptop copy stays here.</T>
       {rt.encryptedAtRest ? <T sub>🔒 On this laptop the vault is encrypted with a key that only your Windows account can unlock.</T> : null}
-      {last ? <T sub testID="web-upload-last">Last upload: {formatDateTime(last.at)} to {last.email}</T> : null}
+      {last ? <T sub testID="web-upload-last">Last upload: {formatLocalDateTime(last.at)} to {last.email}</T> : null}
 
       {step === 'email' ? (
         <>
@@ -153,7 +159,7 @@ export function WebUpload() {
                 onChange={setMode}
                 testID="upload-mode"
               />
-              <T sub>{mode === 'merge' ? 'Laptop changes are copied up. Anything added on the web, or changed there more recently, is kept.' : 'The web copy becomes exactly the laptop copy. Assets and documents that exist only on the web are removed.'}</T>
+              <T sub>{mode === 'merge' ? 'Laptop changes are copied up. Anything added on the web, or changed there since your last upload, is kept. Items deleted on either side stay deleted.' : 'The web copy becomes exactly the laptop copy. Assets and documents that exist only on the web are removed.'}</T>
             </>
           ) : (
             <T testID="upload-plan">{email} already has a family on the web, “{target.household!.name}” ({target.assets} assets). The {local.assets} assets and {local.documents} documents from this laptop will be added to it. Nothing online is removed.</T>
@@ -171,8 +177,9 @@ export function WebUpload() {
             {result.kind === 'new' ? 'Your web account is ready.' : 'Uploaded to your web account.'} {Object.values(result.counts).reduce((a, b) => a + b, 0)} items and {result.files} document files sent.
           </T>
           {result.emailed ? <T sub>We emailed {email} the web link and how to sign in (email + 6-digit code; no password).</T> : <T sub>The upload worked, but the email could not be sent{result.emailError ? `: ${result.emailError}` : ''}. Sign in at {webPortalUrl()} with {email}.</T>}
-          {result.removed ? <T sub>{result.removed} item(s) that were only on the web were removed.</T> : null}
-          {result.keptNewerOnWeb ? <T sub>{result.keptNewerOnWeb} item(s) changed more recently on the web were kept.</T> : null}
+          {result.removed ? <T sub testID="upload-removed">{result.removed} item(s) were removed on the web.</T> : null}
+          {result.keptNewerOnWeb ? <T sub>{result.keptNewerOnWeb} item(s) changed on the web since your last upload were kept.</T> : null}
+          {result.conflicts ? <T sub testID="upload-conflicts">{result.conflicts} item(s) were changed on both the laptop and the web since your last upload. The later edit was kept; check them on the web.</T> : null}
           <Btn kind="secondary" icon="🌐" label="Open the web portal" onPress={() => { if (typeof window !== 'undefined') window.open(webPortalUrl(), '_blank'); }} />
           <Btn kind="ghost" label="Done" onPress={() => { setStep('email'); showToast('Upload finished'); }} />
         </>

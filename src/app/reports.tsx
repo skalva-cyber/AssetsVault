@@ -1,7 +1,7 @@
 import React from 'react';
 import { Btn, Card, H, Money, Screen, T, TrendChart, useGo } from '../components/ui';
 import { runQuarterly } from '../core/quarterly';
-import { formatDate, formatDateTime, formatMoney, fromBase64, istDateString, nextQuarterlyRun } from '../core/util';
+import { formatDate, formatLocalDateTime, formatMoney, fromBase64, istDateString, nextQuarterlyRun } from '../core/util';
 import { confirmAsync, saveOrShare } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
 
@@ -16,7 +16,7 @@ export default function Reports() {
       <Card>
         <H>Automatic quarterly summary</H>
         <T sub>On 1 Jan, 1 Apr, 1 Jul and 1 Oct at 9:00 AM IST every member is emailed the assets and documents added or deleted in the previous quarter, with family net worth and a PDF report. If nothing was added or deleted, no email is sent and the report is only kept here.</T>
-        <T>Next run: {formatDateTime(nextQuarterlyRun(svc.now()).toISOString())}</T>
+        <T>Next run: {formatLocalDateTime(nextQuarterlyRun(svc.now()).toISOString())}</T>
         {isAdmin ? (
           <Btn
             icon="▶️"
@@ -39,7 +39,7 @@ export default function Reports() {
       {svc.reports.map((r) => (
         <Card key={r.id} testID={`report-${r.quarter}`}>
           <H>{r.quarter}</H>
-          <T sub>{formatDate(istDateString(new Date(r.periodStart)))} to {formatDate(istDateString(new Date(r.periodEnd)))} · generated {formatDateTime(r.generatedAt)}</T>
+          <T sub>{formatDate(istDateString(new Date(r.periodStart)))} to {formatDate(istDateString(new Date(r.periodEnd)))} · generated {formatLocalDateTime(r.generatedAt)}</T>
           <Money value={r.netWorth} bold size={22} />
           {r.previousNetWorth != null ? <T sub>Change since last quarter: {formatMoney(r.netWorth - r.previousNetWorth)}</T> : null}
           <T>{r.added.length || r.deleted.length ? `${r.added.length} added · ${r.deleted.length} deleted` : 'No changes this quarter'}</T>

@@ -9,10 +9,10 @@ related documents. **10 languages** and **15 currencies**. Tracking only: no tra
 - Live app: https://assetsvault.vercel.app
 - Demo video: https://www.loom.com/share/562f1e46d0744edbbb6b0dc399438d4d
 - Product plan (PDF): https://github.com/skalva-cyber/AssetsVault/blob/main/docs/AssetsVault-Plan.pdf
-- Windows installer: https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe
+- Windows installer (latest release): https://github.com/skalva-cyber/AssetsVault/releases/latest
 
 Runs on the web (https://assetsvault.vercel.app, also on any phone), installs on a phone's home screen, and installs on a **Windows laptop as its own app** from a setup file:
-**[Download AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (see [Desktop app](#desktop-app-windows-installer)).
+**[Download the latest Windows installer](https://github.com/skalva-cyber/AssetsVault/releases/latest)** (`AssetsVault-Setup-<version>.exe`; see [Desktop app](#desktop-app-windows-installer)).
 
 **✨ AI-powered**: AI fills in the forms from a spoken sentence or a photo of a document, and an AI agent reads bank and broker
 statement emails to propose new balances. See [How AI is used](#how-ai-is-used). The whole app was designed, coded, tested and
@@ -34,7 +34,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 | `docs/publish-and-loom-guide.md` | How to publish (GitHub + Vercel, or Lovable) and a 5-minute Loom script |
 | `desktop/` | Desktop app (Electron) and the Windows setup script `installer.nsi` |
 | `docs/AssetsVault-Plan.pdf` (+ `.docx`) | Product plan: problem, users, features, AI, architecture, security, status, roadmap, metrics, risks |
-| `installer/AssetsVault-Setup-1.0.0.exe` | Windows installer (about 90 MB) |
+| `installer/AssetsVault-Setup-1.0.0.exe` | Old 1.0.0 Windows installer (web-only build of 28 Nov; get the current one from [Releases > Latest](https://github.com/skalva-cyber/AssetsVault/releases/latest)) |
 | `docs/test-summary.md` | Latest result of the 5-run test suite |
 | `presentations/AssetsVault-mobile-deck.pptx` (+ `.pdf`) | 26-slide deck with phone screenshots: any family, transfers, Antiques, full translations, guided setup, say-or-snap quick add, simple mode, nominee hand-over, the Windows app, and the statement agent |
 | `presentations/AssetsVault-desktop-deck.pptx` (+ `.pdf`) | 29-slide deck for the desktop version, incl. the easier-to-use features, the Windows installer, transfers, languages and the statement agent |
@@ -52,12 +52,12 @@ Besides the app source, this repository holds everything produced for the Hackth
 | Supabase backend adapter | `src/backend/supabase.ts` |
 | Screens (Expo Router) | `src/app/` |
 | Database schema + RLS, cron | `supabase/migrations/` |
-| Edge Functions (Resend email, quarterly cron: skips quarters with no additions or deletions) | `supabase/functions/` |
+| Edge Functions (quarterly summary through Brevo or Resend: skips quarters with no additions or deletions) | `supabase/functions/` |
 | Tests | `tests/` (Jest), `supabase/tests/` (RLS on real Postgres), `e2e/` (browser) |
 
 ### Features
 - **Tabs**: one per family member + "Family (consolidated)". Adding a member creates their tab at once. Swipe or tap to switch.
-- **18 built-in categories** (lands, apartments, houses, agricultural lands, demat, bank, loans to individuals / companies, jewellery, **diamonds** (carat, cut, colour, clarity, GIA / IGI certificate), **antiques** (item, period, origin, condition, appraisal and provenance papers), watches, lockers, cash, vehicles, term / accidental / life insurance) + **custom categories with custom fields**. Categories are configuration (`src/core/categories.ts`).
+- **19 built-in categories** (lands, apartments, houses, agricultural lands, demat, bank, loans to individuals / companies, jewellery, **diamonds** (carat, cut, colour, clarity, GIA / IGI certificate), **antiques** (item, period, origin, condition, appraisal and provenance papers), watches, lockers, cash, vehicles, term / accidental / life insurance, and **Loans Taken (Debts)**, which is subtracted from net worth) + **custom categories with custom fields**. Categories are configuration (`src/core/categories.ts`).
 - **Document vault on every asset and identity record**: unlimited PDFs / images / camera scans (crop), multi-page scan → one PDF, document type per category, number, issue / expiry dates, notes. 25 MB per file. **Encrypted on the device with AES-256-GCM** before upload; the server only stores ciphertext; downloads go through 60-second signed URLs. "Missing documents" badges and a Document Checklist screen.
 - **Joint ownership** with % (must total 100%); joint assets counted once in the family total. Reassign between members.
 - **Transfers by the head of household**: on any asset, "Transfer to another member" hands the whole asset (details, documents and history) to someone else in one tap. On a member's page, "Transfer all of X's assets" moves everything that member owns at once (e.g. after a marriage, a move abroad or a succession); joint owners keep their share. Nothing is retyped, and every member is emailed.
@@ -152,8 +152,7 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 1. Create a Supabase project. Run `supabase/migrations/*.sql` (SQL editor or `supabase db push`). Enable `pg_cron` and `pg_net`, then set
    `alter database postgres set app.functions_url = 'https://<ref>.functions.supabase.co'; alter database postgres set app.cron_secret = '<random>';`
 2. Auth > Providers > Email: enable "Email OTP" (6-digit code). For "Continue with Google": Auth > Providers > Google, paste a Google Cloud OAuth client ID / secret, and add your web address and `assetsvault://auth` (phones) to the redirect URLs. Without it, the app offers "Continue with Gmail", which verifies the Gmail address with an emailed code.
-3. Family change emails go through this site's `/api/send-email` (same Brevo/Gmail/Resend settings as the sign-in codes), so the `send-email` edge function is optional. Deploy functions: `supabase functions deploy send-email` and `supabase functions deploy quarterly-summary --no-verify-jwt`; set secrets
-   `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` (same value as `app.cron_secret`).
+3. Family change emails go through this site's `/api/send-email` (same Brevo/Gmail/Resend settings as the sign-in codes), so the `send-email` edge function is optional. Quarterly summary email: deploy `supabase/functions/quarterly-summary/index.ts` (one file; CLI `supabase functions deploy quarterly-summary --no-verify-jwt`, or paste it in Dashboard > Edge Functions > Deploy a new function > Via Editor with Verify JWT off), set its secrets `CRON_SECRET` (any long random text), `BREVO_API_KEY` and `BREVO_FROM` (same as in Vercel; `RESEND_API_KEY` + `EMAIL_FROM` also work), then schedule it in Dashboard > Integrations > Cron: `30 3 1 1,4,7,10 *` (09:00 IST on 1 Jan/Apr/Jul/Oct), type Supabase Edge Function, POST `quarterly-summary`, header `x-cron-secret: <CRON_SECRET>`. Quiet quarters send nothing; a quarter already sent (from the app or the function) is never sent twice.
 4. Create `.env` in the app:
    ```
    EXPO_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co
@@ -167,14 +166,14 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 
 ## Desktop app (Windows installer)
 
-Current Windows build: **AssetsVault-Setup-1.2.2.exe** (laptop storage + Upload to web; not yet attached to a GitHub Release). Older download: **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
+Download the latest **AssetsVault-Setup-&lt;version&gt;.exe** from **[Releases > Latest](https://github.com/skalva-cyber/AssetsVault/releases/latest)** (about 90 MB; current build 1.2.3: laptop storage + Upload to web with the three-way merge) and run it on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
 
 - The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info > Run anyway**.
 - **Your data stays on the laptop.** Since version 1.2.0 the app keeps the whole family vault (assets, members, ID details, documents) on the laptop by default, with no web account needed. It is stored encrypted (AES-256-GCM) with a device key that Windows protects for your Windows user account (Electron `safeStorage`, i.e. Windows DPAPI), so copying the app's data folder to another account or PC does not reveal it. Older unencrypted laptop data is sealed automatically on first start.
 - **Upload to web** (☁️ on the home screen, Settings > Data, or menu AssetsVault > Upload to web…): copies the laptop family to your web portal at https://assetsvault.vercel.app so you can open it on any phone or computer.
   1. Pick the **designated email**: the email of a family admin (to use a new address, first put it in that admin's profile).
   2. AssetsVault emails a 6-digit code to it. Entering the code proves the address and **creates the web account if it does not exist yet**. (Accounts with 2-step sign-in also enter their authenticator code.)
-  3. Confirm. **First upload**: the web family is created with the same family id and encryption key, and every item and document is copied (documents stay encrypted). **Uploading again**: choose **Merge** (default: laptop changes are copied up; anything added on the web or changed there more recently is kept) or **Replace** (the web copy becomes exactly the laptop copy; web-only assets and documents are removed). If the account already has its own family made on the website, the laptop data is added into that family and nothing online is removed.
+  3. Confirm. **First upload**: the web family is created with the same family id and encryption key, and every item and document is copied (documents stay encrypted). **Uploading again**: choose **Merge** (default, a three-way merge against what both sides held after the last upload, so a wrong laptop clock cannot overwrite newer web edits: items changed only on the laptop go up; items added or changed only on the web are kept; items changed on both are counted as conflicts and the later edit is kept; deletions on either side stay deleted, and items emptied from the laptop's bin are removed on the web too) or **Replace** (the web copy becomes exactly the laptop copy; web-only assets and documents are removed). If the account already has its own family made on the website, the laptop data is added into that family and nothing online is removed. The card shows the last upload in the laptop's own time zone.
   4. The designated email receives **the web link, the sign-in email and how to sign in**. There is no password to send: AssetsVault never uses passwords; on the website you enter the email and type the 6-digit code it sends (Gmail users can also press Continue with Google). A family passphrase, if the family chose one, is never emailed. Every adult in the family with an email can sign in on the web too.
 - Prefer working in the web account directly? Menu **AssetsVault > Use my web account instead** (or the link on the sign-in screen); **Keep data on this laptop** switches back. A laptop that was already signed in to the web account before 1.2.0 keeps using the web account until you switch.
 - The app window's address is `app://assetsvault`, and Supabase does not answer calls made directly from it, so the app sends its web-account calls through itself (`app://assetsvault/__sb/<project>.supabase.co/...`, forwarded by `desktop/main.js`, only `*.supabase.co`). If the web account can't be reached, the message says why (for example `net::ERR_NAME_NOT_RESOLVED` when the Supabase project is paused).

@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { Btn, Card, Chips, Field, H, Screen, T } from '../components/ui';
-import { excelTemplate, exportCsv, exportDocumentsZip, exportEverythingXlsx, exportJsonBackup, exportPdfStatement, exportXlsx, importExcel, importJsonBackup } from '../core/exports';
 import { istDateString, utf8Decode } from '../core/util';
 import { confirmAsync, pickDocuments, saveOrShare } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
 import { buildNetWorthStatement } from '../core/networth';
+
+// The export code (with the Excel and ZIP libraries, about 0.5 MB) loads only when a button here is pressed,
+// so the app opens faster, above all on phones.
+const lib = () => import('../core/exports');
 
 export default function Exports() {
   const { svc, showToast } = useVault();
@@ -27,7 +30,7 @@ export default function Exports() {
         <H>📥 Download everything (Excel)</H>
         <T sub>One Excel file with everything you can see: every asset (all on one sheet and one sheet per category), members, driving licence and passport details, the list of documents, loan repayments, value history, reminders, custom categories, the activity log and the bin. The document files themselves are in the ZIP below.</T>
         <T sub>{isAdmin ? 'As an admin you get the numbers in full (PAN, Aadhaar, account and ID numbers).' : 'Sensitive numbers are masked.'}</T>
-        <Btn icon="📥" label="Download everything (Excel)" testID="export-everything" onPress={async () => share(exportEverythingXlsx(svc, { full: isAdmin }), `AssetsVault-everything-${stamp}.xlsx`.replace(/[\s/]+/g, '_'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
+        <Btn icon="📥" label="Download everything (Excel)" testID="export-everything" onPress={async () => share((await lib()).exportEverythingXlsx(svc, { full: isAdmin }), `AssetsVault-everything-${stamp}.xlsx`.replace(/[\s/]+/g, '_'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
       </Card>
       <Card>
         <H>What to export</H>
@@ -40,15 +43,15 @@ export default function Exports() {
         <Field label="Purpose (optional)" value={purpose} onChange={setPurpose} placeholder="e.g. Visa application for Priya" testID="statement-purpose" />
         <Btn icon="📑" label="Make net worth statement (PDF)" testID="export-networth" onPress={async () => share(await buildNetWorthStatement(svc, { memberId: scope.memberId, purpose }), name('pdf').replace('AssetsVault-', 'Net-worth-statement-'), 'application/pdf')} />
       </Card>
-      <Btn icon="📄" label="PDF asset statement" testID="export-pdf" onPress={async () => share(await exportPdfStatement(svc, scope), name('pdf'), 'application/pdf')} />
-      <Btn icon="📊" label="Excel (one sheet per category)" testID="export-xlsx" onPress={async () => share(exportXlsx(svc, scope), name('xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
-      <Btn icon="🧾" label="CSV" testID="export-csv" onPress={async () => share(exportCsv(svc, scope), name('csv'), 'text/csv')} />
+      <Btn icon="📄" label="PDF asset statement" testID="export-pdf" onPress={async () => share(await (await lib()).exportPdfStatement(svc, scope), name('pdf'), 'application/pdf')} />
+      <Btn icon="📊" label="Excel (one sheet per category)" testID="export-xlsx" onPress={async () => share((await lib()).exportXlsx(svc, scope), name('xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
+      <Btn icon="🧾" label="CSV" testID="export-csv" onPress={async () => share((await lib()).exportCsv(svc, scope), name('csv'), 'text/csv')} />
       <Btn
         icon="🗜️"
         label="ZIP of all documents (Member/Category/Asset)"
         testID="export-zip"
         onPress={async () => {
-          const { bytes, count } = await exportDocumentsZip(svc, scope);
+          const { bytes, count } = await (await lib()).exportDocumentsZip(svc, scope);
           showToast(`${count} documents packed`);
           await share(bytes, name('zip'), 'application/zip');
         }}
@@ -62,7 +65,7 @@ export default function Exports() {
             label="Export backup incl. documents"
             testID="export-json"
             onPress={async () => {
-              if (await share(await exportJsonBackup(svc, { passphrase: pass || undefined, includeFiles: true }), `AssetsVault-backup-${stamp}${pass ? '.encrypted' : ''}.json`, 'application/json')) await svc.markBackedUp();
+              if (await share(await (await lib()).exportJsonBackup(svc, { passphrase: pass || undefined, includeFiles: true }), `AssetsVault-backup-${stamp}${pass ? '.encrypted' : ''}.json`, 'application/json')) await svc.markBackedUp();
             }}
           />
           <Btn
@@ -72,7 +75,7 @@ export default function Exports() {
             onPress={async () => {
               const [f] = await pickDocuments();
               if (!f) return;
-              const counts = await importJsonBackup(svc, utf8Decode(f.bytes), pass || undefined);
+              const counts = await (await lib()).importJsonBackup(svc, utf8Decode(f.bytes), pass || undefined);
               showToast(`Restored ${counts.assets} assets, ${counts.documents} documents`);
             }}
           />
@@ -82,7 +85,7 @@ export default function Exports() {
         <Card>
           <H>Excel import</H>
           <T sub>Download the template, fill one row per asset in its category sheet, then import it.</T>
-          <Btn kind="secondary" icon="⬇️" label="Download Excel template" onPress={() => saveOrShare(excelTemplate(svc), 'AssetsVault-import-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
+          <Btn kind="secondary" icon="⬇️" label="Download Excel template" onPress={async () => saveOrShare((await lib()).excelTemplate(svc), 'AssetsVault-import-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
           <Btn
             kind="secondary"
             icon="⬆️"
@@ -90,7 +93,7 @@ export default function Exports() {
             onPress={async () => {
               const [f] = await pickDocuments();
               if (!f) return;
-              const res = await importExcel(svc, f.bytes);
+              const res = await (await lib()).importExcel(svc, f.bytes);
               const bad = res.filter((r) => !r.ok);
               showToast(`${res.length - bad.length} imported${bad.length ? `, ${bad.length} failed: ${bad[0].error}` : ''}`);
             }}

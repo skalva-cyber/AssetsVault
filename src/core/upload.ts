@@ -5,15 +5,19 @@
 // SAME wrapped data key, so every document is uploaded exactly as it is stored on the laptop (still encrypted)
 // and later uploads update the same web family instead of making a second one.
 //
-//  - merge (default): every laptop item is copied up; an item that was changed more recently on the web keeps the
-//    web version; items that exist only on the web are kept.
+//  - merge (default): a three-way merge against what both sides held after the last upload (the "sync base", kept on
+//    the laptop). An item changed only on the laptop is copied up, whatever the two clocks say; an item changed only on
+//    the web keeps the web version; an item changed on both is a conflict, and the later edit wins (conflicts are
+//    counted and shown). Deletions travel as tombstones (deletedAt), so an item deleted on either side stays deleted
+//    unless the other side edited it afterwards. An item the laptop removed for good (bin emptied) is removed on the
+//    web too, unless the web changed it since the last upload. Items created on the web are kept. Without a sync base
+//    (first upload, or an older app) the later timestamp wins.
 //  - replace: the web family becomes an exact copy of the laptop (items only on the web are removed).
 //
 // If the web account already has a DIFFERENT family (made on the website), the laptop data is added into that family
 // through the backup/restore path (new ids, documents re-encrypted with that family's key).
 import { AccessDenied, Backend, Row, Table } from './backend';
 import { EmailTransport } from './email';
-import { exportJsonBackup, importJsonBackup } from './exports';
 import { VaultService } from './service';
 import { Household } from './types';
 import { isValidEmail } from './util';
@@ -37,10 +41,14 @@ export interface UploadResult {
   counts: Record<string, number>;
   /** Document files copied. */
   files: number;
-  /** Web items removed (replace only). */
+  /** Web items removed: web-only items (replace), or items the laptop removed for good (merge). */
   removed: number;
-  /** Web items kept because they were changed more recently on the web (merge only). */
+  /** Web items kept because they were changed on the web (merge only). */
   keptNewerOnWeb: number;
+  /** Items changed on BOTH the laptop and the web since the last upload; the later edit was kept (merge only). */
+  conflicts: number;
+  /** What both sides hold after this upload: pass it back as `base` next time (store it on the laptop). */
+  base: SyncBase;
   emailed: boolean;
   emailError?: string;
 }
@@ -80,8 +88,36 @@ export async function webTarget(local: VaultService, cloud: Backend): Promise<We
   };
 }
 
-function stamp(r: Row): string {
-  return String(r.updatedAt ?? r.at ?? r.decidedAt ?? r.requestedAt ?? r.createdAt ?? '');
+/**
+ * Per item, the change stamp both sides agreed on after the last upload: `${table}:${id}` -> stamp.
+ * Comparing each side against this base (not the two clocks against each other) means a laptop whose clock is
+ * wrong cannot silently overwrite newer web edits, nor lose its own edits to an older web copy.
+ */
+export type SyncBase = Record<string, string>;
+
+/** The latest change stamp of a row: its last edit, or its deletion if that came later. */
+export function stamp(r: Row): string {
+  const s = [r.updatedAt, r.deletedAt, r.at, r.decidedAt, r.requestedAt, r.createdAt, r.uploadedAt].filter((x) => typeof x === 'string' && x) as string[];
+  return s.length ? s.reduce((a, b) => (b > a ? b : a)) : '';
+}
+
+export type MergeChoice = 'laptop' | 'web' | 'same';
+/**
+ * Three-way choice for one item that exists on both sides. `base` is the stamp both held after the last upload.
+ * Returns which copy to keep and whether it was a conflict (both changed).
+ */
+export function mergeChoice(laptop: Row, web: Row, base?: string): { keep: MergeChoice; conflict: boolean } {
+  const sl = stamp(laptop);
+  const sw = stamp(web);
+  if (sl === sw) return { keep: 'same', conflict: false };
+  if (base !== undefined) {
+    const webChanged = sw !== base;
+    const laptopChanged = sl !== base;
+    if (!webChanged) return { keep: 'laptop', conflict: false };
+    if (!laptopChanged) return { keep: 'web', conflict: false };
+    return { keep: sw > sl ? 'web' : 'laptop', conflict: true };
+  }
+  return { keep: sw > sl ? 'web' : 'laptop', conflict: false };
 }
 
 /**
@@ -91,7 +127,7 @@ function stamp(r: Row): string {
 export async function uploadToWeb(
   local: VaultService,
   cloud: Backend,
-  opts: { mode?: UploadMode; mail?: EmailTransport; webUrl: string; now?: () => Date; onProgress?: (msg: string) => void },
+  opts: { mode?: UploadMode; mail?: EmailTransport; webUrl: string; now?: () => Date; onProgress?: (msg: string) => void; base?: SyncBase },
 ): Promise<UploadResult> {
   const mode = opts.mode ?? 'merge';
   const say = opts.onProgress ?? (() => {});
@@ -101,7 +137,20 @@ export async function uploadToWeb(
   const h = local.household!;
   const admin = local.activeMembers.find((m) => m.role === 'admin' && m.email?.toLowerCase() === email)!;
   const target = await webTarget(local, cloud);
-  const result: UploadResult = { kind: target.kind, householdId: h.id, counts: {}, files: 0, removed: 0, keptNewerOnWeb: 0, emailed: false };
+  const result: UploadResult = { kind: target.kind, householdId: h.id, counts: {}, files: 0, removed: 0, keptNewerOnWeb: 0, conflicts: 0, base: {}, emailed: false };
+  // A base from an earlier upload only applies to the same web family.
+  const oldBase: SyncBase = target.kind === 'same' ? (opts.base ?? {}) : {};
+  const base: SyncBase = {};
+  const nowIso = () => (opts.now?.() ?? new Date()).toISOString();
+  /** Takes an item off the web the way the app does: people and ID records are marked removed, the rest deleted. */
+  const removeOnWeb = async (t: Table, w: Row) => {
+    if (t === 'members' || t === 'identities') {
+      await cloud.upsertMany(t, [{ ...w, deletedAt: nowIso(), householdId: h.id }]);
+    } else {
+      if (t === 'documents' && w.storagePath) await cloud.removeFile(String(w.storagePath)).catch(() => {});
+      await cloud.remove(t, h.id, String(w.id));
+    }
+  };
 
   if (target.kind === 'other') {
     // A family already made on the website: add the laptop data into it (backup -> restore, merges by id/email).
@@ -109,6 +158,8 @@ export async function uploadToWeb(
     const web = new VaultService({ backend: cloud, mail: { name: 'none', send: async () => ({ id: 'none' }) }, appUrl: opts.webUrl, now: opts.now });
     await web.openHousehold(target.household!.id);
     if (web.me?.role !== 'admin') throw new AccessDenied('This web account is not an admin of its web family');
+    // Loaded only here: exports.ts pulls in the spreadsheet and ZIP libraries, which the app does not need at start.
+    const { exportJsonBackup, importJsonBackup } = await import('./exports');
     const backup = await exportJsonBackup(local, { includeFiles: true });
     result.counts = await importJsonBackup(web, backup);
     result.files = local.documents.filter((d) => !d.deletedAt).length;
@@ -128,12 +179,22 @@ export async function uploadToWeb(
       // The activity log is append-only online: only entries not online yet are added.
       let rows = t === 'activity' ? mine.filter((r) => !theirs.has(r.id)) : mine;
       if (mode === 'merge' && t !== 'activity') {
-        rows = mine.filter((r) => {
+        rows = [];
+        for (const r of mine) {
+          const key = `${t}:${r.id}`;
           const w = theirs.get(r.id);
-          const newer = !!w && stamp(w) > stamp(r);
-          if (newer) result.keptNewerOnWeb++;
-          return !newer;
-        });
+          if (!w) {
+            rows.push(r);
+            continue;
+          }
+          const { keep, conflict } = mergeChoice(r, w, oldBase[key]);
+          if (conflict) result.conflicts++;
+          if (keep === 'web') {
+            result.keptNewerOnWeb++;
+            // Changed only on the web: the laptop still holds the old base. After a conflict there is no common base.
+            if (!conflict && oldBase[key] !== undefined) base[key] = oldBase[key];
+          } else rows.push(r);
+        }
       }
       if (t === 'documents') {
         for (const d of rows) {
@@ -147,23 +208,24 @@ export async function uploadToWeb(
       }
       await cloud.upsertMany(t, rows);
       result.counts[t] = rows.length;
-      if (mode === 'replace' && REPLACEABLE.has(t)) {
+      if (t !== 'activity') for (const r of rows) base[`${t}:${r.id}`] = stamp(r);
+      if (REPLACEABLE.has(t)) {
         const keep = new Set(mine.map((r) => r.id));
-        const now = (opts.now?.() ?? new Date()).toISOString();
         for (const [id, w] of theirs) {
           if (keep.has(id) || w.deletedAt) continue;
           if (t === 'members' && String(w.email ?? '').toLowerCase() === email) continue; // never remove yourself
-          if (t === 'members' || t === 'identities') {
-            // No hard delete online for people and ID records: mark them removed, as the app does.
-            await cloud.upsertMany(t, [{ ...w, deletedAt: now, householdId: h.id }]);
-          } else {
-            if (t === 'documents' && w.storagePath) await cloud.removeFile(String(w.storagePath)).catch(() => {});
-            await cloud.remove(t, h.id, id);
+          if (mode === 'merge') {
+            // Online only. Removed for good on the laptop (it was in the last upload) and untouched on the web since:
+            // remove it on the web too, so it does not come back. Anything else (made or changed on the web) is kept.
+            const b = oldBase[`${t}:${id}`];
+            if (b === undefined || stamp(w) !== b) continue;
           }
+          await removeOnWeb(t, w);
           result.removed++;
         }
       }
     }
+    result.base = base;
     // Every adult with an email can sign in to the web family too.
     for (const m of local.activeMembers) if (m.email && m.role !== 'minor') await cloud.grantAccess(h.id, m.email.toLowerCase());
   }

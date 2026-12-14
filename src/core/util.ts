@@ -165,8 +165,44 @@ export function parseDate(input: string): string | undefined {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+/** The device's own time zone (IANA name such as "America/Indiana/Indianapolis"); UTC if it cannot be read. */
+export function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/**
+ * Date and time in the given time zone (default: this device's), as DD-MM-YYYY HH:MM plus the zone's short name,
+ * e.g. "14-12-2026 15:11 EST". For what a person sees on screen; families live in many countries.
+ */
+/** A short, familiar name for the zone at that instant (EST, IST, CET, GST…); "GMT+4" style when no locale has one. */
+function zoneName(d: Date, timeZone: string): string {
+  let fallback = '';
+  for (const locale of ['en-US', 'en-GB', 'en-IN']) {
+    const n = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }).formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? '';
+    if (n && !/^GMT[+-]/.test(n)) return n;
+    fallback ||= n;
+  }
+  return fallback;
+}
+
+export function formatLocalDateTime(iso: string, timeZone: string = deviceTimeZone()): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+    const v = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    return `${v('day')}-${v('month')}-${v('year')} ${v('hour')}:${v('minute')} ${zoneName(d, timeZone)}`.trim();
+  } catch {
+    return formatDateTime(iso);
+  }
+}
+
 export function formatDateTime(iso: string): string {
-  // Shown in IST since the product targets Indian families.
+  // IST: used in emails, reports and exports, which are made once for the whole family (see formatLocalDateTime for screens).
   const t = new Date(new Date(iso).getTime() + IST_OFFSET_MS);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(t.getUTCDate())}-${p(t.getUTCMonth() + 1)}-${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} IST`;

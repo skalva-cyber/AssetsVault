@@ -8,7 +8,7 @@
 // - Only a "high" confidence match (institution AND account number / client ID agree) is applied
 //   automatically, and only when the family has that switched on. Everything else waits for review.
 // - Every applied update goes through the normal asset update, so all family members are emailed.
-import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib';
 import { sha256 } from '@noble/hashes/sha256';
 import { VaultService } from './service';
 import { Asset, ID } from './types';
@@ -90,7 +90,11 @@ export function assetMatchesInstitution(asset: Asset, inst: Institution): boolea
 
 // ---------------------------------------------------------------- PDF text
 
-/** Text of a PDF's pages. Works for ordinary text PDFs; returns encrypted=true for password-protected ones. */
+/**
+ * Text of a PDF's pages. Works for ordinary text PDFs; returns encrypted=true for password-protected ones.
+ * Fonts that carry a /ToUnicode map (embedded subset fonts with 2-byte glyph codes, as most bank and broker
+ * statements use) are decoded through that map, so their text is read correctly instead of as glyph numbers.
+ */
 export async function extractPdfText(bytes: Uint8Array): Promise<{ text: string; encrypted: boolean }> {
   let doc: PDFDocument;
   try {
@@ -100,11 +104,39 @@ export async function extractPdfText(bytes: Uint8Array): Promise<{ text: string;
   }
   if (doc.isEncrypted) return { text: '', encrypted: true };
   const out: string[] = [];
+  const lookup = (o: unknown) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
+  const cmapCache = new Map<unknown, ToUnicode | undefined>();
   for (const page of doc.getPages()) {
+    const fonts = new Map<string, ToUnicode>();
+    try {
+      const res = page.node.Resources();
+      const fontDict = res ? lookup(res.get(PDFName.of('Font'))) : undefined;
+      if (fontDict instanceof PDFDict) {
+        for (const [name, ref] of fontDict.entries()) {
+          if (!cmapCache.has(ref)) {
+            const f = lookup(ref);
+            const tu = f instanceof PDFDict ? lookup(f.get(PDFName.of('ToUnicode'))) : undefined;
+            let map: ToUnicode | undefined;
+            if (tu instanceof PDFRawStream) {
+              try {
+                map = parseToUnicode(latin1(decodePDFRawStream(tu).decode()));
+              } catch {
+                map = undefined;
+              }
+            }
+            cmapCache.set(ref, map);
+          }
+          const map = cmapCache.get(ref);
+          if (map) fonts.set(name.decodeText(), map);
+        }
+      }
+    } catch {
+      /* no usable font resources: read the strings as they are */
+    }
     const contents = page.node.get(PDFName.of('Contents'));
     const refs = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
     for (const r of refs) {
-      const obj = r instanceof PDFRef ? doc.context.lookup(r) : r;
+      const obj = lookup(r);
       if (!(obj instanceof PDFRawStream)) continue;
       let data: Uint8Array;
       try {
@@ -112,7 +144,7 @@ export async function extractPdfText(bytes: Uint8Array): Promise<{ text: string;
       } catch {
         continue;
       }
-      out.push(textFromContentStream(data));
+      out.push(textFromContentStream(data, fonts));
     }
   }
   return { text: out.join('\n'), encrypted: false };
@@ -124,23 +156,92 @@ function latin1(b: Uint8Array) {
   return s;
 }
 
-function textFromContentStream(data: Uint8Array): string {
+/** A font's /ToUnicode map: glyph code (as a hex string of `bytes` bytes) -> text. */
+export interface ToUnicode {
+  bytes: number;
+  map: Map<string, string>;
+}
+
+function utf16hex(h: string): string {
+  let s = '';
+  for (let i = 0; i + 3 < h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16));
+  return s;
+}
+
+/** Reads the bfchar / bfrange sections of a ToUnicode CMap. */
+export function parseToUnicode(src: string): ToUnicode {
+  const map = new Map<string, string>();
+  let bytes = 0;
+  const cs = /begincodespacerange\s*<([0-9A-Fa-f]+)>/.exec(src);
+  if (cs) bytes = cs[1].length / 2;
+  const norm = (h: string) => h.toUpperCase();
+  for (const block of src.match(/beginbfchar([\s\S]*?)endbfchar/g) ?? []) {
+    for (const m of block.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>/g)) {
+      map.set(norm(m[1]), utf16hex(m[2]));
+      bytes ||= m[1].length / 2;
+    }
+  }
+  for (const block of src.match(/beginbfrange([\s\S]*?)endbfrange/g) ?? []) {
+    for (const m of block.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<([0-9A-Fa-f]*)>|\[([^\]]*)\])/g)) {
+      const width = m[1].length;
+      const lo = parseInt(m[1], 16);
+      const hi = parseInt(m[2], 16);
+      bytes ||= width / 2;
+      if (hi - lo > 0xffff) continue;
+      const list = m[5] ? [...m[5].matchAll(/<([0-9A-Fa-f]*)>/g)].map((x) => x[1]) : undefined;
+      for (let c = lo; c <= hi; c++) {
+        const key = norm(c.toString(16).padStart(width, '0'));
+        if (list) {
+          if (list[c - lo] !== undefined) map.set(key, utf16hex(list[c - lo]));
+        } else {
+          // Destination increments its last UTF-16 unit.
+          const dst = m[4];
+          const head = dst.slice(0, -4);
+          const last = parseInt(dst.slice(-4), 16) + (c - lo);
+          map.set(key, utf16hex(head + last.toString(16).padStart(4, '0')));
+        }
+      }
+    }
+  }
+  return { bytes: bytes || 1, map };
+}
+
+function decodeWith(raw: string, font: ToUnicode | undefined): string {
+  if (!font) return raw;
+  let s = '';
+  for (let i = 0; i + font.bytes <= raw.length; i += font.bytes) {
+    let key = '';
+    for (let j = 0; j < font.bytes; j++) key += raw.charCodeAt(i + j).toString(16).padStart(2, '0');
+    const t = font.map.get(key.toUpperCase());
+    // A code the map does not list: keep a 1-byte code as it is (usually plain ASCII); drop unknown 2-byte glyphs.
+    s += t ?? (font.bytes === 1 ? raw[i] : '');
+  }
+  return s;
+}
+
+function textFromContentStream(data: Uint8Array, fonts: Map<string, ToUnicode> = new Map()): string {
   const src = latin1(data);
   let out = '';
-  // Strings in (literal) or <hex> form, plus the operators that move to a new line.
-  const re = /\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\b(?:Tj|TJ|Td|TD|T\*|Tm|ET|')(?![A-Za-z])/g;
+  // Strings in (literal) or <hex> form, font changes (/F1 12 Tf), and the operators that move to a new line.
+  const re = /\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\/([^\s/\[\]()<>{}%]+)\s+[-+\d.]+\s+Tf\b|\b(?:Tj|TJ|Td|TD|T\*|Tm|ET|')(?![A-Za-z])/g;
   let m: RegExpExecArray | null;
   let line = '';
+  let font: ToUnicode | undefined;
   while ((m = re.exec(src))) {
     const tok = m[0];
-    if (tok[0] === '(') {
-      line += tok.slice(1, -1).replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, e: string) => {
+    if (m[1] !== undefined) {
+      font = fonts.get(m[1]);
+    } else if (tok[0] === '(') {
+      const raw = tok.slice(1, -1).replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, e: string) => {
         if (/^[0-7]+$/.test(e)) return String.fromCharCode(parseInt(e, 8));
         return ({ n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' } as Record<string, string>)[e] ?? e;
       });
+      line += decodeWith(raw, font);
     } else if (tok[0] === '<') {
       const hex = tok.slice(1, -1).replace(/\s+/g, '');
-      for (let i = 0; i + 1 < hex.length; i += 2) line += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+      let raw = '';
+      for (let i = 0; i + 1 < hex.length; i += 2) raw += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+      line += decodeWith(raw, font);
     } else if (tok === 'Td' || tok === 'TD' || tok === 'T*' || tok === 'Tm' || tok === 'ET' || tok === "'") {
       if (line.trim()) out += line + '\n';
       line = '';

@@ -2,7 +2,7 @@
 // rules can be checked without an email provider.
 import React, { useState } from 'react';
 import { Badge, Btn, Card, Empty, Row, Screen, T } from '../components/ui';
-import { formatDateTime, fromBase64 } from '../core/util';
+import { formatLocalDateTime, fromBase64 } from '../core/util';
 import { saveOrShare } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
 
@@ -20,7 +20,7 @@ export default function Mailbox() {
           <T bold testID="mail-subject">{m.subject}</T>
           <T sub>To: {m.to.join(', ')}</T>
           <Row wrap>
-            <Badge label={formatDateTime(m.at)} />
+            <Badge label={formatLocalDateTime(m.at)} />
             {m.attachments?.length ? <Badge label={`📎 ${m.attachments.map((a) => a.filename).join(', ')}`} tone="ok" /> : null}
           </Row>
           {open === m.id ? (

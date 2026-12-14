@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
 import { MfaEnrollment } from '../core/backend';
-import { formatDateTime } from '../core/util';
+import { formatLocalDateTime } from '../core/util';
 import { deviceId, disableLock, enableLock, lockAvailable, lockEnabled, unlockWithDevice } from '../lib/deviceLock';
 import { confirmAsync } from '../lib/platform';
 import { useTheme } from '../lib/theme';
@@ -163,7 +163,7 @@ export function SecuritySettings() {
                 {d.id === thisDevice ? ' · this device' : ''}
               </T>
               <T sub raw>
-                {formatDateTime(d.lastAt)} · first {formatDateTime(d.firstAt)}
+                {formatLocalDateTime(d.lastAt)} · first {formatLocalDateTime(d.firstAt)}
               </T>
             </View>
             {d.id !== thisDevice ? <Btn small kind="ghost" label="Forget" onPress={() => svc.forgetDevice(d.id)} /> : null}
