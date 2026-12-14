@@ -79,7 +79,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 - **Home page** before sign-in follows the supplied design (hero, joint-ownership card, category cards with the papers each needs, feature tiles). Every signed-in page has a top bar with **"Go back to main page"** and **"Log out"** buttons.
 - **Sample data**: "Try the demo family" on the home page, or **Load sample data** inside an empty vault.
 - **Installable & offline**: the web build is a Progressive Web App (manifest + service worker, `scripts/make-pwa.mjs`). On a phone or PC, open the site in Chrome / Edge and choose **Install** (iPhone: Share > Add to Home Screen). In offline mode all data stays in that device's browser storage.
-- **Exports**: PDF statement, Excel (one sheet per category), CSV, encrypted JSON backup (with documents), ZIP of all documents as `Member/Category/Asset/…`; per member, per category or whole family. **Imports**: JSON restore and Excel template.
+- **Exports**: **Download everything (Excel)**: one workbook with every asset (all on one sheet and one sheet per category), members, driving licence and passport details, the list of documents, loan repayments, value history, reminders, custom categories, the activity log and the bin (admins get full PAN/Aadhaar/account/ID numbers, others see them masked; Export & import, also linked from Settings > Data). Also PDF statement, Excel (one sheet per category), CSV, encrypted JSON backup (with documents), ZIP of all documents as `Member/Category/Asset/…`; per member, per category or whole family. **Imports**: JSON restore and Excel template.
 - Reminders (premiums, locker rent, loan dues, insurance / PUC, licence, passport, document expiry), global search incl. document titles / numbers, nominee readiness checklist, value history, DD-MM-YYYY, multi-currency, light / dark, large touch targets. Works on phones down to 360 px wide with no sideways scrolling (checked in the browser tests).
 
 ## New in December 2026 (from the product review)
@@ -167,11 +167,17 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 
 ## Desktop app (Windows installer)
 
-Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
+Current Windows build: **AssetsVault-Setup-1.2.0.exe** (laptop storage + Upload to web; not yet attached to a GitHub Release). Older download: **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsVault/releases/download/AssetsVault-Setup-1.0.0-latest/AssetsVault-Setup-1.0.0-latest.exe)** (about 90 MB) on any Windows 10 / 11 laptop and run it: Next, choose a folder, Install, Finish. No administrator rights are needed. It creates an **AssetsVault** shortcut on the desktop and in the Start menu, opens in its own window, and appears in Settings > Apps for uninstalling.
 
 - The installer is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info > Run anyway**.
-- The app is the same web build packaged with Electron (`desktop/`). It uses the same cloud vault as the website and the phone: sign in with the emailed 6-digit code or "Continue with Google", and your family's data is the same everywhere. Build it with the live site's `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` in a git-ignored `.env.local`.
-- Data this app saved on the laptop before the move to the cloud: menu **AssetsVault > Open data saved on this computer (before the cloud)**, back it up there, then **Open cloud vault (sign in)** and restore it.
+- **Your data stays on the laptop.** Since version 1.2.0 the app keeps the whole family vault (assets, members, ID details, documents) on the laptop by default, with no web account needed. It is stored encrypted (AES-256-GCM) with a device key that Windows protects for your Windows user account (Electron `safeStorage`, i.e. Windows DPAPI), so copying the app's data folder to another account or PC does not reveal it. Older unencrypted laptop data is sealed automatically on first start.
+- **Upload to web** (☁️ on the home screen, Settings > Data, or menu AssetsVault > Upload to web…): copies the laptop family to your web portal at https://assetsvault.vercel.app so you can open it on any phone or computer.
+  1. Pick the **designated email**: the email of a family admin (to use a new address, first put it in that admin's profile).
+  2. AssetsVault emails a 6-digit code to it. Entering the code proves the address and **creates the web account if it does not exist yet**. (Accounts with 2-step sign-in also enter their authenticator code.)
+  3. Confirm. **First upload**: the web family is created with the same family id and encryption key, and every item and document is copied (documents stay encrypted). **Uploading again**: choose **Merge** (default: laptop changes are copied up; anything added on the web or changed there more recently is kept) or **Replace** (the web copy becomes exactly the laptop copy; web-only assets and documents are removed). If the account already has its own family made on the website, the laptop data is added into that family and nothing online is removed.
+  4. The designated email receives **the web link, the sign-in email and how to sign in**. There is no password to send: AssetsVault never uses passwords; on the website you enter the email and type the 6-digit code it sends (Gmail users can also press Continue with Google). A family passphrase, if the family chose one, is never emailed. Every adult in the family with an email can sign in on the web too.
+- Prefer working in the web account directly? Menu **AssetsVault > Use my web account instead** (or the link on the sign-in screen); **Keep data on this laptop** switches back. A laptop that was already signed in to the web account before 1.2.0 keeps using the web account until you switch.
+- Build it with the live site's public `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` in a git-ignored `.env.local`, so Upload to web can reach the web portal.
 - **Open web app** (menu bar) opens the website in your normal browser.
 - Installs for the current Windows user only: no admin rights, nothing changed for other users.
 - Build it yourself on Windows, macOS or Linux (needs Node and NSIS's `makensis`): `cd desktop && npm install && ./build-installer.sh`. A Mac `.dmg` or Linux AppImage: `npm run dist:mac` / `npm run dist:linux`.
@@ -186,10 +192,12 @@ Download **[AssetsVault-Setup-1.0.0.exe](https://github.com/skalva-cyber/AssetsV
 ## Tests
 
 ```bash
-npm test             # 159 Jest tests: acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 205 Jest tests (incl. tests/upload.test.ts: Upload to web on the in-memory cloud and on the real Supabase rules, laptop encryption, Download everything): acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
-npm run build:web && npm run e2e   # 37 end-to-end checks in Chromium against the real web build (incl. the AI path with a stand-in AI server, a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
+npm run build:web && npm run e2e   # 38 end-to-end checks in Chromium against the real web build (incl. the AI path with a stand-in AI server, a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
 ```
+
+Desktop app (laptop mode, encryption, Upload to web screen, restart, upgrade from unencrypted data): `cd desktop && npm ci && npm run copy-web`, then `xvfb-run -a node e2e/desktop/run.cjs` (11 checks; a stand-in for Windows DPAPI is used on Linux test machines only).
 
 ## Known limits
 - **Translations** were written by hand for every screen; emails, PDFs and Excel exports are still in English, and demo data is not translated. Native speakers should review the wording before launch.
