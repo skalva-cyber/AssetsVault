@@ -4,7 +4,7 @@
 import { gcm } from '@noble/ciphers/aes';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha256';
-import { fromBase64, randomBytes, toBase64, utf8Encode } from './util';
+import { fromBase64, randomBytes, toBase64, utf8Decode, utf8Encode } from './util';
 
 export const KDF_ITERATIONS = 100_000;
 
@@ -81,4 +81,26 @@ export function decryptWithPassphrase(payload: string, passphrase: string): Uint
   } catch {
     throw new Error('Wrong backup passphrase');
   }
+}
+
+// ---------- encryption at rest (desktop app) ----------
+const SEALED = 'avenc1:';
+
+/** True when a stored value was sealed with sealString. */
+export function isSealed(v: string | null | undefined): boolean {
+  return !!v && v.startsWith(SEALED);
+}
+
+/** Encrypts a stored value with the device key: "avenc1:<nonce>:<ciphertext>" (AES-256-GCM). */
+export function sealString(key: Uint8Array, v: string): string {
+  const { nonce, ciphertext } = encryptBytes(key, utf8Encode(v));
+  return `${SEALED}${nonce}:${toBase64(ciphertext)}`;
+}
+
+/** Opens a sealed value; values stored before sealing was switched on come back unchanged. */
+export function unsealString(key: Uint8Array | null, v: string | null): string | null {
+  if (v == null || !isSealed(v)) return v;
+  if (!key) throw new Error('This data is locked to the AssetsVault app on this computer');
+  const [nonce, data] = v.slice(SEALED.length).split(':');
+  return utf8Decode(decryptBytes(key, nonce, fromBase64(data)));
 }

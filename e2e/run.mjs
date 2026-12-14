@@ -270,6 +270,14 @@ await check('AC6: Excel export opens (openpyxl) with one sheet per category', as
   for (const s of ['Summary', 'Lands', 'Agricultural Lands', 'Bank Accounts', 'Jewelry', 'Vehicles', 'Members']) assert(sheets.includes(s), `sheet ${s} missing: ${sheets}`);
 });
 
+await check('Download everything: one Excel file with every asset, member, ID record and document (openpyxl)', async () => {
+  const p = await download(() => id('export-everything').click());
+  const out = JSON.parse(execFileSync('python3', ['-c', 'import json,sys,openpyxl;wb=openpyxl.load_workbook(sys.argv[1]);print(json.dumps({"sheets":wb.sheetnames,"assets":wb["All assets"].max_row-1,"docs":wb["Documents"].max_row-1}))', p], { encoding: 'utf8' }));
+  for (const s of ['Summary', 'All assets', 'Members', 'ID records', 'Documents', 'Loan repayments', 'Reminders', 'Activity log', 'Agricultural Lands', 'Jewelry']) assert(out.sheets.includes(s), `sheet ${s} missing: ${out.sheets}`);
+  assert(out.docs === docCount, `expected ${docCount} documents listed, got ${out.docs}`);
+  assert(out.assets >= 20, `expected every asset, got ${out.assets}`);
+});
+
 await check('AC6: ZIP export contains every document (unzip -t)', async () => {
   const p = await download(() => id('export-zip').click());
   const test = execFileSync('unzip', ['-t', p], { encoding: 'utf8' });

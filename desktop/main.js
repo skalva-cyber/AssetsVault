@@ -1,7 +1,8 @@
-// AssetsVault desktop app: the same tested web app, in its own window. Since 2026-11-30 it uses the same
-// cloud vault as the website and the phone (sign in with an emailed code or Google), so data matches everywhere.
-// Data saved in the app before the move to the cloud opens from the menu: AssetsVault > Open data saved on this computer.
-const { app, BrowserWindow, protocol, net, shell, Menu, session } = require('electron');
+// AssetsVault desktop app: the same tested web app, in its own window.
+// Since 2026-12-14 the family's data is kept ON THIS LAPTOP by default (encrypted with a device key that Windows
+// protects for this Windows user). Settings > Data > "Upload to web" copies it to the person's web account, creating
+// the account the first time. The menu can switch the app to the web account (cloud vault) instead.
+const { app, BrowserWindow, protocol, net, shell, Menu, session, ipcMain, safeStorage } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -10,6 +11,26 @@ const fs = require('fs');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false, stream: true } }]);
 
 const WEB = path.join(__dirname, 'web');
+
+/**
+ * The device key: 32 random bytes made once per Windows user, stored in the app's data folder encrypted with
+ * Windows DPAPI (Electron safeStorage), so only this Windows account on this computer can unlock the laptop vault.
+ * Returns null if Windows encryption is not available; the app then stores data as before (not encrypted).
+ */
+function deviceKey() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return null;
+    const file = path.join(app.getPath('userData'), 'device-key.bin');
+    if (fs.existsSync(file)) return safeStorage.decryptString(fs.readFileSync(file));
+    const key = require('crypto').randomBytes(32).toString('base64');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, safeStorage.encryptString(key), { mode: 0o600 });
+    return key;
+  } catch (e) {
+    console.error('device key', e);
+    return null; // never make a new key over an existing one that failed to open
+  }
+}
 const HOME = 'app://assetsvault/';
 const SITE = 'https://assetsvault.vercel.app';
 // Pages Google sign-in passes through. They load inside the app window; everything else opens in the normal browser.
@@ -65,7 +86,7 @@ function createWindow(start = HOME) {
     title: 'AssetsVault',
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#F5EFE4',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
   // Links to other sites (bank websites, help pages) open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -99,6 +120,7 @@ else {
     if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
   });
   app.whenReady().then(() => {
+    ipcMain.handle('av:device-key', (e) => (e.senderFrame && e.senderFrame.url.startsWith('app://assetsvault/') ? deviceKey() : null));
     // Google refuses sign-in from browsers that call themselves embedded, so present as plain Chrome.
     const ua = session.defaultSession.getUserAgent().replace(/\s(Electron|AssetsVault|assetsvault-desktop)\/\S+/gi, '');
     session.defaultSession.setUserAgent(ua);
@@ -109,13 +131,15 @@ else {
     });
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: 'AssetsVault', submenu: [
-        { label: 'Open cloud vault (sign in)', click: () => openIn(HOME) },
-        { label: 'Open data saved on this computer (before the cloud)', click: () => openIn(`${HOME}?local=1`) },
+        { label: 'Upload to web…', click: () => openIn(`${HOME}settings?tab=data&upload=1`) },
+        { type: 'separator' },
+        { label: 'Keep data on this laptop', click: () => openIn(`${HOME}?storage=laptop`) },
+        { label: 'Use my web account instead', click: () => openIn(`${HOME}?storage=web`) },
         { label: 'Open the web app in your browser', click: () => shell.openExternal(`${SITE}/`) },
         { type: 'separator' },
         { role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'quit' },
       ] },
-      // One click to the same vault in the web browser (useful for sharing a link or printing).
+      // One click to the web portal in the normal browser.
       { label: 'Open web app', click: () => shell.openExternal(`${SITE}/`) },
       { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
       { label: 'View', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },

@@ -8,6 +8,7 @@ import { confirmAsync } from '../lib/platform';
 import { wipeLocalData } from '../lib/runtime';
 import { useVault } from '../lib/VaultContext';
 import { SecuritySettings } from '../components/Security';
+import { WebUpload } from '../components/WebUpload';
 import { fetchLiveRates, RATE_SOURCE_NAME } from '../core/rates';
 import { tr } from '../lib/i18n';
 import { useLocalSearchParams } from 'expo-router';
@@ -51,7 +52,7 @@ export default function Settings() {
         <Card>
           <H>Signed in</H>
           <T>{svc.me?.name} · {svc.me?.email} · {svc.me?.role === 'admin' ? 'Admin' : 'Adult'}</T>
-          <T sub>Backend: {rt?.mode === 'supabase' ? 'Supabase cloud' : 'Offline on this device (emails go to Sample emails)'}</T>
+          <T sub>Backend: {rt?.mode === 'supabase' ? 'Web account (Supabase cloud)' : rt?.storage === 'laptop' && rt.encryptedAtRest ? 'On this laptop, encrypted (Settings > Data > Upload to web copies it to your web account)' : 'Offline on this device (emails go to Sample emails)'}</T>
         </Card>
       ) : null}
       {approvals.length ? (
@@ -205,11 +206,13 @@ export default function Settings() {
         </Card>
       ) : null}
       {tab === 'security' ? <SecuritySettings /> : null}
+      {tab === 'data' ? <WebUpload /> : null}
       {tab === 'data' ? (
       <Card>
         <H>Privacy (DPDP Act 2023)</H>
         <T sub>Your data is used only to track your family's assets. No ads, no third-party sharing, no medical data. Export everything any time from Export & import.</T>
         <Btn kind="secondary" icon="📤" label="Export my data" onPress={() => go('/exports')} />
+        <Btn kind="secondary" icon="📥" label="Download everything (Excel)" onPress={() => go('/exports')} testID="settings-export-everything" />
         <Btn
           kind="danger"
           label="Delete all data from this device"

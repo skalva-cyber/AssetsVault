@@ -6,12 +6,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getRandomValues } from 'expo-crypto';
 import { SupabaseBackend } from '../backend/supabase';
 import { AuthUser, Backend, MemoryBackend } from '../core/backend';
-import { hashSecret, newSalt } from '../core/crypto';
+import { hashSecret, isSealed, newSalt } from '../core/crypto';
 import { DevMailbox, EdgeFunctionTransport, EmailTransport } from '../core/email';
 import { installQuarterlySchedule } from '../core/quarterly';
 import { VaultService } from '../core/service';
 import { fromBase64, setRandomSource, toBase64 } from '../core/util';
-import { isWeb, kv, makeBlobStore, secure } from './platform';
+import { desktopDeviceKey, isWeb, kv, makeBlobStore, resealStorage, secure, setAtRestKey } from './platform';
 import { Lang, LANGUAGES, setDeviceLanguage } from './i18n';
 
 setRandomSource((n) => {
@@ -27,12 +27,65 @@ const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export type Mode = 'local' | 'supabase';
 
+/** Where the family's data is kept: on this laptop (desktop app default) or in the web account (cloud). */
+export type Storage = 'laptop' | 'web';
+const STORAGE_PREF = 'av.storage.v1';
+
+/** The installed Windows / desktop app (served from app://assetsvault). */
+export function isDesktop() {
+  return isWeb && typeof window !== 'undefined' && window.location.protocol === 'app:';
+}
+
+/** True when this build can reach the web account (cloud vault). */
+export function cloudConfigured() {
+  return !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+}
+
+/** A separate connection to the web account, used by "Upload to web" while the vault itself stays on the laptop. */
+export function makeCloudBackend(): SupabaseBackend {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('This app is not connected to a web portal');
+  return new SupabaseBackend(SUPABASE_URL, SUPABASE_ANON_KEY, isWeb ? undefined : AsyncStorage);
+}
+
+/** The web portal's address, put in the email sent after an upload. */
+export function webPortalUrl() {
+  if (isWeb && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol)) return `${window.location.origin}/`;
+  return 'https://assetsvault.vercel.app/';
+}
+
+/** Desktop app: laptop unless the person chose the web account (or used the web account before laptop mode existed). */
+async function desktopStorage(): Promise<Storage> {
+  const q = new URLSearchParams(window.location.search).get('storage');
+  if (q === 'laptop' || q === 'web') {
+    await kv.set(STORAGE_PREF, q);
+    return q;
+  }
+  const saved = await kv.get(STORAGE_PREF);
+  if (saved === 'laptop' || saved === 'web') return saved;
+  // Installed before laptop mode and already signed in to the web account: keep using it until they switch.
+  const ls = globalThis.localStorage;
+  let pick: Storage = 'laptop';
+  for (let i = 0; ls && i < ls.length; i++) if (/^sb-.*-auth-token$/.test(ls.key(i) ?? '')) pick = 'web';
+  await kv.set(STORAGE_PREF, pick); // decided once, so a later "Upload to web" sign-in does not change it
+  return pick;
+}
+
+/** Switches the desktop app between the laptop vault and the web account (reloads the app). */
+export async function switchStorage(to: Storage) {
+  await kv.set(STORAGE_PREF, to);
+  if (isWeb && typeof window !== 'undefined') window.location.replace(`${window.location.origin}/?storage=${to}`);
+}
+
 export interface Runtime {
   mode: Mode;
   svc: VaultService;
   backend: Backend;
   mailbox: DevMailbox | null;
   devOtps: Map<string, string>;
+  /** Desktop app: where the data is kept. Website: 'web' (or 'laptop' for this browser's own data at ?local=1). */
+  storage: Storage;
+  /** The data kept on this device is encrypted with a device key protected by Windows. */
+  encryptedAtRest: boolean;
 }
 
 const CLOUD_KEY = 'fv.localcloud.v1';
@@ -49,6 +102,12 @@ function appUrl() {
 
 export async function createRuntime(): Promise<Runtime> {
   const devOtps = new Map<string, string>();
+  // Desktop app: everything kept on this laptop is encrypted with a device key that Windows protects.
+  const deviceKey = isDesktop() ? await desktopDeviceKey() : null;
+  setAtRestKey(deviceKey);
+  if (deviceKey) resealStorage();
+  else if (isWeb && isSealed(globalThis.localStorage?.getItem(CLOUD_KEY)))
+    throw new Error('The family data on this computer is locked to the AssetsVault app and could not be unlocked. Restart AssetsVault; if this keeps happening, restore your latest backup file.');
   // Language picked on the home page (or the browser's language) until the family chooses one.
   try {
     const saved = (await kv.get('av.deviceLanguage')) as Lang | null;
@@ -60,7 +119,9 @@ export async function createRuntime(): Promise<Runtime> {
   }
   // `?local=1` opens the data this browser saved before the site moved to the cloud, so it can
   // still be backed up and then restored into the cloud vault.
-  const wantLocal = isWeb && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('local') === '1';
+  const storage: Storage = isDesktop() ? await desktopStorage() : 'web';
+  const wantLocal = (isWeb && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('local') === '1') || storage === 'laptop';
+  const encryptedAtRest = !!deviceKey;
   if (SUPABASE_URL && SUPABASE_ANON_KEY && !wantLocal) {
     const backend = new SupabaseBackend(SUPABASE_URL, SUPABASE_ANON_KEY, isWeb ? undefined : AsyncStorage);
     await backend.restore();
@@ -68,7 +129,7 @@ export async function createRuntime(): Promise<Runtime> {
     const mail: EmailTransport = new EdgeFunctionTransport(`${apiBase()}/api`, () => backend.accessToken());
     const svc = new VaultService({ backend, mail, appUrl: appUrl() });
     installQuarterlySchedule(svc);
-    return { mode: 'supabase', svc, backend, mailbox: null, devOtps };
+    return { mode: 'supabase', svc, backend, mailbox: null, devOtps, storage: 'web', encryptedAtRest };
   }
   const mailbox = new DevMailbox();
   // Keep the Dev Mailbox across reloads (last 200 emails).
@@ -105,7 +166,7 @@ export async function createRuntime(): Promise<Runtime> {
   });
   const svc = new VaultService({ backend, mail: mailbox, appUrl: appUrl() });
   installQuarterlySchedule(svc);
-  return { mode: 'local', svc, backend, mailbox, devOtps };
+  return { mode: 'local', svc, backend, mailbox, devOtps, storage: 'laptop', encryptedAtRest };
 }
 
 interface SavedSession {

@@ -5,14 +5,58 @@ import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import { Alert, Platform } from 'react-native';
 import { BlobStore, MemoryBlobStore } from '../core/backend';
+import { isSealed, sealString, unsealString } from '../core/crypto';
+import { fromBase64 } from '../core/util';
 
 export const isWeb = Platform.OS === 'web';
+
+// ---------- encryption at rest (Windows / desktop app) ----------
+// The desktop app hands the page a 32-byte device key that Windows protects for the signed-in Windows user
+// (Electron safeStorage = DPAPI). With it, everything this app keeps in the browser storage (the family vault,
+// the saved session and its data key) is stored AES-256-GCM encrypted. Values written before are read as
+// they are and sealed on their next write (see resealStorage).
+let atRestKey: Uint8Array | null = null;
+
+export function setAtRestKey(key: Uint8Array | null) {
+  atRestKey = key && key.length === 32 ? key : null;
+}
+
+/** True when this device keeps its stored data encrypted with a device key. */
+export function atRestEncrypted() {
+  return !!atRestKey;
+}
+
+const sealValue = (v: string) => (atRestKey ? sealString(atRestKey, v) : v);
+const unsealValue = (v: string | null) => unsealString(atRestKey, v);
+
+/** Seals values saved before encryption was switched on. */
+export function resealStorage() {
+  if (!isWeb || !atRestKey) return;
+  const ls = globalThis.localStorage;
+  if (!ls) return;
+  for (let i = 0; i < ls.length; i++) {
+    const k = ls.key(i)!;
+    if (!/^(fv\.|secure\.|av\.)/.test(k)) continue;
+    const v = ls.getItem(k);
+    if (v != null && !isSealed(v)) ls.setItem(k, sealValue(v));
+  }
+}
+
+/** The desktop app's device key (base64), or null on the website and phones. */
+export async function desktopDeviceKey(): Promise<Uint8Array | null> {
+  try {
+    const b64 = await (globalThis as any).avDesktop?.deviceKey?.();
+    return b64 ? fromBase64(String(b64)) : null;
+  } catch {
+    return null;
+  }
+}
 
 // ---------- key/value ----------
 export const kv = {
   async get(key: string): Promise<string | null> {
     try {
-      if (isWeb) return globalThis.localStorage?.getItem(key) ?? null;
+      if (isWeb) return unsealValue(globalThis.localStorage?.getItem(key) ?? null);
       return await AsyncStorage.getItem(key);
     } catch {
       return null;
@@ -20,7 +64,7 @@ export const kv = {
   },
   async set(key: string, value: string) {
     try {
-      if (isWeb) globalThis.localStorage?.setItem(key, value);
+      if (isWeb) globalThis.localStorage?.setItem(key, sealValue(value));
       else await AsyncStorage.setItem(key, value);
     } catch (e) {
       console.warn('kv.set failed', e);

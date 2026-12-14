@@ -39,7 +39,15 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const r = await createRuntime();
+      let r: Runtime;
+      try {
+        r = await createRuntime();
+      } catch (e: any) {
+        // e.g. the laptop vault could not be unlocked: say so instead of showing an empty vault.
+        console.error(e);
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') window.alert(e?.message ?? String(e));
+        return;
+      }
       r.svc.onChange = () => setRev((x) => x + 1);
       r.mailbox?.subscribe(() => setRev((x) => x + 1));
       if (cancelled) return;
