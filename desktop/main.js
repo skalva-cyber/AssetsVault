@@ -70,7 +70,14 @@ async function forwardSupabase(req, url) {
   headers.delete('referer');
   const init = { method: req.method, headers, redirect: 'follow' };
   if (req.method !== 'GET' && req.method !== 'HEAD') init.body = Buffer.from(await req.arrayBuffer());
-  return net.fetch(`${base}${m[2] ?? '/'}${url.search}`, init);
+  try {
+    return await net.fetch(`${base}${m[2] ?? '/'}${url.search}`, init);
+  } catch (e) {
+    // Say why, instead of the window's bare "Failed to fetch" (no internet, the web account's address blocked, ...).
+    const why = String((e && (e.cause?.code || e.code || e.message)) || e);
+    console.error('web account call failed', m[1], why);
+    return new Response(JSON.stringify({ msg: `Could not reach the web account from this computer (${why}). Check the internet connection and try again.` }), { status: 500, headers: { 'content-type': 'application/json' } });
+  }
 }
 
 /** Google sign-in ends on the live site's address with ?code=…; hand that code back to the app instead. */
