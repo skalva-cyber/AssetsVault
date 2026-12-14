@@ -63,9 +63,9 @@ export async function seedDemo(svc: VaultService, opts: { emailDomain?: string }
   await svc.addAsset({ categoryId: 'bank', title: 'HDFC Savings – Kondapur', owners: [{ memberId: W, percent: 100 }], currentValue: 210_000, fields: { bank: 'HDFC Bank', branch: 'Kondapur', accountType: 'Savings', last4: '5678', ifsc: 'HDFC0001234' } });
   await svc.addAsset({ categoryId: 'bank', title: 'Arjun – ICICI Savings', owners: [{ memberId: kids[0].id, percent: 100 }], currentValue: 45_000, fields: { bank: 'ICICI Bank', accountType: 'Savings', last4: '9012' } });
 
-  const demat = await svc.addAsset({ categoryId: 'demat', title: 'Zerodha demat', owners: [{ memberId: H, percent: 100 }], currentValue: 1_850_000, nominee: 'Lakshmi', fields: { broker: 'Zerodha', clientId: 'AB1234', dpId: '12081600', loginLink: 'https://kite.zerodha.com' } });
+  const demat = await svc.addAsset({ categoryId: 'demat', title: 'Zerodha demat', owners: [{ memberId: H, percent: 100 }], currentValue: 1_850_000, nominee: 'Lakshmi', fields: { broker: 'Zerodha', clientId: 'AB1234', dpId: '12081600', loginLink: 'https://kite.zerodha.com', holdings: 'RELIANCE.NS, 400\nTCS.NS, 120\nHDFCBANK.NS, 300' } });
   await doc(demat.id, 'CML / Holding statement', 'CML copy');
-  await svc.addAsset({ categoryId: 'demat', title: 'Groww demat', owners: [{ memberId: W, percent: 100 }], currentValue: 640_000, fields: { broker: 'Groww', clientId: 'GW99887' } });
+  await svc.addAsset({ categoryId: 'demat', title: 'Groww demat', owners: [{ memberId: W, percent: 100 }], currentValue: 640_000, fields: { broker: 'Groww', clientId: 'GW99887', holdings: 'INFY.NS, 150\nRELIANCE.NS, 100\nAAPL, 5' } });
 
   const loan = await svc.addAsset({ categoryId: 'loan_individual', title: 'Loan to Suresh (cousin)', owners: [{ memberId: H, percent: 100 }], fields: { borrower: 'Suresh Babu', address: 'Vijayawada', phone: '+91 90000 11111', principal: 200_000, loanDate: '2025-06-01', interestRate: 9, dueDate: '2026-12-31' }, repayments: [{ id: 'r1', date: '2025-12-01', amount: 50_000 }] });
   await doc(loan.id, 'Promissory note', 'Promissory note – Suresh');

@@ -5,6 +5,8 @@ import { Linking, PanResponder, Pressable, ScrollView, Text, useWindowDimensions
 import { AllocationBar, Badge, Bars, Btn, Card, H, HomeBar, Money, onGoHome, plural, Progress, Row, T, TrendChart, useGo, useMoney } from '../components/ui';
 import { seedDemo } from '../core/seed';
 import { kindLabel } from '../core/service';
+import { collectHoldings, dayChange, formatPrice } from '../core/stocks';
+import { getQuotes, QuoteResult } from '../lib/quotes';
 import { confirmAsync } from '../lib/platform';
 import { Member } from '../core/types';
 import { daysBetween, formatDate, formatMoney, istDateString, mask } from '../core/util';
@@ -19,7 +21,10 @@ export default function Home() {
   const lang = svc.household?.settings.language ?? 'en';
   const members = svc.visibleMembers();
   const isAdmin = svc.me?.role === 'admin';
-  const tabs = useMemo(() => [{ id: 'family', label: `👪 ${t('family', lang)}` }, ...members.map((m) => ({ id: m.id, label: m.name }))], [members.map((m) => m.id + m.name).join(), lang]);
+  const tabs = useMemo(
+    () => [{ id: 'family', label: `👪 ${t('family', lang)}` }, { id: 'stocks', label: '📈 Stocks' }, ...members.map((m) => ({ id: m.id, label: m.name }))],
+    [members.map((m) => m.id + m.name).join(), lang],
+  );
   const [tab, setTab] = useState(isAdmin || members.length > 1 ? 'family' : svc.me!.id);
   useEffect(() => onGoHome(() => setTab(isAdmin || members.length > 1 ? 'family' : svc.me!.id)), [isAdmin, members.length]);
   const idx = Math.max(0, tabs.findIndex((x) => x.id === tab));
@@ -77,7 +82,7 @@ export default function Home() {
       </View>
       <ScrollView {...pan.panHandlers} keyboardShouldPersistTaps="handled">
         <View style={{ padding: 16, gap: 14, paddingBottom: 60, maxWidth: wide ? 1280 : 900, width: '100%', alignSelf: 'center' }}>
-          {member ? <MemberTab member={member} /> : <FamilyTab wide={wide} />}
+          {member ? <MemberTab member={member} /> : tab === 'stocks' ? <StocksTab /> : <FamilyTab wide={wide} />}
         </View>
       </ScrollView>
     </View>
@@ -481,5 +486,151 @@ function SampleDataCard() {
         }}
       />
     </Card>
+  );
+}
+
+// Stocks tab: every share the signed-in person may see (from the "Shares held" lines on Stock / Demat accounts),
+// with today's price and the change from yesterday's close. Prices come from the app's /api/quotes (Yahoo Finance,
+// may be delayed); the last good prices are kept on this device and shown with their time when the feed is down.
+function StocksTab() {
+  const { svc } = useVault();
+  const c = useTheme();
+  const go = useGo();
+  const hide = svc.hideValues;
+  const rows = collectHoldings(svc.visibleAssets());
+  const symbols = rows.map((r) => r.ticker);
+  const key = symbols.join(',');
+  const [res, setRes] = useState<QuoteResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async (force = false) => {
+    if (!symbols.length) return;
+    setBusy(true);
+    try {
+      setRes(await getQuotes(symbols, { force }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    setRes(null);
+    load();
+  }, [key]);
+
+  if (!rows.length) {
+    const canAdd = svc.canEditAsset({ owners: [{ memberId: svc.me!.id, percent: 100 }] });
+    return (
+      <Card testID="stocks-empty">
+        <H>📈 Stocks</H>
+        <T>No shares listed yet.</T>
+        <T sub>Open a Stock / Demat account and type the shares in "Shares held", one per line: ticker, quantity (for example RELIANCE.NS, 50 or AAPL, 10). They will show here with today's price.</T>
+        {canAdd ? <Btn icon="➕" label="Add Stock / Demat account" onPress={() => go('/asset/new', { categoryId: 'demat' })} testID="stocks-add" /> : null}
+      </Card>
+    );
+  }
+
+  const base = svc.household?.settings.baseCurrency ?? 'INR';
+  const fx = svc.household?.settings.fxRates ?? {};
+  const toBase = (v: number, cur?: string) => (!cur || cur === base ? v : fx[cur] ? v * fx[cur] : null);
+  let total = 0;
+  let totalChange = 0;
+  let counted = 0;
+  for (const r of rows) {
+    const q = res?.quotes[r.ticker];
+    const ch = dayChange(q);
+    if (!q || !r.quantity) continue;
+    const v = toBase(q.price * r.quantity, q.currency);
+    if (v == null) continue;
+    total += v;
+    totalChange += ch ? toBase(ch.amount * r.quantity, q.currency) ?? 0 : 0;
+    counted++;
+  }
+  const times = Object.values(res?.fetchedAt ?? {}).sort();
+  const latest = times[times.length - 1];
+  const up = (n: number) => (n > 0 ? c.ok : n < 0 ? c.danger : c.sub);
+  const arrow = (n: number) => (n > 0 ? '▲' : n < 0 ? '▼' : '•');
+  const sign = (n: number) => (n > 0 ? '+' : '');
+
+  return (
+    <>
+      <Card testID="stocks-summary">
+        <Row style={{ justifyContent: 'space-between' }}>
+          <H>📈 Stocks</H>
+          <Btn small kind="secondary" icon="🔄" label="Refresh prices" busy={busy} onPress={() => load(true)} testID="stocks-refresh" />
+        </Row>
+        <T sub>{plural(rows.length, 'stock')} across the accounts you can see</T>
+        {counted ? (
+          <>
+            <T size={FONT.big - 6} bold raw testID="stocks-total">
+              {hide ? '•••••' : formatMoney(total, base)}
+            </T>
+            <T raw bold color={up(totalChange)} testID="stocks-total-change">
+              {hide ? '•••••' : `${arrow(totalChange)} ${sign(totalChange)}${formatMoney(totalChange, base)} ${tr("today")}`}
+            </T>
+          </>
+        ) : null}
+        {res?.offline || res?.stale ? (
+          <T sub color={c.warn} testID="stocks-stale">
+            Live prices could not be reached just now. Showing the last prices saved on this device, where there are any.
+          </T>
+        ) : null}
+        <T sub>Prices from Yahoo Finance and may be delayed. Only the ticker symbols are sent to get them.</T>
+        {latest ? (
+          <T sub raw testID="stocks-updated">
+            {trf('Updated {time}', { time: new Date(latest).toLocaleString() })}
+          </T>
+        ) : null}
+      </Card>
+      {rows.map((r) => {
+        const q = res?.quotes[r.ticker];
+        const ch = dayChange(q);
+        const owners = r.memberIds.map((id) => svc.memberName(id)).join(', ');
+        return (
+          <Card key={r.ticker} testID={`stock-${r.ticker}`}>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T bold raw size={FONT.h2 - 2}>
+                  {r.ticker}
+                </T>
+                {q?.name ? (
+                  <T sub raw numberOfLines={1}>
+                    {q.name}
+                  </T>
+                ) : null}
+                <T sub raw>
+                  {hide ? '' : `${r.quantity} ${tr('shares')} · `}
+                  {r.accounts.join(', ')}
+                  {owners ? ` · ${owners}` : ''}
+                </T>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                {q ? (
+                  <>
+                    <T bold raw testID={`stock-price-${r.ticker}`}>
+                      {formatPrice(q.price, q.currency)}
+                    </T>
+                    {ch ? (
+                      <T bold raw color={up(ch.amount)} testID={`stock-change-${r.ticker}`}>
+                        {`${arrow(ch.amount)} ${sign(ch.amount)}${formatPrice(ch.amount, q.currency)} (${sign(ch.percent)}${ch.percent.toFixed(2)}%)`}
+                      </T>
+                    ) : (
+                      <T sub>No change from yesterday available</T>
+                    )}
+                    {!hide && r.quantity ? (
+                      <T sub raw>
+                        {formatPrice(q.price * r.quantity, q.currency)}
+                      </T>
+                    ) : null}
+                  </>
+                ) : (
+                  <T sub color={c.warn} testID={`stock-unavailable-${r.ticker}`}>
+                    {res || !busy ? 'Price unavailable' : 'Getting price…'}
+                  </T>
+                )}
+              </View>
+            </Row>
+          </Card>
+        );
+      })}
+    </>
   );
 }

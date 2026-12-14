@@ -64,6 +64,7 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
       { key: 'clientId', label: 'Client ID', type: 'text', sensitive: true },
       { key: 'dpId', label: 'DP ID', type: 'text', sensitive: true },
       { key: 'loginLink', label: 'Broker login link', type: 'link' },
+      { key: 'holdings', label: 'Shares held (one per line: ticker, quantity)', type: 'multiline', placeholder: 'RELIANCE.NS, 50\nAAPL, 10', hint: 'Use the Yahoo Finance symbol: add .NS for NSE or .BO for BSE (e.g. TCS.NS); US shares as they are (e.g. AAPL). These show on the Stocks tab with today\'s price.' },
     ],
   },
   {

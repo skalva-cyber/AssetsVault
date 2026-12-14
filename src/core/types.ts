@@ -139,6 +139,8 @@ export interface FieldDef {
   required?: boolean;
   sensitive?: boolean; // masked in lists and emails
   placeholder?: string;
+  /** Help line under the field. */
+  hint?: string;
   /** Field whose date drives a reminder */
   reminder?: string;
 }
