@@ -191,8 +191,10 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 ### 15. Desktop app (Windows installer)
 
 - `desktop/`: an Electron wrapper that serves the exported web build from a privileged `app://` scheme (index.html fallback for deep links), single instance, external links open in the browser.
+- The desktop app works the same as the website: build the web export with the same `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` as the live site (from a git-ignored `.env.local`, never committed), so it signs in with the emailed code or Google and opens the same cloud vault as the website and the phone. The shell forwards `app://assetsvault/api/*` to the live site's `/api/*` (family emails, AI help) from the main process, so no cross-site request is needed; emails sent from the app link to the website.
+- Google sign-in in the desktop app: Supabase, Google's sign-in and consent pages load inside the app window (user agent without "Electron", so Google accepts it); the app asks Supabase to return to the live site's address, and the shell catches that redirect (`?code=…`) and loads `app://assetsvault/?code=…` instead, so no extra redirect URL is needed in Supabase.
+- Menu AssetsVault > "Open data saved on this computer (before the cloud)" opens `app://assetsvault/?local=1` (the offline vault this app kept before the move, to back up and then restore into the cloud vault after signing in); "Open cloud vault (sign in)" goes back. A top-level "Open web app" menu button (and the same item under AssetsVault) opens https://assetsvault.vercel.app in the normal browser. The installer is per user only (`SetShellVarContext current`, `%LOCALAPPDATA%\Programs\AssetsVault`, HKCU keys, no admin rights, nothing machine-wide).
 - A Windows setup file built with NSIS (`installer.nsi`, built natively with `makensis`, no Wine needed): welcome, licence, choose folder, install per user (no admin rights), desktop and Start-menu shortcuts, "Open AssetsVault now" on the finish page, an uninstaller listed in Settings > Apps. Publish it as a GitHub Release asset.
-- Note: Google sign-in needs a web origin, so the desktop app uses the emailed code.
 
 ### 16. Supabase
 

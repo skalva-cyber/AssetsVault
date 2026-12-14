@@ -101,7 +101,11 @@ export class SupabaseBackend implements Backend {
    *  Phones: system browser sheet, then the returned code is exchanged for a session. */
   async signInWithGoogle() {
     if (Platform.OS === 'web') {
-      const { error } = await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: globalThis.location?.origin } });
+      // The desktop app (app://assetsvault) returns via the live site's address; its shell catches that
+      // redirect and hands the code back to the app, so no extra redirect URL is needed in Supabase.
+      const origin = globalThis.location?.origin;
+      const redirectTo = globalThis.location?.protocol === 'app:' ? 'https://assetsvault.vercel.app/' : origin;
+      const { error } = await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
       if (error) throw new Error(error.message);
       return null; // the page navigates to Google now
     }
