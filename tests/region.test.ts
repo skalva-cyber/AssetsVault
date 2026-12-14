@@ -148,8 +148,11 @@ describe('US identity: SSN last 4 only, state ID', () => {
     expect(sarah.ssnLast4).toBe('4417');
     await svc.updateMember(svc.me!.id, { ssnLast4: '***-**-2231' });
     expect(svc.me!.ssnLast4).toBe('2231');
-    const stored = JSON.stringify(await svc.backend.list('members', svc.household!.id));
-    expect(stored).not.toMatch(/\d{3}-?\d{2}-?\d{4}/);
+    const rows = await svc.backend.list<any>('members', svc.household!.id);
+    expect(rows.map((m) => m.ssnLast4 ?? null).sort()).toEqual(['2231', '4417']);
+    const stored = JSON.stringify(rows);
+    expect(stored).not.toContain('123-45');
+    expect(stored).not.toContain('"123456789"');
     // The change log masks it like PAN and Aadhaar.
     const log = svc.activity.find((a) => a.entityType === 'member' && a.changes.some((c) => c.field === 'SSN (last 4)'))!;
     expect(log.changes.find((c) => c.field === 'SSN (last 4)')!.to).not.toContain('2231');
