@@ -1,4 +1,5 @@
 // Small, dependency-free helpers that work in Node, browsers and Hermes.
+import { DateOrder, REGIONS, RegionCode, currentProfile, familyRegion } from './region';
 
 let randomSource: (n: number) => Uint8Array = (n) => {
   const out = new Uint8Array(n);
@@ -119,7 +120,8 @@ export function currencySymbol(currency = baseCurrency()): string {
 
 function grouped(v: number, currency: string): string {
   const s = String(v);
-  if (currency !== 'INR') return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  // Lakh/crore grouping only for rupees, and only when the region uses it (an India family, or no region yet).
+  if (currency !== 'INR' || currentProfile().grouping !== 'lakh-crore') return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   if (s.length <= 3) return s;
   // Indian grouping: 12,34,567
   return `${s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${s.slice(-3)}`;
@@ -138,22 +140,33 @@ export function formatMoneyAscii(value: number, currency = baseCurrency()): stri
   return `${neg ? '-' : ''}${prefix}${grouped(Math.round(Math.abs(value)), currency)}`;
 }
 
-/** DD-MM-YYYY */
-export function formatDate(iso?: string | null): string {
+/** A stored date (YYYY-MM-DD) as the region writes it: DD-MM-YYYY (India), MM-DD-YYYY (US) or YYYY-MM-DD (global). */
+export function formatDate(iso?: string | null, order: DateOrder = currentProfile().dateOrder): string {
   if (!iso) return '';
   const d = iso.slice(0, 10).split('-');
   if (d.length !== 3) return iso;
+  if (order === 'MDY') return `${d[1]}-${d[2]}-${d[0]}`;
+  if (order === 'YMD') return `${d[0]}-${d[1]}-${d[2]}`;
   return `${d[2]}-${d[1]}-${d[0]}`;
 }
 
-/** Parses DD-MM-YYYY or YYYY-MM-DD into YYYY-MM-DD; returns undefined when invalid. */
-export function parseDate(input: string): string | undefined {
+/** How a person should type a date in the region in use, e.g. "MM-DD-YYYY". */
+export function dateInputFormat(order: DateOrder = currentProfile().dateOrder): string {
+  return order === 'MDY' ? 'MM-DD-YYYY' : order === 'YMD' ? 'YYYY-MM-DD' : 'DD-MM-YYYY';
+}
+
+/**
+ * Parses a typed date into YYYY-MM-DD; returns undefined when invalid. YYYY-MM-DD is always accepted.
+ * Otherwise day and month follow the region in use: MM-DD-YYYY in the US, DD-MM-YYYY elsewhere.
+ */
+export function parseDate(input: string, order: DateOrder = currentProfile().dateOrder): string | undefined {
   const t = input.trim();
   let y: number, m: number, d: number;
   let mm = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
   if (mm) {
-    d = +mm[1];
-    m = +mm[2];
+    const us = order === 'MDY';
+    d = +(us ? mm[2] : mm[1]);
+    m = +(us ? mm[1] : mm[2]);
     y = +mm[3];
   } else if ((mm = /^(\d{4})-(\d{2})-(\d{2})/.exec(t))) {
     y = +mm[1];
@@ -175,7 +188,7 @@ export function deviceTimeZone(): string {
 }
 
 /**
- * Date and time in the given time zone (default: this device's), as DD-MM-YYYY HH:MM plus the zone's short name,
+ * Date and time in the given time zone (default: this device's), as the region's date (e.g. DD-MM-YYYY) HH:MM plus the zone's short name,
  * e.g. "14-12-2026 15:11 EST". For what a person sees on screen; families live in many countries.
  */
 /** A short, familiar name for the zone at that instant (EST, IST, CET, GST…); "GMT+4" style when no locale has one. */
@@ -195,17 +208,33 @@ export function formatLocalDateTime(iso: string, timeZone: string = deviceTimeZo
   try {
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
     const v = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-    return `${v('day')}-${v('month')}-${v('year')} ${v('hour')}:${v('minute')} ${zoneName(d, timeZone)}`.trim();
+    // Day, month and year in the order of the region in use (DD-MM-YYYY, MM-DD-YYYY or YYYY-MM-DD).
+    return `${formatDate(`${v('year')}-${v('month')}-${v('day')}`)} ${v('hour')}:${v('minute')} ${zoneName(d, timeZone)}`.trim();
   } catch {
     return formatDateTime(iso);
   }
 }
 
-export function formatDateTime(iso: string): string {
-  // IST: used in emails, reports and exports, which are made once for the whole family (see formatLocalDateTime for screens).
-  const t = new Date(new Date(iso).getTime() + IST_OFFSET_MS);
+/**
+ * Date and time for family emails, reports and exports, made once for everyone: in the family region's time zone
+ * (IST for India, New York time for the US, UTC for global families), with the region's date order.
+ */
+export function formatDateTime(iso: string, region: RegionCode = familyRegion()): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(t.getUTCDate())}-${p(t.getUTCMonth() + 1)}-${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} IST`;
+  const prof = REGIONS[region];
+  if (region === 'IN') {
+    const t = new Date(new Date(iso).getTime() + IST_OFFSET_MS);
+    return `${p(t.getUTCDate())}-${p(t.getUTCMonth() + 1)}-${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} IST`;
+  }
+  const at = new Date(iso);
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: prof.timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).formatToParts(at);
+    const v = (k: string) => parts.find((x) => x.type === k)?.value ?? '';
+    const zone = prof.zoneLabel ?? v('timeZoneName');
+    return `${formatDate(`${v('year')}-${v('month')}-${v('day')}`, prof.dateOrder)} ${v('hour')}:${v('minute')} ${zone}`.trim();
+  } catch {
+    return `${formatDate(at.toISOString(), prof.dateOrder)} ${p(at.getUTCHours())}:${p(at.getUTCMinutes())} UTC`;
+  }
 }
 
 /** Masks all but the last 4 characters. */

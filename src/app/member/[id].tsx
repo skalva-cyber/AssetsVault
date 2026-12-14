@@ -5,6 +5,7 @@ import { DocumentList } from '../../components/DocumentList';
 import { Badge, Btn, Card, Chips, DateField, Empty, Field, H, Row, Screen, T, Toggle, useGo } from '../../components/ui';
 import { IDENTITY_RECOMMENDED } from '../../core/categories';
 import { kindLabel } from '../../core/service';
+import { maskSsn, US_STATES } from '../../core/region';
 import { IdentityKind } from '../../core/types';
 import { daysBetween, formatDate, istDateString, mask } from '../../core/util';
 import { confirmAsync } from '../../lib/platform';
@@ -20,14 +21,29 @@ function IdentityCard({ memberId, kind, canEdit }: { memberId: string; kind: Ide
     setEditing(true);
   };
   const days = rec?.expiryDate ? daysBetween(istDateString(svc.now()), rec.expiryDate) : null;
+  // US families: "Driver's license", issuing state (2 letters) and license class; India keeps RTO and LMV/MCWG.
+  const us = svc.region === 'US';
+  const title = kind === 'passport' ? '🛂 Passport' : kind === 'state_id' ? '🪪 State ID' : us ? "🪪 Driver's license" : '🪪 Driving licence';
+  const numberLabel = kind === 'passport' ? 'Passport number' : kind === 'state_id' ? 'State ID number' : us ? 'License number' : 'Licence number';
+  const issuedLabel = kind === 'passport' ? 'Place of issue' : kind === 'state_id' || us ? 'Issuing state (e.g. CA, TX, NJ)' : 'Issuing state / RTO';
   return (
     <Card testID={`identity-${kind}`}>
-      <H>{kind === 'passport' ? '🛂 Passport' : '🪪 Driving licence'}</H>
+      <H>{title}</H>
       {editing ? (
         <>
-          <Field label={kind === 'passport' ? 'Passport number' : 'Licence number'} value={f.number} onChange={(v) => setF({ ...f, number: v })} testID={`${kind}-number`} />
-          <Field label={kind === 'passport' ? 'Place of issue' : 'Issuing state / RTO'} value={f.issuedBy} onChange={(v) => setF({ ...f, issuedBy: v })} testID={`${kind}-issuedBy`} />
-          {kind === 'driving_licence' ? <Field label="Vehicle classes (e.g. LMV, MCWG)" value={f.vehicleClasses} onChange={(v) => setF({ ...f, vehicleClasses: v })} /> : <Field label="File number" value={f.fileNumber} onChange={(v) => setF({ ...f, fileNumber: v })} />}
+          <Field label={numberLabel} value={f.number} onChange={(v) => setF({ ...f, number: v })} testID={`${kind}-number`} />
+          <Field
+            label={issuedLabel}
+            value={f.issuedBy}
+            onChange={(v) => setF({ ...f, issuedBy: kind === 'state_id' ? v.toUpperCase().slice(0, 2) : v })}
+            testID={`${kind}-issuedBy`}
+            hint={kind === 'state_id' && f.issuedBy && !US_STATES.includes(String(f.issuedBy).toUpperCase()) ? 'Use the 2-letter state code, e.g. CA' : undefined}
+          />
+          {kind === 'driving_licence' ? (
+            <Field label={us ? 'License class (e.g. Class C)' : 'Vehicle classes (e.g. LMV, MCWG)'} value={f.vehicleClasses} onChange={(v) => setF({ ...f, vehicleClasses: v })} />
+          ) : kind === 'passport' ? (
+            <Field label="File number" value={f.fileNumber} onChange={(v) => setF({ ...f, fileNumber: v })} />
+          ) : null}
           <DateField label="Issue date" value={f.issueDate} onChange={(v) => setF({ ...f, issueDate: v })} />
           <DateField label="Expiry date" value={f.expiryDate} onChange={(v) => setF({ ...f, expiryDate: v })} testID={`${kind}-expiry`} />
           <Row>
@@ -35,6 +51,7 @@ function IdentityCard({ memberId, kind, canEdit }: { memberId: string; kind: Ide
               label="Save"
               testID={`${kind}-save`}
               onPress={async () => {
+                if (kind === 'state_id' && f.issuedBy && !US_STATES.includes(String(f.issuedBy).toUpperCase())) throw new Error('Use the 2-letter state code, e.g. CA');
                 await svc.saveIdentity(memberId, kind, f);
                 setEditing(false);
                 showToast(`${kindLabel(kind)} saved. Reminders at 6, 3 and 1 month before expiry.`);
@@ -105,11 +122,13 @@ export default function MemberScreen() {
         {m.mobile ? <T>Mobile: {m.mobile}</T> : null}
         {m.pan ? <T>PAN: {mask(m.pan)}</T> : null}
         {m.aadhaar ? <T>Aadhaar: {mask(m.aadhaar)}</T> : null}
+        {m.ssnLast4 ? <T testID="profile-ssn">SSN (last 4 only): {maskSsn(m.ssnLast4)}</T> : null}
         {canEditProfile ? <Btn small kind="secondary" label="Edit profile" onPress={() => go('/member/edit', { id: m.id })} testID="edit-member" /> : null}
       </Card>
       <IdentityCard memberId={m.id} kind="driving_licence" canEdit={canEdit} />
+      {svc.region === 'US' || svc.identitiesFor(m.id).some((i) => i.kind === 'state_id') ? <IdentityCard memberId={m.id} kind="state_id" canEdit={canEdit} /> : null}
       <IdentityCard memberId={m.id} kind="passport" canEdit={canEdit} />
-      <DocumentList parentType="member" parentId={m.id} canEdit={canEdit} title="Profile documents (photo, PAN, Aadhaar)" />
+      <DocumentList parentType="member" parentId={m.id} canEdit={canEdit} title={svc.region === 'US' ? 'Profile documents (photo)' : 'Profile documents (photo, PAN, Aadhaar)'} />
       {m.email ? (
         <Card>
           <H>Email alerts</H>

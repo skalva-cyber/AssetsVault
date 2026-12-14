@@ -118,7 +118,7 @@ export async function handoverData(svc: VaultService, opts: { includeFiles?: boo
       documents: svc.documentsFor('asset', a.id).map((d) => ({ id: d.id, title: d.title, type: d.docType, fileName: d.fileName, mimeType: d.mimeType })),
     };
   });
-  const ids = (scope ? [] : svc.identities.filter((i) => !i.deletedAt)).map((i) => ({ member: svc.memberName(i.memberId), kind: i.kind === 'passport' ? 'Passport' : 'Driving licence', number: i.number, expiry: i.expiryDate ? formatDate(i.expiryDate) : '' }));
+  const ids = (scope ? [] : svc.identities.filter((i) => !i.deletedAt)).map((i) => ({ member: svc.memberName(i.memberId), kind: i.kind === 'passport' ? 'Passport' : i.kind === 'state_id' ? 'State ID' : 'Driving licence', number: i.number, expiry: i.expiryDate ? formatDate(i.expiryDate) : '' }));
   const files: Record<string, string> = {};
   if (opts.includeFiles) for (const a of assets) for (const d of a.documents) files[d.id] = toBase64((await svc.openDocument(d.id)).bytes);
   return {

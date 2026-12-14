@@ -3,8 +3,9 @@ import { Stack } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { AllocationBar, Badge, Bars, Btn, Card, H, HomeBar, Money, onGoHome, plural, Progress, Row, T, TrendChart, useGo, useMoney } from '../components/ui';
-import { seedDemo } from '../core/seed';
+import { seedDemo, seedMillerDemo } from '../core/seed';
 import { kindLabel } from '../core/service';
+import { maskSsn } from '../core/region';
 import { confirmAsync } from '../lib/platform';
 import { Member } from '../core/types';
 import { daysBetween, formatDate, formatMoney, istDateString, mask } from '../core/util';
@@ -159,6 +160,7 @@ function FamilyTab({ wide }: { wide: boolean }) {
           {cons.assetCount} assets · joint assets counted once, split by ownership % · insurance cover {money(cons.insuranceCover)} (not counted)
         </T>
       </Card>
+      {svc.hasMixedCountries() ? <CountryCard /> : null}
       {approvals.length ? (
         <Card onPress={() => go('/settings')}>
           <T bold>⚠️ {approvals.length} delete request(s) waiting for a second admin</T>
@@ -371,6 +373,7 @@ function MemberTab({ member }: { member: Member }) {
               {member.email ? ` · ${member.email}` : ''}
             </T>
             {member.pan ? <T sub>PAN {mask(member.pan)}</T> : null}
+            {member.ssnLast4 ? <T sub testID="member-ssn">SSN {maskSsn(member.ssnLast4)}</T> : null}
           </View>
           <T size={22}>›</T>
         </Row>
@@ -388,13 +391,13 @@ function MemberTab({ member }: { member: Member }) {
         </Card>
       ) : null}
       <Row wrap>
-        {(['driving_licence', 'passport'] as const).map((k) => {
+        {(svc.region === 'US' || ids.some((i) => i.kind === 'state_id') ? (['driving_licence', 'state_id', 'passport'] as const) : (['driving_licence', 'passport'] as const)).map((k) => {
           const rec = ids.find((i) => i.kind === k);
           const days = rec?.expiryDate ? daysBetween(today, rec.expiryDate) : null;
           return (
             <View key={k} style={{ flexGrow: 1, flexBasis: 240 }}>
               <Card onPress={() => go(`/member/${member.id}`)}>
-                <T bold>{k === 'passport' ? '🛂 Passport' : '🪪 Driving licence'}</T>
+                <T bold>{k === 'passport' ? '🛂 Passport' : k === 'state_id' ? '🪪 State ID' : '🪪 Driving licence'}</T>
                 {rec ? (
                   <>
                     <T sub>
@@ -464,13 +467,40 @@ function MemberTab({ member }: { member: Member }) {
   );
 }
 
+/** Families with assets in both the US and India: each country's total in its own currency, tap to see that country's assets. */
+function CountryCard() {
+  const { svc } = useVault();
+  const go = useGo();
+  const rows = svc.countryTotals();
+  const name: Record<string, string> = { US: '🇺🇸 United States', IN: '🇮🇳 India', OTHER: '🌐 Other countries' };
+  return (
+    <Card testID="country-card">
+      <H>By country</H>
+      {rows.map((r) => (
+        <Pressable key={r.country} onPress={() => go('/search', { country: r.country })} testID={`country-${r.country}`} accessibilityRole="button">
+          <Row style={{ justifyContent: 'space-between' }}>
+            <T style={{ flex: 1 }}>{trf('{country} ({n} assets)', { country: tr(name[r.country]), n: String(r.count) })}</T>
+            <T bold raw testID={`country-total-${r.country}`}>{svc.hideValues ? '••••' : formatMoney(r.total, r.currency)}</T>
+          </Row>
+        </Pressable>
+      ))}
+      <T sub>Each country in its own currency, from the currency of each asset. Tap a country to see only its assets.</T>
+    </Card>
+  );
+}
+
 /** Empty vault: offer to fill it with the sample family (spouse, 5 children, assets in every category, documents). */
 function SampleDataCard() {
   const { svc, showToast } = useVault();
+  const us = svc.region === 'US';
   return (
     <Card testID="sample-data-card">
       <H>Want to explore first?</H>
-      <T sub>Load sample data: a spouse and 5 children, assets across the main categories and sample documents. You can delete it all later from each member's tab.</T>
+      {us ? (
+        <T sub>Load the Miller family sample: a spouse and 2 children, a home and mortgage, checking and savings, 401(k), Roth IRA, 529 and term life, with sample documents. Every item is tagged “Sample data”; delete it any time.</T>
+      ) : (
+        <T sub>Load sample data: a spouse and 5 children, assets across the main categories and sample documents. You can delete it all later from each member's tab.</T>
+      )}
       <Btn
         kind="secondary"
         icon="🧪"
@@ -478,7 +508,8 @@ function SampleDataCard() {
         testID="load-sample-data"
         onPress={async () => {
           if (!(await confirmAsync('Load sample data?', 'Adds sample family members, assets and documents to your vault. Change emails go to example addresses only.', 'Load'))) return;
-          await seedDemo(svc);
+          if (us) await seedMillerDemo(svc);
+          else await seedDemo(svc);
           showToast('Sample data loaded');
         }}
       />

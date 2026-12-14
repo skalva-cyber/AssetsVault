@@ -162,7 +162,7 @@ export function AssetForm({ category, initial: editing, defaultOwner, prefill, s
         <Field label="Title *" value={title} onChange={setTitle} testID="asset-title" placeholder="A name you will recognise" />
         {isLoan ? <T sub>Outstanding is calculated automatically: amount lent minus repayments.</T> : <Field label={isDebt ? 'Amount still owed' : 'Current value (estimate)'} value={value} onChange={(v) => setValue(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" testID="asset-value" hint={isDebt ? 'This is subtracted from net worth.' : undefined} />}
         <ValueHint category={category} fields={fields} onUse={(v) => setValue(String(v))} />
-        <Chips label="Currency" options={CURRENCIES.map((x) => ({ id: x, label: x }))} value={currency} onChange={setCurrency} />
+        <Chips label="Currency" options={CURRENCIES.map((x) => ({ id: x, label: x }))} value={currency} onChange={setCurrency} testID="asset-currency" />
       </Card>
       <Card>
         <H>Owner(s)</H>
