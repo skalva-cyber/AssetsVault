@@ -1,4 +1,4 @@
 {
-  "compilerOptions": { "strict": true, "esModuleInterop": true, "target": "es2022", "module": "commonjs", "moduleResolution": "node", "skipLibCheck": true, "types": ["jest", "node"], "lib": ["es2023", "dom"], "ignoreDeprecations": "6.0" },
+  "compilerOptions": { "strict": true, "esModuleInterop": true, "target": "es2022", "module": "commonjs", "moduleResolution": "node", "skipLibCheck": true, "types": ["jest", "node"], "lib": ["es2023", "dom"], "ignoreDeprecations": "6.0", "baseUrl": "..", "paths": { "npm:@supabase/supabase-js@2": ["node_modules/@supabase/supabase-js"] } },
   "include": ["./**/*.ts", "../src/core/**/*.ts"]
 }

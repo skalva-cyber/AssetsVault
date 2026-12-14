@@ -52,7 +52,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 | Supabase backend adapter | `src/backend/supabase.ts` |
 | Screens (Expo Router) | `src/app/` |
 | Database schema + RLS, cron | `supabase/migrations/` |
-| Edge Functions (Resend email, quarterly cron: skips quarters with no additions or deletions) | `supabase/functions/` |
+| Edge Functions (quarterly summary through Brevo or Resend: skips quarters with no additions or deletions) | `supabase/functions/` |
 | Tests | `tests/` (Jest), `supabase/tests/` (RLS on real Postgres), `e2e/` (browser) |
 
 ### Features
@@ -152,8 +152,7 @@ Tap **"Try the demo family"** to load a sample family (Ravi, Lakshmi and their 5
 1. Create a Supabase project. Run `supabase/migrations/*.sql` (SQL editor or `supabase db push`). Enable `pg_cron` and `pg_net`, then set
    `alter database postgres set app.functions_url = 'https://<ref>.functions.supabase.co'; alter database postgres set app.cron_secret = '<random>';`
 2. Auth > Providers > Email: enable "Email OTP" (6-digit code). For "Continue with Google": Auth > Providers > Google, paste a Google Cloud OAuth client ID / secret, and add your web address and `assetsvault://auth` (phones) to the redirect URLs. Without it, the app offers "Continue with Gmail", which verifies the Gmail address with an emailed code.
-3. Family change emails go through this site's `/api/send-email` (same Brevo/Gmail/Resend settings as the sign-in codes), so the `send-email` edge function is optional. Deploy functions: `supabase functions deploy send-email` and `supabase functions deploy quarterly-summary --no-verify-jwt`; set secrets
-   `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` (same value as `app.cron_secret`).
+3. Family change emails go through this site's `/api/send-email` (same Brevo/Gmail/Resend settings as the sign-in codes), so the `send-email` edge function is optional. Quarterly summary email: deploy `supabase/functions/quarterly-summary/index.ts` (one file; CLI `supabase functions deploy quarterly-summary --no-verify-jwt`, or paste it in Dashboard > Edge Functions > Deploy a new function > Via Editor with Verify JWT off), set its secrets `CRON_SECRET` (any long random text), `BREVO_API_KEY` and `BREVO_FROM` (same as in Vercel; `RESEND_API_KEY` + `EMAIL_FROM` also work), then schedule it in Dashboard > Integrations > Cron: `30 3 1 1,4,7,10 *` (09:00 IST on 1 Jan/Apr/Jul/Oct), type Supabase Edge Function, POST `quarterly-summary`, header `x-cron-secret: <CRON_SECRET>`. Quiet quarters send nothing; a quarter already sent (from the app or the function) is never sent twice.
 4. Create `.env` in the app:
    ```
    EXPO_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co

@@ -85,7 +85,7 @@ Every asset also has: title, owners with % (must total 100%, "Split equally" but
 
 ### 7. Quarterly summary
 
-- Runs at 09:00 IST on 1 Jan, 1 Apr, 1 Jul and 1 Oct (pg\_cron `30 3 1 1,4,7,10 *` UTC calling an Edge Function). Skip a household created after that run time.
+- Runs at 09:00 IST on 1 Jan, 1 Apr, 1 Jul and 1 Oct (Supabase Cron `30 3 1 1,4,7,10 *` UTC calling the Edge Function `quarterly-summary` with an `x-cron-secret` header; the function refuses any other call). One self-contained file (pasteable in the Supabase dashboard editor), sends through Brevo (`BREVO_API_KEY` + `BREVO_FROM`, Resend as fallback), counts Loans Taken as minus in net worth, records `lastQuarterlyRun` only after a successful send (or for a quiet quarter), and never sends a quarter twice. Skip a household created after the quarter ended. Logic exported (`runQuarterly`, `handle`) and unit-tested with a fake Supabase client.
 - Lists assets and documents added and deleted last quarter, grouped by member and category, with values and who did it, oldest first. Shows family net worth and the change since last quarter.
 - Send the email ONLY when at least one asset or document was added or deleted in that quarter. A quarter with no additions or deletions is saved in the app as "No changes this quarter" (with the net-worth snapshot) but nobody is emailed.
 - Attach a PDF (`AssetsVault-2026-Q3.pdf`), email it to all members, keep past reports in the app, store a net-worth snapshot. Admins can "Run now" (a manual run does not count as the scheduled run).
