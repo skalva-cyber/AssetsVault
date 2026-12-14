@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Btn, Card, Chips, Field, H, Screen, T } from '../components/ui';
-import { excelTemplate, exportCsv, exportDocumentsZip, exportJsonBackup, exportPdfStatement, exportXlsx, importExcel, importJsonBackup } from '../core/exports';
+import { excelTemplate, exportCsv, exportDocumentsZip, exportEverythingXlsx, exportJsonBackup, exportPdfStatement, exportXlsx, importExcel, importJsonBackup } from '../core/exports';
 import { istDateString, utf8Decode } from '../core/util';
 import { confirmAsync, pickDocuments, saveOrShare } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
@@ -23,6 +23,12 @@ export default function Exports() {
   };
   return (
     <Screen title="Export & import">
+      <Card testID="export-everything-card">
+        <H>📥 Download everything (Excel)</H>
+        <T sub>One Excel file with everything you can see: every asset (all on one sheet and one sheet per category), members, driving licence and passport details, the list of documents, loan repayments, value history, reminders, custom categories, the activity log and the bin. The document files themselves are in the ZIP below.</T>
+        <T sub>{isAdmin ? 'As an admin you get the numbers in full (PAN, Aadhaar, account and ID numbers).' : 'Sensitive numbers are masked.'}</T>
+        <Btn icon="📥" label="Download everything (Excel)" testID="export-everything" onPress={async () => share(exportEverythingXlsx(svc, { full: isAdmin }), `AssetsVault-everything-${stamp}.xlsx`.replace(/[\s/]+/g, '_'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
+      </Card>
       <Card>
         <H>What to export</H>
         <Chips label="Member" options={[{ id: 'all', label: 'Whole family' }, ...svc.visibleMembers().map((m) => ({ id: m.id, label: m.name }))]} value={member} onChange={setMember} testID="export-member" />

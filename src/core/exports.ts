@@ -6,7 +6,7 @@ import { Row } from './backend';
 import { decryptWithPassphrase, encryptWithPassphrase } from './crypto';
 import { PdfWriter } from './pdf';
 import { loanOutstanding, ownerIds, VaultService } from './service';
-import { Asset, CategoryDef } from './types';
+import { Asset, CategoryDef, VaultDocument } from './types';
 import { formatDate, formatDateTime, formatMoneyAscii, fromBase64, mask, parseDate, toBase64, utf8Decode, utf8Encode, uid } from './util';
 
 export interface ExportScope {
@@ -100,6 +100,129 @@ export function exportXlsx(svc: VaultService, scope: ExportScope = {}): Uint8Arr
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(members), 'Members');
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
   return new Uint8Array(out);
+}
+
+/**
+ * "Download everything" as ONE Excel workbook: every item this person can see, on separate sheets.
+ * Admins get full numbers (PAN, Aadhaar, account and ID numbers); everyone else sees them masked, as on screen.
+ * Document files themselves are not inside a spreadsheet: they are listed here, and the ZIP export holds them.
+ */
+export function exportEverythingXlsx(svc: VaultService, opts: { full?: boolean } = {}): Uint8Array {
+  const full = !!opts.full && svc.me?.role === 'admin';
+  const show = (v: unknown, sensitive?: boolean) => (v === undefined || v === null ? '' : sensitive && !full ? mask(String(v)) : String(v));
+  const wb = XLSX.utils.book_new();
+  const used = new Set<string>();
+  const sheet = (title: string, rows: Record<string, unknown>[], empty: string) => {
+    let name = title.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+    while (used.has(name)) name = name.slice(0, 27) + uid().slice(0, 4);
+    used.add(name);
+    // Neutralise spreadsheet formula injection in typed text.
+    const safe = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'string' && /^[=+\-@]/.test(v) && isNaN(Number(v)) ? `'${v}` : v])));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(safe.length ? safe : [{ Note: empty }]), name);
+  };
+  const members = svc.visibleMembers();
+  const memberIds = new Set(members.map((m) => m.id));
+  const assets = svc.visibleAssets();
+  const live = (x: { deletedAt?: string | null }) => !x.deletedAt;
+  const docs = svc.documents.filter((d) => live(d) && svc.canViewDocument(d));
+  const base = svc.household!.settings.baseCurrency;
+  const assetFields = (a: Asset, c: CategoryDef) => {
+    const row: Record<string, unknown> = {};
+    for (const f of c.fields) {
+      const v = a.fields[f.key];
+      row[f.label] = v === undefined ? '' : f.type === 'date' ? formatDate(String(v)) : f.sensitive ? show(v, true) : (v as any);
+    }
+    return row;
+  };
+  const assetBase = (a: Asset) => ({
+    ID: a.id,
+    Title: a.title,
+    Category: svc.category(a.categoryId)?.label ?? a.categoryId,
+    Owners: svc.ownersText(a.owners),
+    Currency: a.currency,
+    'Current value': a.currentValue,
+    [`Value (${base})`]: Math.round(svc.valueInBase(a)),
+    'Owed (debt)': svc.isLiability(a) ? 'Yes' : '',
+    'Acquisition type': a.acquisitionType ?? '',
+    'Acquired from': a.acquiredFrom ?? '',
+    'Acquisition value': a.acquisitionValue ?? '',
+    'Acquisition date': formatDate(a.acquisitionDate),
+    Nominee: a.nominee ?? '',
+    Tags: a.tags.join(', '),
+    Links: a.links.join(' '),
+    Notes: a.notes ?? '',
+    Documents: svc.documentsFor('asset', a.id).length,
+    'Missing documents': svc.missingDocs(a).join(', '),
+    ...(a.categoryId.startsWith('loan_') ? { Outstanding: loanOutstanding(a) } : {}),
+    'Added on': formatDateTime(a.createdAt),
+    'Updated on': formatDateTime(a.updatedAt),
+  });
+
+  sheet('Summary', [
+    { Item: 'Family', Value: svc.household!.name },
+    { Item: 'Downloaded on', Value: formatDateTime(svc.nowIso()) },
+    { Item: 'Downloaded by', Value: svc.me?.name ?? '' },
+    { Item: 'Family currency', Value: base },
+    { Item: `Net worth (${base})`, Value: Math.round(svc.netWorth()) },
+    { Item: 'Members', Value: members.filter(live).length },
+    { Item: 'Assets', Value: assets.length },
+    { Item: 'Documents', Value: docs.length },
+    { Item: 'Numbers', Value: full ? 'Shown in full (admin download)' : 'Masked' },
+    ...svc.categories
+      .map((c) => ({ c, list: assets.filter((a) => a.categoryId === c.id) }))
+      .filter((x) => x.list.length)
+      .map((x) => ({ Item: `${x.c.label} (${x.list.length})`, Value: Math.round(x.list.reduce((t, a) => t + svc.valueInBase(a), 0)) })),
+  ], 'Nothing yet');
+  sheet('All assets', assets.map((a) => ({ ...assetBase(a), ...assetFields(a, svc.category(a.categoryId)!) })), 'No assets yet');
+  for (const c of svc.categories) {
+    const list = assets.filter((a) => a.categoryId === c.id);
+    if (list.length) sheet(c.label, list.map((a) => ({ ...assetBase(a), ...assetFields(a, c) })), '');
+  }
+  sheet('Members', members.filter(live).map((m) => ({
+    Name: m.name,
+    Relation: m.relation,
+    Role: m.role,
+    'Date of birth': formatDate(m.dob),
+    Email: m.email ?? '',
+    Mobile: m.mobile ?? '',
+    PAN: show(m.pan, true),
+    Aadhaar: show(m.aadhaar, true),
+    Guardians: (m.guardianIds ?? []).map((g) => svc.memberName(g)).join(', '),
+    [`Net worth (${base})`]: Math.round(svc.netWorth([m.id])),
+    'View only': m.viewOnly ? 'Yes' : '',
+  })), 'No members');
+  sheet('ID records', svc.identities.filter((i) => live(i) && memberIds.has(i.memberId)).map((i) => ({
+    Member: svc.memberName(i.memberId),
+    Kind: i.kind === 'passport' ? 'Passport' : 'Driving licence',
+    Number: show(i.number, true),
+    'Issued by': i.issuedBy ?? '',
+    'Vehicle classes': i.vehicleClasses ?? '',
+    'File number': i.fileNumber ?? '',
+    'Issue date': formatDate(i.issueDate),
+    'Expiry date': formatDate(i.expiryDate),
+  })), 'No driving licence or passport details yet');
+  const docParent = (d: VaultDocument) =>
+    d.parentType === 'asset' ? svc.asset(d.parentId)?.title ?? '' : d.parentType === 'member' ? svc.memberName(d.parentId) : (() => { const i = svc.identities.find((x) => x.id === d.parentId); return i ? `${svc.memberName(i.memberId)} - ${i.kind === 'passport' ? 'Passport' : 'Driving licence'}` : ''; })();
+  sheet('Documents', docs.map((d) => ({
+    'Attached to': docParent(d),
+    Title: d.title,
+    'Document type': d.docType,
+    'Document number': show(d.docNumber),
+    'Issue date': formatDate(d.issueDate),
+    'Expiry date': formatDate(d.expiryDate),
+    'File name': d.fileName,
+    'Size (KB)': Math.round(d.size / 1024),
+    Uploaded: formatDateTime(d.uploadedAt),
+    'Uploaded by': svc.memberName(d.uploadedBy),
+    Notes: d.notes ?? '',
+  })), 'No documents yet');
+  sheet('Loan repayments', assets.flatMap((a) => (a.repayments ?? []).map((r) => ({ Loan: a.title, Date: formatDate(r.date), Amount: r.amount, Note: r.note ?? '' }))), 'No repayments recorded');
+  sheet('Value history', assets.flatMap((a) => (a.valueHistory ?? []).map((v) => ({ Asset: a.title, Date: formatDate(v.date), Value: v.value }))), 'No value history yet');
+  sheet('Reminders', svc.reminders(3650).map((r) => ({ Date: formatDate(r.date), 'Days left': r.daysLeft, What: r.label, For: r.title, Members: r.memberIds.map((m) => svc.memberName(m)).join(', ') })), 'No reminders');
+  sheet('Custom categories', svc.customCategories.filter(live as any).map((c: any) => ({ Category: c.label, Fields: (c.fields ?? []).map((f: any) => f.label).join(', ') })), 'No custom categories');
+  sheet('Activity log', svc.activityFor().map((e) => ({ When: formatDateTime(e.at), Who: svc.memberName(e.actorId), Action: e.action, What: e.entityType, Title: e.entityTitle, Changes: e.changes.map((c) => `${c.field}: ${c.from} -> ${c.to}`).join('; ') })), 'No activity yet');
+  sheet('Bin (deleted)', svc.bin().map((x: any) => ({ Title: x.title ?? x.name ?? '', Deleted: formatDateTime(x.deletedAt) })), 'The bin is empty');
+  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }
 
 export async function exportPdfStatement(svc: VaultService, scope: ExportScope = {}): Promise<Uint8Array> {

@@ -6,6 +6,7 @@ import { BUILTIN_CATEGORIES } from '../core/categories';
 import { seedDemo } from '../core/seed';
 import { Household } from '../core/types';
 import { FONT, SERIF, useTheme } from '../lib/theme';
+import { cloudConfigured, isDesktop, switchStorage } from '../lib/runtime';
 import { useVault } from '../lib/VaultContext';
 import { Btn, Card, Chips, Field, H, Row, T, TrText } from './ui';
 import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage } from '../lib/i18n';
@@ -135,6 +136,23 @@ export function SignIn() {
             <Field label="Email address" value={email} onChange={setEmail} keyboard="email-address" testID="email-input" placeholder="you@example.com" />
             <Btn testID="send-code" label="Email me a code" onPress={() => sendCode('email')} />
           </Card>
+          {isDesktop() && cloudConfigured() ? (
+            <Card testID="storage-choice">
+              {rt?.storage === 'laptop' ? (
+                <>
+                  <H>💻 Your data stays on this laptop</H>
+                  <T sub>Everything you add is kept on this computer, encrypted. When you want it on the web too, press Upload to web (Settings &gt; Data): it creates your web account and emails you the link.</T>
+                  <Btn kind="ghost" small label="Use my web account instead" onPress={() => switchStorage('web')} testID="use-web-account" />
+                </>
+              ) : (
+                <>
+                  <H>🌐 Using your web account</H>
+                  <T sub>This app is showing the family saved in your web account.</T>
+                  <Btn kind="ghost" small label="Keep data on this laptop instead" onPress={() => switchStorage('laptop')} testID="use-laptop" />
+                </>
+              )}
+            </Card>
+          ) : null}
           <Card>
             <H>Or continue with Google</H>
             {googleReady ? (

@@ -11,6 +11,7 @@ import { daysBetween, formatDate, formatMoney, istDateString, mask } from '../co
 import { t, tr, trf } from '../lib/i18n';
 import { FONT, useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
+import { cloudConfigured } from '../lib/runtime';
 
 export default function Home() {
   const { svc, touch, rt } = useVault();
@@ -52,6 +53,7 @@ export default function Home() {
             <Row style={{ gap: 4, marginRight: 8 }}>
               <HeaderIcon label="🔍" onPress={() => go('/search')} testID="nav-search" />
               {rt?.mode === 'local' ? <HeaderIcon label="📬" accessibilityLabel="Sample emails" onPress={() => go('/mailbox')} testID="nav-mailbox" /> : null}
+              {rt?.mode === 'local' && cloudConfigured() && svc.me?.role === 'admin' ? <HeaderIcon label="☁️" accessibilityLabel="Upload to web" onPress={() => go('/settings', { tab: 'data' })} testID="nav-upload" /> : null}
               <HeaderIcon label="⚙️" onPress={() => go('/settings')} testID="nav-settings" />
             </Row>
           ),
