@@ -429,7 +429,9 @@ function findAccountHints(text: string) {
   const acct =
     /(?:a\/c|acct|account)\s*(?:no\.?|number|#)?\s*[:\-]?\s*(?:ending(?: with)?|ending in)?\s*[xX*•.]*\s*(\d[\d -]{2,20}\d)/i.exec(text) ||
     /(?:ending(?: with| in)?)\s*[xX*]*\s*(\d{4})\b/i.exec(text) ||
-    /[xX*]{2,}\s*(\d{4})\b/.exec(text);
+    /[xX*]{2,}\s*(\d{4})\b/.exec(text) ||
+    // US style "360 Performance Savings...7781"
+    /[A-Za-z)](?:\.{3}|…)\s*(\d{4})\b/.exec(text);
   if (acct) out.last4 = acct[1].replace(/\D/g, '').slice(-4);
   const client = /(?:client\s*(?:id|code)|ucc|trading\s*(?:id|code))\s*[:\-]?\s*([A-Z0-9]{4,12})\b/i.exec(text);
   if (client) out.clientId = client[1].toUpperCase();
@@ -445,6 +447,8 @@ function findUsBrokerAccount(text: string): string | undefined {
 }
 
 function findAsOf(text: string, order: 'DMY' | 'MDY' = 'DMY'): string | undefined {
+  // "November 1-30, 2026" (one month, US style): read it as its last day.
+  text = text.replace(/\b([A-Za-z]{3,9})\.? (\d{1,2}) ?[-–] ?(\d{1,2}),? (\d{4})\b/g, '$1 $2, $4 to $1 $3, $4');
   const lower = text.toLowerCase();
   for (const label of ['closing balance as on', 'balance as on', 'balance as of', 'as on', 'as of', 'statement date', 'statement period', 'period', 'through', 'to date', ' to ']) {
     let idx = lower.lastIndexOf(label);
@@ -463,7 +467,7 @@ function findAsOf(text: string, order: 'DMY' | 'MDY' = 'DMY'): string | undefine
 
 const STATEMENT_WORDS = /statement|e-?stmt|holding|portfolio|closing balance|balance as on|consolidated account|\bcas\b|avl bal|available balance/i;
 // A transaction alert or OTP mentions a balance too, but it isn't a statement.
-const ALERT_WORDS = /\botp\b|one[- ]time password|transaction alert|\btxn\b|has been (debited|credited)|\b(debited|credited) (from|to|with|by)\b|\bupi\b|\bneft\b|\bimps\b/i;
+const ALERT_WORDS = /\bzelle\b|\byou (?:sent|received)\b|\bdirect deposit\b|\bdebit card\b|\bcard ending\b|\botp\b|one[- ]time password|transaction alert|\btxn\b|has been (debited|credited)|\b(debited|credited) (from|to|with|by)\b|\bupi\b|\bneft\b|\bimps\b/i;
 const STRONG_STATEMENT = /statement|e-?stmt|holdings?\b|portfolio|consolidated account|\bcas\b/i;
 
 /** The email's text plus the text of its PDF / text attachments (what an AI reader is given). */

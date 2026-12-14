@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Btn, Card, Chips, Field, H, Row, Screen, T, Toggle, useGo } from '../components/ui';
-import { CURRENCIES, currencySymbol, formatLocalDateTime, formatMoney } from '../core/util';
+import { CURRENCIES, currencySymbol, formatDate, formatLocalDateTime, formatMoney } from '../core/util';
+import { currentProfile, REGION_CODES, REGIONS, RegionCode, regionOverride } from '../core/region';
+import { saveRegionOverride } from '../lib/region';
 import { aiEngine, aiEngineLabel, aiHelpOn, setAiHelp } from '../lib/ai';
 import type { AiEngine } from '../core/aiFill';
 import { LANGUAGES, t } from '../lib/i18n';
@@ -10,7 +12,7 @@ import { useVault } from '../lib/VaultContext';
 import { SecuritySettings } from '../components/Security';
 import { WebUpload } from '../components/WebUpload';
 import { fetchLiveRates, RATE_SOURCE_NAME } from '../core/rates';
-import { tr } from '../lib/i18n';
+import { tr, trf } from '../lib/i18n';
 import { useLocalSearchParams } from 'expo-router';
 
 export default function Settings() {
@@ -93,7 +95,7 @@ export default function Settings() {
         <Chips label={t('language')} options={LANGUAGES} value={s.language} onChange={(v) => svc.setLocalPreference({ language: v as any })} testID="language" />
         <Toggle label="Simple mode: bigger text and buttons, fewer choices" value={!!s.simple} onChange={(v) => svc.setLocalPreference({ simple: v })} testID="simple-mode" />
         <AiHelp />
-        <T sub>Dates are shown as DD-MM-YYYY. Amounts are shown in the family currency, e.g. {formatMoney(1234567)}.</T>
+        <DeviceRegion />
       </Card>
       ) : null}
       {isAdmin && tab === 'household' ? (
@@ -110,6 +112,7 @@ export default function Settings() {
             onChange={(v) => svc.setBackupEvery(Number(v))}
             testID="backup-every"
           />
+          <FamilyRegion />
           <Chips
             label={t('currency')}
             options={CURRENCIES.map((x) => ({ id: x, label: `${currencySymbol(x)} ${x}`.replace(/^(\S+) \1$/, '$1') }))}
@@ -254,6 +257,54 @@ function AiHelp() {
       />
       <T sub testID="ai-engine">{engine ? aiEngineLabel(engine) : '…'}</T>
       <T sub>If the app owner has added an AI key on the server (Claude by Anthropic, or GitHub Models), the text is sent there to be understood and is not stored. Otherwise a small AI model (Microsoft's MiniLM) runs in your browser, about 25 MB, downloaded once. Built-in rules always check the AI's answer, and the AI never updates a balance without your OK.</T>
+    </>
+  );
+}
+
+/** Settings > You: how dates and numbers look on THIS device (follows the family unless changed here). */
+function DeviceRegion() {
+  const { svc, showToast } = useVault();
+  const [over, setOver] = useState<RegionCode | 'family'>(regionOverride() ?? 'family');
+  const fam = REGIONS[svc.region];
+  const prof = currentProfile();
+  return (
+    <>
+      <Chips
+        label="Dates and numbers on this device"
+        options={[{ id: 'family', label: trf('Same as family ({region})', { region: `${fam.flag} ${tr(fam.label)}` }) }, ...REGION_CODES.map((r) => ({ id: r, label: `${REGIONS[r].flag} ${REGIONS[r].label}` }))]}
+        value={over}
+        testID="device-region"
+        onChange={async (v) => {
+          setOver(v as any);
+          await saveRegionOverride(v === 'family' ? undefined : (v as RegionCode));
+          svc.changed();
+          showToast(v === 'family' ? 'This device follows the family region' : trf('This device shows dates as {format}', { format: REGIONS[v as RegionCode].dateFormat }));
+        }}
+      />
+      <T sub testID="region-sample">{trf('Dates are shown as {format}, e.g. {date}. Amounts are shown in the family currency, e.g. {amount}.', { format: prof.dateFormat, date: formatDate('2026-12-31'), amount: formatMoney(1234567) })}</T>
+    </>
+  );
+}
+
+/** Settings > Household (admins): the family's region. Moves the family currency to the region's currency too. */
+function FamilyRegion() {
+  const { svc, showToast } = useVault();
+  const [keep, setKeep] = useState(false);
+  return (
+    <>
+      <Chips
+        label="Family region"
+        options={REGION_CODES.map((r) => ({ id: r, label: `${REGIONS[r].flag} ${REGIONS[r].label}` }))}
+        value={svc.region}
+        testID="family-region"
+        onChange={async (v) => {
+          await svc.setRegion(v as RegionCode, { keepCurrency: keep });
+          const p = REGIONS[v as RegionCode];
+          showToast(trf('Region is now {region}: dates as {format}, family currency {currency}', { region: tr(p.label), format: p.dateFormat, currency: svc.household!.settings.baseCurrency }));
+        }}
+      />
+      <Toggle label="Keep the current family currency when the region changes" value={keep} onChange={setKeep} testID="region-keep-currency" />
+      <T sub>Region sets how dates and numbers look for everyone, which ID fields are offered (SSN last 4 and state ID in the US; PAN and Aadhaar in India) and the time zone of family emails. Each member can still change how dates look on their own device.</T>
     </>
   );
 }
