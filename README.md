@@ -191,6 +191,7 @@ Download the latest **AssetsVault-Setup-&lt;version&gt;.exe** from **[Releases >
 - Build it with the live site's public `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` in a git-ignored `.env.local`, so Upload to web can reach the web portal.
 - **Open web app** (menu bar) opens the website in your normal browser.
 - Installs for the current Windows user only: no admin rights, nothing changed for other users.
+- **Mac (unsigned):** a Universal `.dmg` (Apple Silicon + Intel) is built by GitHub Actions (`.github/workflows/mac-dmg.yml`, on a `macos-15-intel` runner; download it from the run's artifacts or a Release). It is ad-hoc signed but not notarized, so macOS warns the first time: open it from **System Settings > Privacy & Security > Open Anyway** ([steps](docs/mac-release-notes.md)).
 - Build it yourself on Windows, macOS or Linux (needs Node and NSIS's `makensis`): `cd desktop && npm install && ./build-installer.sh`. A Mac `.dmg` or Linux AppImage: `npm run dist:mac` / `npm run dist:linux`.
 
 ## Publish on the web (GitHub + Vercel)

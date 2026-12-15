@@ -10,7 +10,7 @@
     "copy-web": "node copy-web.js",
     "start": "npm run copy-web && electron .",
     "dist:win": "npm run copy-web && electron-builder --win dir --x64 && makensis -V2 installer.nsi",
-    "dist:mac": "npm run copy-web && electron-builder --mac dmg",
+    "dist:mac": "npm run copy-web && electron-builder --mac dmg --universal",
     "dist:linux": "npm run copy-web && electron-builder --linux AppImage",
     "dist:win-electron-builder": "npm run copy-web && electron-builder --win nsis --x64"
   },
@@ -45,9 +45,23 @@
       "license": "LICENSE.txt"
     },
     "mac": {
-      "target": "dmg",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
       "icon": "icon.png",
-      "category": "public.app-category.finance"
+      "category": "public.app-category.finance",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "identity": "-",
+      "notarize": false,
+      "artifactName": "AssetsVault-${version}-mac-universal.${ext}"
     },
     "linux": {
       "target": "AppImage",
