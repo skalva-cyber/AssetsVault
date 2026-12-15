@@ -36,6 +36,15 @@ Who it is for: a whole family or one individual; people spread across countries 
 - With no `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` set, the app runs in offline demo mode. Data is persisted on the device (localStorage + IndexedDB on web, AsyncStorage + files on phones). Every email goes to an in-app "Sample emails" screen (📬) instead of being sent.
 - Libraries: @noble/ciphers (AES-256-GCM), @noble/hashes (PBKDF2-SHA256, SHA-256), pdf-lib, jszip, xlsx, expo-file-system, expo-secure-store, expo-image-picker, expo-document-picker, expo-sharing, expo-screen-capture, expo-web-browser, expo-linking. Keep the start-up bundle small: the Export & import screen loads `src/core/exports.ts` (with xlsx and jszip, about 0.5 MB) with `import()` only when one of its buttons is pressed.
 
+### 2b. Runtime Performance & Zero-Freeze Architecture (Dec 15, 2026)
+
+- **Hardware-Accelerated Web Crypto:** Use native `crypto.subtle` (`AES-GCM`, `PBKDF2`) on web and Electron (10x+ faster than pure-JS ciphers), falling back to `@noble/ciphers` only in environments without `crypto.subtle` (such as Jest Node tests).
+- **Off-Thread Worker (`src/workers/vaultWorker.ts`):** Run file encryption/decryption (up to 25 MB), ZIP creation, `Tesseract.js` OCR, and PDF text extraction in a Web Worker using `Transferable` `ArrayBuffer`s so the UI never drops frames.
+- **Standardize PDF Text Extraction on `pdfjs-dist`:** Use `pdf.js` (`pdfjs-dist`) inside `vaultWorker.ts` for both the Statement Agent and "Read the dates and number for me" so compressed Identity-H / `ToUnicode` CMap bank statements parse reliably without custom stream hacks.
+- **Instant Stale-While-Revalidate Boot & Delta Sync:** Persist an encrypted household metadata snapshot in `IndexedDB` so reloads render the Family tab in <100 ms, then delta-sync rows changed since `lastSyncAt`. Paginate `activity` and `emails` (50 rows per page) and never fetch document blobs until opened or exported.
+- **Cache AI & OCR Models:** Cache `Xenova/all-MiniLM-L6-v2` ONNX files and Tesseract `.traineddata` in `CacheStorage` via the Service Worker and Electron `app://` protocol after first fetch.
+- **Memoized Aggregations & Production Strip:** Memoize 12-month net worth history, country totals, and FX conversions by `${assetsVersion}:${fxRatesVersion}:${baseCurrency}`. Strip `console.log` in production `metro.config.js`.
+
 ### 3. Members, roles and tabs
 
 - A household has members with name, relation (Husband, Wife, Son, Daughter, Father…), role, date of birth, email, mobile, and PAN / Aadhaar (stored, always masked on screen).
@@ -189,6 +198,48 @@ Palette: cream background #F8F3EB, card #FFFDF8, deep green #164A32 (primary), g
 - Statement agent, US: Chase, Bank of America, Wells Fargo, Citibank, Capital One (banks) and Fidelity, Vanguard, Charles Schwab (brokerage and retirement accounts in "Stock / Demat Accounts"), each covered by a sample-statement test (`tests/us-statements.test.ts`); not yet checked against real statements, so claim no more. Dollar amounts, "Ending balance", "Ending Account Value", "Total account value", "Ending Value", month-first dates, "November 1-30, 2026", "Savings...7781", broker account numbers such as Z12-345678. "Statement is ready, sign in to view" notices and Zelle / card alerts are not applied.
 - Families with assets in more than one country (country from each asset's currency: USD = US, INR = India): the Family tab shows a "By country" card (each country's total in its own currency); tapping a country opens Search filtered to it, with Country chips (All / United States / India / Other).
 - U.S. privacy wording is a DRAFT for a lawyer to check (`docs/us-privacy-draft.md`); do not state CCPA / CPRA or other state-law compliance on the live privacy page until it is confirmed.
+
+### 12d. Everyday Engagement & Instant Post-Activity Updates (Dec 15, 2026)
+
+- **Life-Event Quick-Action Strip (top of Family tab):** Horizontal pill bar with 5 one-tap event launchers:
+  1. `💰 Paid EMI / Loan update` (opens active Loans Taken with inline balance input)
+  2. `🪙 Bought Gold / Valuables` (opens Jewelry/Diamonds pre-filled with today's live spot rate)
+  3. `🏦 New FD / CD / Account` (opens Bank Accounts / Brokerage)
+  4. `📄 Renewed Policy / ID` (opens expiring insurance, registration/PUC, passport, or license)
+  5. `📸 Snap Receipt / Deed` (opens document camera/picker directly into AI auto-fill)
+- **5-Minute Monthly Refresh Wizard (`/refresh`):** Offered on the Family tab when 2 or more bank accounts, cash balances, or loans are >30 days old. Steps card-by-card through stale items with a single new-balance field and "Update & Next", sending one grouped family email upon completion.
+- **Post-Save Related-Asset Prompts:** After saving a House/Apartment, show a 1-tap chip to link a Mortgage or Homeowners Insurance; after saving Jewelry, offer to link it to a Bank Locker.
+- **Family Readiness Ring (0–100%):** Interactive 4-segment progress ring on the Family tab (*Assets Logged*, *Proof Documents Attached*, *IDs Valid*, *Nominee Ready*) where tapping any incomplete segment navigates straight to the missing item, paired with a `"Last updated by <name> · <relative time>"` activity pulse.
+- **Actionable Deep-Link Reminders:** Reminder and digest emails link directly to `assetsvault://asset/<id>?refresh=1` (and web `/asset/<id>?refresh=1`), opening the asset with the balance/renewal input focused.
+
+### 12e. Smart Event Nudges & Inbound Statement Forwarding (Addendum)
+
+1. **FD / CD & Policy Maturity-Day Action Prompts (`src/core/reminders.ts`, `src/app/asset/[id].tsx`):**
+   - On the exact maturity date of any Bank FD/RD, Certificate of Deposit (CD), or Insurance Policy, generate an actionable reminder and email notification with a direct deep link (`assetsvault://asset/<id>?action=maturity` and web `/asset/<id>?action=maturity`).
+   - Opening `?action=maturity` displays a highlighted **"Maturity Action"** card at the top of the asset screen with three one-tap choices:
+     - **Renewed:** Prompts only for the new maturity date and updated principal/value, logs the renewal in value history, and clears the maturity alert.
+     - **Moved to another account:** Opens the target bank/investment selector to transfer the matured value into an existing or new asset while archiving/zeroing the matured instrument.
+     - **Closed / Redeemed:** Sets current value to `0`, records the redemption date in notes/history, and marks the item settled.
+
+2. **Precious Metal Rate-Spike Nudges (`src/core/rates.ts`, `src/app/(tabs)/family.tsx`):**
+   - Compare the latest fetched spot prices (Gold 24K/22K, Silver, Platinum) against the household's last saved rates in `settings.metalRates`.
+   - Whenever Gold or Silver moves by **> 2%** in either direction since the last saved rate—and the household owns at least one Jewelry, Diamond, or Bullion/Antique item priced by weight—show a dismissible banner on the Family tab:
+     - Example: `"22K gold moved +2.4% since your last update — your family's jewellery is worth ~₹1,18,000 ($1,420) more today. Tap to review & lock in."`
+   - Tapping the banner opens the one-tap **"Re-value Jewellery at Today's Rate"** preview modal (showing old vs. new total before applying), which updates all weight-based items in one step and sends a single grouped family email.
+
+3. **Inbound Forwarding Email Pipeline (`api/inbound-email.ts`, `src/core/statementAgent.ts`):**
+   - Add a Vercel Serverless webhook endpoint `api/inbound-email.ts` (POST, verified via webhook signature secret `INBOUND_EMAIL_SECRET`, never cached by the Service Worker) designed for inbound mail parsing (Brevo / Postmark / Resend inbound webhook) on `vault.getassetsvault.com`.
+   - Each household gets an optional, toggleable forwarding alias stored on `households.inboundAlias` (e.g., `<household-slug>-<4-char-token>@vault.getassetsvault.com`, admins can regenerate the token anytime).
+   - **Processing rules:**
+     - Match the recipient alias to the household; reject unknown aliases with `404` and enforce a rate limit of 30 inbound emails per household per hour.
+     - Verify the sender's email belongs to an active adult/admin member of that household (reject unverified external senders so strangers cannot inject fake statements).
+     - Extract the email body and any PDF attachments, pass them through the Statement Agent parser (`parseStatement()`), mask sensitive account numbers to the last 4 digits, and insert the result into the household's Statement Agent **"Needs you"** queue (`status: 'pending_review'`)—**never auto-applying** balances from forwarded emails without admin confirmation.
+   - **UI & Readiness:** In `Settings > Household` and on the Statement Agent screen, display the household's forwarding address with a **Copy** button when `EXPO_PUBLIC_INBOUND_DOMAIN` is configured; otherwise show a `"Connect mail domain to enable forwarding"` badge.
+
+4. **Tests (`tests/nudges-inbound.test.ts`):**
+   - Unit test `?action=maturity` renewal, transfer, and closure state transitions.
+   - Unit test the `> 2%` gold rate-spike threshold (triggers at `+2.1%`, stays hidden at `+1.5%`, triggers only when weight-based jewelry exists).
+   - Unit test `api/inbound-email.ts` (validates webhook secret, rejects non-member senders, parses a forwarded Chase/HDFC statement into `"Needs you"` with `autoApplied: false`, and masks account numbers).
 
 ### 13. Exports and imports
 
