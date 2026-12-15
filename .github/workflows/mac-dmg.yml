@@ -21,7 +21,9 @@ permissions:
 
 jobs:
   dmg:
-    runs-on: macos-latest
+    # macos-latest (Apple Silicon) jobs were never picked up for lack of capacity (Dec 2026); the Intel image
+    # builds the same Universal .dmg (both Apple Silicon and Intel code are packed in).
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
