@@ -154,20 +154,29 @@ else {
       if (url.pathname.startsWith('/__sb/')) return forwardSupabase(req, url);
       return net.fetch(pathToFileURL(fileFor(url.pathname)).toString());
     });
+    const isMac = process.platform === 'darwin';
+    const vaultItems = [
+      { label: 'Upload to web…', click: () => openIn(`${HOME}settings?tab=data&upload=1`) },
+      { type: 'separator' },
+      { label: 'Keep data on this laptop', click: () => openIn(`${HOME}?storage=laptop`) },
+      { label: 'Use my web account instead', click: () => openIn(`${HOME}?storage=web`) },
+      { label: 'Open the web app in your browser', click: () => shell.openExternal(`${SITE}/`) },
+      { type: 'separator' },
+      { role: 'reload' }, { role: 'togglefullscreen' },
+      // On a Mac, Quit lives in the app menu (Cmd+Q); elsewhere it ends this menu.
+      ...(isMac ? [] : [{ type: 'separator' }, { role: 'quit' }]),
+    ];
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { label: 'AssetsVault', submenu: [
-        { label: 'Upload to web…', click: () => openIn(`${HOME}settings?tab=data&upload=1`) },
-        { type: 'separator' },
-        { label: 'Keep data on this laptop', click: () => openIn(`${HOME}?storage=laptop`) },
-        { label: 'Use my web account instead', click: () => openIn(`${HOME}?storage=web`) },
-        { label: 'Open the web app in your browser', click: () => shell.openExternal(`${SITE}/`) },
-        { type: 'separator' },
-        { role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'quit' },
-      ] },
-      // One click to the web portal in the normal browser.
-      { label: 'Open web app', click: () => shell.openExternal(`${SITE}/`) },
+      // macOS: the first menu is always the app menu: About AssetsVault, Hide (Cmd+H), Hide Others, Quit (Cmd+Q).
+      ...(isMac ? [{ role: 'appMenu' }] : []),
+      { label: isMac ? 'Vault' : 'AssetsVault', submenu: vaultItems },
+      // One click to the web portal in the normal browser. A Mac menu bar item needs a submenu to be clickable.
+      isMac
+        ? { label: 'Web', submenu: [{ label: 'Open web app', click: () => shell.openExternal(`${SITE}/`) }] }
+        : { label: 'Open web app', click: () => shell.openExternal(`${SITE}/`) },
       { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
       { label: 'View', submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] },
+      ...(isMac ? [{ role: 'windowMenu' }] : []),
     ]));
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
