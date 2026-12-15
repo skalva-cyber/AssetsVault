@@ -71,7 +71,7 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
     fields: [
       { key: 'bank', label: 'Bank', type: 'text', required: true },
       { key: 'branch', label: 'Branch', type: 'text' },
-      { key: 'accountType', label: 'Account type', type: 'dropdown', options: ['Savings', 'Current', 'NRE', 'NRO', 'Salary', 'Joint'] },
+      { key: 'accountType', label: 'Account type', type: 'dropdown', options: ['Savings', 'Current', 'Checking', 'NRE', 'NRO', 'Salary', 'Joint'] },
       { key: 'last4', label: 'Account no. (last 4 digits only)', type: 'last4' },
       { key: 'ifsc', label: 'IFSC', type: 'text' },
       { key: 'netBankingLink', label: 'Net banking link', type: 'link' },
@@ -221,12 +221,14 @@ export const INSURANCE_GROUP = 'insurance';
 export const IDENTITY_DOC_TYPES: Record<string, string[]> = {
   driving_licence: ['Driving licence front', 'Driving licence back', 'Other'],
   passport: ['Passport first page', 'Passport last page', 'Other'],
+  state_id: ['State ID front', 'State ID back', 'Other'],
   member: ['Photo', 'PAN card', 'Aadhaar card', 'Other'],
 };
 
 export const IDENTITY_RECOMMENDED: Record<string, string[]> = {
   driving_licence: ['Driving licence front', 'Driving licence back'],
   passport: ['Passport first page', 'Passport last page'],
+  state_id: ['State ID front', 'State ID back'],
 };
 
 export function allCategories(custom: CategoryDef[]): CategoryDef[] {

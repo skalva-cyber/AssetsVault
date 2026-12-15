@@ -13,6 +13,7 @@ import { VaultService } from '../core/service';
 import { fromBase64, setRandomSource, toBase64 } from '../core/util';
 import { desktopDeviceKey, isWeb, kv, makeBlobStore, resealStorage, secure, setAtRestKey } from './platform';
 import { Lang, LANGUAGES, setDeviceLanguage } from './i18n';
+import { loadRegionOverride } from './region';
 
 setRandomSource((n) => {
   const out = new Uint8Array(n);
@@ -117,6 +118,8 @@ export async function createRuntime(): Promise<Runtime> {
   } catch {
     /* keep English */
   }
+  // This device's own choice of how dates and numbers look (Settings > You), if any.
+  await loadRegionOverride();
   // `?local=1` opens the data this browser saved before the site moved to the cloud, so it can
   // still be backed up and then restored into the cloud vault.
   const storage: Storage = isDesktop() ? await desktopStorage() : 'web';

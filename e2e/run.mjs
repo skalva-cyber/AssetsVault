@@ -39,7 +39,8 @@ const money = (s) => Number(String(s).replace(/[^0-9-]/g, ''));
 const id = (x) => page.getByTestId(x);
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, acceptDownloads: true });
+// An Indian family's phone (the demo family is Indian); the US region checks below use a US phone.
+const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, acceptDownloads: true, timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
 // No real AI in the tests: the AI server says "not set up" and the on-device model's library can't load,
 // so the built-in rules are what's tested, except in the AI check below, which uses a stand-in AI server.
 let aiServer = null;
@@ -725,6 +726,127 @@ await check('Extra lock: a locked document opens only after the family passphras
   const txt = await id('doc-text').innerText({ timeout: 15000 });
   assert(txt.includes('LAST WILL locked copy'), 'locked document text mismatch');
   await id('doc-locked-badge').waitFor();
+});
+
+// ---------------------------------------------------------------- United States region (a second phone, in Chicago)
+const usCtx = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: 'America/Chicago', locale: 'en-US' });
+await usCtx.route('**/api/ai', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: false, provider: null, model: null }) }));
+await usCtx.route('https://cdn.jsdelivr.net/npm/@huggingface/**', (r) => r.abort());
+const indiaPage = page;
+const vis = (loc) => loc.filter({ visible: true }).first();
+const MILLER_TOTAL = 485000 - 268000 + 12480 + 35000 + 214500 + 68200 + 41300 + 24000 + 6500 + 1500;
+await check('US region: a Chicago phone is detected as US and gets the Miller family sample in dollars, MM-DD-YYYY', async () => {
+  page = await usCtx.newPage();
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await page.goto(BASE + '/');
+  await id('demo-button').click({ timeout: 20000 });
+  await id('family-total').waitFor({ timeout: 30000 });
+  const t = await id('family-total').innerText();
+  assert(t.includes('$') && money(t) === MILLER_TOTAL, `US total ${t}`);
+  for (const n of ['MikeMiller', 'SarahMiller', 'EmmaMiller', 'JakeMiller']) assert((await id(`tab-${n}`).count()) === 1, `tab ${n} missing`);
+  await id('tab-MikeMiller').click();
+  await id('identity-state_id').count();
+  await nav('/settings');
+  const sample = await id('region-sample').innerText();
+  assert(sample.includes('MM-DD-YYYY') && sample.includes('12-31-2026') && sample.includes('$1,234,567'), `region sample: ${sample}`);
+  await nav('/search');
+  await id('search-input').fill('401(k)');
+  await page.getByText('401(k) – Fidelity').first().waitFor();
+});
+
+await check('US region: SSN accepts only the last 4 digits (a full SSN is refused)', async () => {
+  await home();
+  await id('tab-SarahMiller').click();
+  await id('member-ssn').waitFor();
+  assert((await id('member-ssn').innerText()).includes('•••-••-4417'), 'Sarah SSN last 4 not shown masked');
+  await id('member-card').click();
+  await id('edit-member').click();
+  await id('member-ssn-last4').fill('123-45-6789');
+  await page.getByText('never stores a full Social Security number', { exact: false }).first().waitFor();
+  await id('save-member').click();
+  await page.waitForTimeout(500);
+  await id('member-ssn-last4').waitFor(); // still on the form: not saved
+  await id('member-ssn-last4').fill('9876');
+  await id('save-member').click();
+  await id('profile-ssn').waitFor();
+  assert((await id('profile-ssn').innerText()).includes('•••-••-9876'), 'new SSN last 4 not saved');
+  const all = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+  assert(!/123-?45-?6789/.test(all), 'a full SSN reached storage');
+});
+
+await check('US family with India assets: "By country" totals in $ and ₹, and a country filter', async () => {
+  await nav('/asset/new');
+  await id('cat-cash').click();
+  await id('asset-title').fill('NRE savings in India');
+  await id('asset-value').fill('500000');
+  await id('asset-currency-INR').click();
+  await id('field-location').fill('NRE account, Hyderabad');
+  await id('save-asset').click();
+  await id('asset-heading').waitFor();
+  await home();
+  await id('country-card').waitFor();
+  const us = await id('country-total-US').innerText();
+  const inr = await id('country-total-IN').innerText();
+  assert(us.includes('$') && money(us) === MILLER_TOTAL, `US total ${us}`);
+  assert(inr === '₹500,000', `India total ${inr}`);
+  await id('country-IN').click();
+  await page.getByText('NRE savings in India').first().waitFor();
+  assert((await page.getByText('Chase Total Checking').count()) === 0, 'US asset shown under India filter');
+  await id('search-country-US').click();
+  await page.getByText('Chase Total Checking').first().waitFor();
+});
+
+await check('Region switch: admin moves the family to India (₹, DD-MM-YYYY); a device can keep US dates', async () => {
+  await nav('/settings');
+  await vis(id('settings-tab-household')).click();
+  await vis(id('family-region-IN')).click();
+  await page.waitForTimeout(400);
+  await home();
+  const t = await id('family-total').innerText();
+  assert(t.startsWith('₹'), `total not in rupees: ${t}`);
+  const expected = (MILLER_TOTAL + 500000 / 84) * 84;
+  assert(Math.abs(money(t) - expected) / expected < 0.001, `rupee total ${t} vs ${expected}`);
+  assert(/₹\d{1,2},\d{2},\d{2},\d{3}/.test(t), `not lakh grouped: ${t}`);
+  await nav('/settings');
+  let sample = await id('region-sample').innerText();
+  assert(sample.includes('DD-MM-YYYY') && sample.includes('31-12-2026'), `India sample: ${sample}`);
+  await id('device-region-US').click();
+  await page.waitForTimeout(300);
+  sample = await id('region-sample').innerText();
+  assert(sample.includes('12-31-2026'), `device override not applied: ${sample}`);
+  await page.reload();
+  await id('region-sample').waitFor({ timeout: 20000 });
+  sample = await id('region-sample').innerText();
+  assert(sample.includes('12-31-2026'), `device override not kept after reload: ${sample}`);
+  await id('device-region-family').click();
+  await page.waitForTimeout(300);
+  assert((await id('region-sample').innerText()).includes('31-12-2026'), 'override not cleared');
+});
+
+await check('New vault: region suggested from the device and changeable before creating', async () => {
+  const p2 = await browser.newPage({ timezoneId: 'America/New_York', locale: 'en-US' });
+  page = p2;
+  await page.goto(BASE + '/');
+  await id('landing-signin').click();
+  await id('email-input').fill('newus@example.com');
+  await id('send-code').click();
+  const code = (await id('dev-code').innerText()).replace(/\D/g, '');
+  await id('code-input').fill(code);
+  await id('verify-code').click();
+  await id('your-name').fill('Pat Lee');
+  await id('new-region-hint').waitFor();
+  assert((await id('new-region-hint').innerText()).includes('Suggested from this device: USD amounts, dates as MM-DD-YYYY'), 'US not suggested');
+  await id('new-region-GLOBAL').click();
+  assert((await id('new-region-hint').innerText()).startsWith('USD amounts, dates as YYYY-MM-DD'), 'manual change not shown');
+  await id('new-region-US').click();
+  await id('create-household').click();
+  await id('family-total').waitFor({ timeout: 30000 });
+  assert((await id('family-total').innerText()).startsWith('$'), 'new US vault not in dollars');
+  await id('sample-data-card').waitFor();
+  await page.getByText('Miller family sample', { exact: false }).first().waitFor();
+  await p2.close();
+  page = indiaPage;
 });
 
 await check('No uncaught page errors', async () => {

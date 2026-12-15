@@ -1,10 +1,10 @@
 // Large, elderly-friendly building blocks (min 52px touch targets, 17px+ text).
-import { t, tr } from '../lib/i18n';
+import { t, tr, trf } from '../lib/i18n';
 import { Stack, useIsFocused, useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleProp, Switch, Text, TextInput, TextProps, TextStyle, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatDate, formatMoney, parseDate } from '../core/util';
+import { dateInputFormat, formatDate, formatMoney, parseDate } from '../core/util';
 import { FONT, SERIF, SIMPLE, useTheme } from '../lib/theme';
 import { setWebConfirm } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
@@ -137,7 +137,7 @@ export function Field({ label, value, onChange, placeholder, multiline, keyboard
   );
 }
 
-/** Date input in DD-MM-YYYY; stores YYYY-MM-DD. */
+/** Date input in the region's order (DD-MM-YYYY, MM-DD-YYYY or YYYY-MM-DD); stores YYYY-MM-DD. */
 export function DateField({ label, value, onChange, testID }: { label: string; value?: string; onChange: (v: string | undefined) => void; testID?: string }) {
   const [text, setText] = React.useState(formatDate(value));
   const [bad, setBad] = React.useState(false);
@@ -147,9 +147,9 @@ export function DateField({ label, value, onChange, testID }: { label: string; v
       label={label}
       value={text}
       testID={testID}
-      placeholder="DD-MM-YYYY"
+      placeholder={dateInputFormat()}
       keyboard="numeric"
-      hint={bad ? 'Use DD-MM-YYYY, e.g. 15-08-2024' : undefined}
+      hint={bad ? trf('Use {format}, e.g. {example}', { format: dateInputFormat(), example: formatDate('2024-08-15') }) : undefined}
       onChange={(v) => {
         setText(v);
         if (!v.trim()) {

@@ -96,6 +96,16 @@ Besides the app source, this repository holds everything produced for the Hackth
 - **Nominee hand-over**: warnings 30 / 14 / 7 / 1 days before, pause while travelling, and a pack per nominee limited to what they should see.
 - Settings in four tabs, activity filters, two-column layout on big screens, collapsible category groups on long member tabs.
 
+## United States, India and Global families (December 14, 2026)
+
+- **Region** (Settings > Household): 🇺🇸 United States (USD, MM-DD-YYYY, $1,250,000), 🇮🇳 India (INR, DD-MM-YYYY, ₹12,50,000, IST) or 🌐 Global (USD, YYYY-MM-DD). Changing it moves the family currency too (values kept) unless you keep the current one. Each member can show dates and numbers their own way on their device (Settings > You).
+- **Suggested at first sign-in** from the device's time zone and language, then the country the site's server sees (`api/geo.ts` returns only a 2-letter country). The person sees the suggestion and can change it before the vault is created. Sign-in and encryption are unchanged.
+- **US IDs**: SSN **last 4 digits only** (a full SSN is refused and never stored), State ID with issuing state and expiry reminders, "Driver's license" wording. India keeps PAN and Aadhaar; NRI families can add both.
+- **Miller family sample** for US vaults (home and mortgage, checking, high-yield savings, 401(k), Roth IRA, 529, term life), every item tagged "Sample data".
+- **Statement agent, US**: Chase, Bank of America, Wells Fargo, Citibank, Capital One, Fidelity, Vanguard and Charles Schwab, each tested on sample statements in common layouts (`tests/us-statements.test.ts`), not yet on real ones.
+- **By country**: families with US and India assets see each country's total in its own currency and can filter Search by country.
+- **U.S. privacy wording** is a draft for legal review (`docs/us-privacy-draft.md`) and is not on the live privacy page.
+
 ## Statement agent
 
 How it works (`src/core/statements.ts`, screen `src/app/statements.tsx`):
@@ -192,9 +202,9 @@ Download the latest **AssetsVault-Setup-&lt;version&gt;.exe** from **[Releases >
 ## Tests
 
 ```bash
-npm test             # 205 Jest tests (incl. tests/upload.test.ts: Upload to web on the in-memory cloud and on the real Supabase rules, laptop encryption, Download everything): acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
+npm test             # 254 Jest tests (incl. tests/region.test.ts and tests/us-statements.test.ts) (incl. tests/upload.test.ts: Upload to web on the in-memory cloud and on the real Supabase rules, laptop encryption, Download everything): acceptance criteria + features (uses pdftotext, unzip, python3-openpyxl to open the exports)
 npm run test:rls     # Row Level Security on a throw-away Postgres 16 with the real migration (21 checks)
-npm run build:web && npm run e2e   # 38 end-to-end checks in Chromium against the real web build (incl. the AI path with a stand-in AI server, a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
+npm run build:web && npm run e2e   # 43 end-to-end checks (incl. a US phone: Miller sample in $, SSN last 4, By country, region switch) in Chromium against the real web build (incl. the AI path with a stand-in AI server, a 360 px phone check, Hindi/Spanish screens, currency, transfers, guided setup, quick add, RC PDF pre-fill, simple mode and the sealed hand-over pack)
 ```
 
 Desktop app (laptop mode, encryption, Upload to web screen, restart, upgrade from unencrypted data): `cd desktop && npm ci && npm run copy-web`, then `xvfb-run -a node e2e/desktop/run.cjs` (13 checks, incl. Upload to web reaching a stand-in web account through the app; a stand-in for Windows DPAPI is used on Linux test machines only).

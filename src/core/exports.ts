@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { LockedError, Row } from './backend';
 import { decryptWithPassphrase, encryptWithPassphrase } from './crypto';
 import { PdfWriter } from './pdf';
-import { loanOutstanding, ownerIds, VaultService } from './service';
+import { kindLabel, loanOutstanding, ownerIds, VaultService } from './service';
 import { Asset, CategoryDef, VaultDocument } from './types';
 import { formatDate, formatDateTime, formatMoneyAscii, fromBase64, mask, parseDate, toBase64, utf8Decode, utf8Encode, uid } from './util';
 
@@ -95,7 +95,12 @@ export function exportXlsx(svc: VaultService, scope: ExportScope = {}): Uint8Arr
     'DL expiry': formatDate(svc.identitiesFor(m.id).find((i) => i.kind === 'driving_licence')?.expiryDate),
     Passport: mask(svc.identitiesFor(m.id).find((i) => i.kind === 'passport')?.number),
     'Passport expiry': formatDate(svc.identitiesFor(m.id).find((i) => i.kind === 'passport')?.expiryDate),
-    'Net worth (INR)': Math.round(svc.netWorth([m.id])),
+    // US families: state ID and SSN last 4 (masked), only when someone has them.
+    ...(svc.identities.some((i) => !i.deletedAt && i.kind === 'state_id')
+      ? { 'State ID': mask(svc.identitiesFor(m.id).find((i) => i.kind === 'state_id')?.number), 'State ID expiry': formatDate(svc.identitiesFor(m.id).find((i) => i.kind === 'state_id')?.expiryDate) }
+      : {}),
+    ...(svc.members.some((x) => x.ssnLast4) ? { 'SSN (last 4)': m.ssnLast4 ? `•••-••-${m.ssnLast4}` : '' } : {}),
+    [`Net worth (${svc.household?.settings.baseCurrency ?? 'INR'})`]: Math.round(svc.netWorth([m.id])),
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(members), 'Members');
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
@@ -288,7 +293,7 @@ export async function exportDocumentsZip(svc: VaultService, scope: ExportScope =
     for (const m of members) {
       for (const d of svc.documentsFor('member', m.id)) await add(`${safe(m.name)}/Profile`, d);
       for (const i of svc.identitiesFor(m.id))
-        for (const d of svc.documentsFor('identity', i.id)) await add(`${safe(m.name)}/Identity/${i.kind === 'passport' ? 'Passport' : 'Driving licence'}`, d);
+        for (const d of svc.documentsFor('identity', i.id)) await add(`${safe(m.name)}/Identity/${kindLabel(i.kind)}`, d);
     }
   }
   zip.file('INDEX.csv', '﻿' + index.join('\r\n'));

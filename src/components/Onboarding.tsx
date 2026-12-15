@@ -3,13 +3,15 @@ import { realCodeEmail } from '../lib/codeMail';
 import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { BUILTIN_CATEGORIES } from '../core/categories';
-import { seedDemo } from '../core/seed';
+import { seedDemo, seedMillerDemo } from '../core/seed';
+import { REGION_CODES, REGIONS, RegionCode } from '../core/region';
+import { detectRegionNow } from '../lib/region';
 import { Household } from '../core/types';
 import { FONT, SERIF, useTheme } from '../lib/theme';
 import { cloudConfigured, isDesktop, switchStorage } from '../lib/runtime';
 import { useVault } from '../lib/VaultContext';
 import { Btn, Card, Chips, Field, H, Row, T, TrText } from './ui';
-import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage } from '../lib/i18n';
+import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage, trf } from '../lib/i18n';
 import { kv } from '../lib/platform';
 import * as IMG from './landingImages';
 import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
@@ -17,6 +19,8 @@ import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
 const RELATIONS = ['Husband', 'Wife', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
 
 export const DEMO = { email: 'ravi@example.com', passphrase: 'demo-family-2026', family: 'Kumar family' };
+/** US visitors get the Miller family sample instead (sample data only). */
+export const US_DEMO = { email: 'mike.miller@example.com', family: 'Miller family (sample)' };
 
 function Shell({ children }: { children: React.ReactNode }) {
   const c = useTheme();
@@ -53,6 +57,16 @@ export function SignIn() {
   const [households, setHouseholds] = useState<Household[]>([]);
   const [pass, setPass] = useState('');
   const [form, setForm] = useState({ family: '', name: '', relation: 'Husband', mobile: '' });
+  // Region of the new vault: suggested from this device (time zone, language) or the site's server, and changeable.
+  const [region, setRegion] = useState<{ code: RegionCode; source: 'timezone' | 'language' | 'country' | 'default' | 'manual' } | null>(null);
+  useEffect(() => {
+    if (step !== 'create' || region) return;
+    let live = true;
+    void detectRegionNow().then((d) => live && setRegion((r) => r ?? { code: d.region, source: d.source }));
+    return () => {
+      live = false;
+    };
+  }, [step]);
   const local = rt?.mode === 'local';
   // Show "Continue with Google" only when Google is switched on in Supabase; otherwise the Gmail code path.
   const [googleOn, setGoogleOn] = useState(false);
@@ -103,11 +117,18 @@ export function SignIn() {
 
   const demo = async () => {
     if (!rt) return;
-    await svc.requestOtp(DEMO.email);
-    const hs = await svc.verifyOtp(DEMO.email, rt.devOtps.get(DEMO.email)!);
+    // First visit on this device: US visitors see the Miller family sample, everyone else the Kumar family.
+    const d = await detectRegionNow();
+    const us = d.region === 'US';
+    const email = us ? US_DEMO.email : DEMO.email;
+    await svc.requestOtp(email);
+    const hs = await svc.verifyOtp(email, rt.devOtps.get(email)!);
     if (hs.length) await svc.openHousehold(hs[0].id, hs[0].autoKey ? {} : { passphrase: DEMO.passphrase });
-    else {
-      await svc.createHousehold({ name: DEMO.family, admin: { name: 'Ravi', relation: 'Husband', role: 'admin', email: DEMO.email, dob: '1976-04-14', mobile: '+91 98480 11111', pan: 'ABCPK1234F' } });
+    else if (us) {
+      await svc.createHousehold({ name: US_DEMO.family, region: 'US', regionSource: d.source, admin: { name: 'Mike Miller', relation: 'Husband', role: 'admin', email, dob: '1982-11-05', mobile: '+1 317 555 0101', ssnLast4: '2231' } });
+      await seedMillerDemo(svc);
+    } else {
+      await svc.createHousehold({ name: DEMO.family, region: 'IN', regionSource: d.source, admin: { name: 'Ravi', relation: 'Husband', role: 'admin', email: DEMO.email, dob: '1976-04-14', mobile: '+91 98480 11111', pan: 'ABCPK1234F' } });
       await seedDemo(svc);
     }
     await onOpened();
@@ -244,12 +265,24 @@ export function SignIn() {
           <Chips label="Relation" options={['Self', ...RELATIONS].map((r) => ({ id: r, label: r }))} value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} testID="your-relation" />
           <Field label="Mobile (optional)" value={form.mobile} onChange={(v) => setForm({ ...form, mobile: v })} keyboard="phone-pad" />
           <Field label="Family name" value={form.family} onChange={(v) => setForm({ ...form, family: v })} testID="family-name" placeholder="e.g. Kumar family" />
+          <Chips
+            label="Where does your family live?"
+            options={REGION_CODES.map((r) => ({ id: r, label: `${REGIONS[r].flag} ${REGIONS[r].label}` }))}
+            value={region?.code}
+            onChange={(v) => setRegion({ code: v as RegionCode, source: 'manual' })}
+            testID="new-region"
+          />
+          {region ? (
+            <T sub testID="new-region-hint">
+              {trf(region.source === 'manual' ? '{currency} amounts, dates as {format}. You can change this later in Settings.' : 'Suggested from this device: {currency} amounts, dates as {format}. You can change this later in Settings.', { currency: REGIONS[region.code].currency, format: REGIONS[region.code].dateFormat })}
+            </T>
+          ) : null}
           <Btn
             testID="create-household"
             label="Create family vault"
             onPress={async () => {
               if (!form.name.trim()) throw new Error('Enter your name');
-              await svc.createHousehold({ name: form.family || `${form.name.trim().split(' ').pop()} family`, admin: { name: form.name.trim(), relation: form.relation || 'Self', role: 'admin', email: email.trim().toLowerCase(), mobile: form.mobile || undefined } });
+              await svc.createHousehold({ name: form.family || `${form.name.trim().split(' ').pop()} family`, region: region?.code ?? 'GLOBAL', regionSource: region?.source ?? 'default', admin: { name: form.name.trim(), relation: form.relation || 'Self', role: 'admin', email: email.trim().toLowerCase(), mobile: form.mobile || undefined } });
               showToast('Family vault created');
               await onOpened();
             }}

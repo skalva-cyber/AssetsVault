@@ -124,3 +124,55 @@ export async function seedDemo(svc: VaultService, opts: { emailDomain?: string }
   await svc.flushAll();
   return { husband: H, wife: W, children: kids.map((k) => k.id) };
 }
+
+/**
+ * US sample family ("Miller family"), offered only when the family's region is the United States.
+ * Everything is clearly sample data: tagged "Sample data", example.com emails, made-up numbers, and
+ * every sample document says "SAMPLE DOCUMENT - FOR DEMO ONLY". The signed-in user is the admin ("husband").
+ */
+export const SAMPLE_TAG = 'Sample data';
+export async function seedMillerDemo(svc: VaultService, opts: { emailDomain?: string } = {}): Promise<DemoIds> {
+  const dom = opts.emailDomain ?? 'example.com';
+  const husband = svc.me!;
+  const wife = await svc.addMember({ name: 'Sarah Miller', relation: 'Wife', role: 'admin', email: `sarah.miller@${dom}`, dob: '1984-06-12', mobile: '+1 317 555 0142', ssnLast4: '4417' });
+  const kids = [
+    await svc.addMember({ name: 'Emma Miller', relation: 'Daughter', role: 'adult', email: `emma.miller@${dom}`, dob: '2005-09-03' }),
+    await svc.addMember({ name: 'Jake Miller', relation: 'Son', role: 'minor', dob: '2012-02-20' }),
+  ];
+  const H = husband.id;
+  const W = wife.id;
+  const both = [{ memberId: H, percent: 50 }, { memberId: W, percent: 50 }];
+  const base = { tags: [SAMPLE_TAG], notes: 'Sample data (Miller family demo). Delete it any time.', currency: 'USD' };
+  const doc = async (assetId: string, docType: string, title: string, lines: string[] = [], extra: Record<string, string> = {}) =>
+    svc.addDocument({ parentType: 'asset', parentId: assetId, docType, title, fileName: `${title}.pdf`, mimeType: 'application/pdf', bytes: await samplePdf(title, ['Miller family - sample data', ...lines]), ...extra });
+
+  const home = await svc.addAsset({
+    ...base, categoryId: 'house', title: 'Single-family home, Carmel IN', owners: both, currentValue: 485_000, acquisitionType: 'Purchased', acquisitionValue: 360_000, acquisitionDate: '2018-05-30', nominee: 'Sarah Miller',
+    fields: { doorNo: '1234', street: 'Maple Grove Dr (sample address)', village: 'Carmel', district: 'Hamilton County', state: 'Indiana', pin: '46032', area: 2400, areaUnit: 'sq ft', taxId: 'Parcel 29-00-00-000.000 (sample)' },
+  });
+  await doc(home.id, 'Title deed', 'Warranty deed 2018', ['Recorded with the County Recorder (sample)']);
+  await doc(home.id, 'Property tax receipt', 'Property tax 2026');
+  await svc.addAsset({ ...base, categoryId: 'liability', title: 'Mortgage – 30-year fixed', owners: both, currentValue: 268_000, linkedAssetIds: [home.id], fields: { loanType: 'Home loan', lender: 'Chase', last4: '7720', sanctioned: 320_000, interestRate: 4.1, emi: 1_890, emiDate: '2027-01-01', endDate: '2048-06-01' } });
+
+  const checking = await svc.addAsset({ ...base, categoryId: 'bank', title: 'Chase Total Checking', owners: both, currentValue: 12_480, nominee: 'Sarah Miller', fields: { bank: 'Chase', branch: 'Carmel, IN', accountType: 'Checking', last4: '4092', netBankingLink: 'https://www.chase.com' } });
+  await doc(checking.id, 'Passbook / Statement', 'Chase statement Nov 2026');
+  await svc.addAsset({ ...base, categoryId: 'bank', title: 'High-yield savings (Capital One 360)', owners: both, currentValue: 35_000, fields: { bank: 'Capital One', accountType: 'Savings', last4: '7781' } });
+  await svc.addAsset({ ...base, categoryId: 'demat', title: '401(k) – Fidelity', owners: [{ memberId: H, percent: 100 }], currentValue: 214_500, nominee: 'Sarah Miller', fields: { broker: 'Fidelity', clientId: 'Z12345678', loginLink: 'https://www.fidelity.com' } });
+  await svc.addAsset({ ...base, categoryId: 'demat', title: 'Roth IRA – Vanguard', owners: [{ memberId: W, percent: 100 }], currentValue: 68_200, nominee: husband.name, fields: { broker: 'Vanguard', clientId: '87654321' } });
+  await svc.addAsset({ ...base, categoryId: 'demat', title: '529 college savings – Emma & Jake', owners: both, currentValue: 41_300, fields: { broker: 'Charles Schwab', clientId: '24681357' } });
+  const term = await svc.addAsset({ ...base, categoryId: 'term_insurance', title: '20-year level term life', owners: [{ memberId: H, percent: 100 }], currentValue: 0, nominee: 'Sarah Miller', fields: { insurer: 'Sample Life Insurance Co.', policyNo: 'TL-00098765', insuredMemberId: husband.name, sumAssured: 1_000_000, premium: 620, premiumFrequency: 'Yearly', nextPremiumDate: '2027-03-15', startDate: '2018-03-15', maturityDate: '2038-03-15' } });
+  await doc(term.id, 'Policy document', 'Term life policy');
+  await svc.addAsset({ ...base, categoryId: 'vehicle', title: 'Honda CR-V', owners: [{ memberId: W, percent: 100 }], currentValue: 24_000, fields: { vehicleType: 'Car', makeModel: 'Honda CR-V EX', regNo: 'IN plate SAMPLE1', insuranceExpiry: '2027-04-30' } });
+  await svc.addAsset({ ...base, categoryId: 'jewelry', title: 'Engagement ring', owners: [{ memberId: W, percent: 100 }], currentValue: 6_500, acquisitionType: 'Gifted', acquiredFrom: husband.name, fields: { itemType: 'Ring', metal: 'Platinum' } });
+  await svc.addAsset({ ...base, categoryId: 'cash', title: 'Emergency cash at home', owners: [{ memberId: H, percent: 100 }], currentValue: 1_500, fields: { location: 'Home safe' } });
+
+  const dl = await svc.saveIdentity(H, 'driving_licence', { number: 'S000-0000-0000', issuedBy: 'IN', vehicleClasses: 'Class C', issueDate: '2021-07-01', expiryDate: '2027-07-01' });
+  await svc.addDocument({ parentType: 'identity', parentId: dl.id, docType: 'Driving licence front', title: "Driver's license front", fileName: 'dl-front.pdf', mimeType: 'application/pdf', bytes: await samplePdf("Driver's license front", ['Sample']) });
+  await svc.saveIdentity(H, 'passport', { number: '000000000', issuedBy: 'U.S. Department of State', issueDate: '2019-04-10', expiryDate: '2029-04-09' });
+  await svc.saveIdentity(W, 'state_id', { number: 'ID-0000-1111', issuedBy: 'IN', issueDate: '2022-01-15', expiryDate: '2028-01-15' });
+  await svc.saveIdentity(kids[0].id, 'driving_licence', { number: 'S000-2222-3333', issuedBy: 'IN', vehicleClasses: 'Class C', expiryDate: '2029-09-03' });
+
+  await svc.saveSetup(['house', 'liability', 'bank', 'demat', 'term_insurance', 'vehicle', 'jewelry', 'cash'].filter((k) => svc.category(k)), true);
+  await svc.flushAll();
+  return { husband: H, wife: W, children: kids.map((k) => k.id) };
+}

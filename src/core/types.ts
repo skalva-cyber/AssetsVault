@@ -33,6 +33,10 @@ export interface Household {
 
 export interface HouseholdSettings {
   baseCurrency: string; // 'INR'
+  /** United States, India or Global: how dates and numbers look, and which ID fields are offered (see core/region.ts). */
+  region?: import('./region').RegionCode;
+  /** How the region was chosen when the vault was made (device time zone, language, server country, or by hand). */
+  regionSource?: 'timezone' | 'language' | 'country' | 'default' | 'manual';
   fxRates: Record<string, number>; // 1 unit of currency = x baseCurrency
   /** Deleting an asset above this value (base currency) or any member needs a second admin. null = off */
   secondAdminThreshold: number | null;
@@ -112,6 +116,8 @@ export interface Member {
   photoDocId?: ID;
   pan?: string; // stored, always masked on screen
   aadhaar?: string;
+  /** US: only the LAST 4 digits of the Social Security number. A full SSN is never accepted or stored. */
+  ssnLast4?: string;
   /** For minors without email: which members receive their notifications (defaults to admins). */
   guardianIds?: ID[];
   /** For adults: which other members' assets they may view (granted by admin). */
@@ -249,7 +255,8 @@ export interface VaultDocument {
   deletedBy?: ID;
 }
 
-export type IdentityKind = 'driving_licence' | 'passport';
+/** state_id: a US state ID card (non-driver ID); a US driver's license is a driving_licence with the state in issuedBy. */
+export type IdentityKind = 'driving_licence' | 'passport' | 'state_id';
 
 export interface IdentityRecord {
   id: ID;
@@ -257,7 +264,7 @@ export interface IdentityRecord {
   memberId: ID;
   kind: IdentityKind;
   number: string; // masked on screen and never emailed
-  issuedBy?: string; // state/RTO or place of issue
+  issuedBy?: string; // state/RTO or place of issue; for a US state ID or license, the issuing state
   vehicleClasses?: string;
   fileNumber?: string;
   issueDate?: ISODate;
