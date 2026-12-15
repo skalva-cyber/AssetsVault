@@ -1,5 +1,5 @@
 // VaultService: all business rules of the app. UI screens call this; it is fully unit tested.
-import { AccessDenied, Backend, Row, Table } from './backend';
+import { AccessDenied, Backend, LockedError, Row, Table } from './backend';
 import { ALLOCATION_GROUPS, BILL_DOCS, BUILTIN_CATEGORIES, CATEGORY_TEMPLATES, findCategory, IDENTITY_RECOMMENDED, INSURANCE_GROUP, NO_NOMINEE, OPEN_STATUSES } from './categories';
 import { decryptBytes, encryptBytes, generateDataKey, KDF_ITERATIONS, newSalt, unwrapKey, wrapKey } from './crypto';
 import { EmailTransport } from './email';
@@ -114,6 +114,8 @@ export interface DocumentInput {
   pages?: number;
   /** Text read from the document (kept encrypted, used by search). */
   text?: string;
+  /** Seal with the extra-lock key (needs the family's extra-lock passphrase to open). */
+  locked?: boolean;
 }
 
 export interface Reminder {
@@ -160,7 +162,14 @@ export class VaultService {
 
   household?: Household;
   me?: Member;
+  /** The family key new files are sealed with (the current key of the ring). */
   private key?: Uint8Array;
+  /** Every family key this device has unwrapped, by id ("k1" = the first key). */
+  private keys = new Map<string, Uint8Array>();
+  /** Extra-lock keys, only while unlocked on this device (never saved). */
+  private lockKeys = new Map<string, Uint8Array>();
+  /** The secret that wraps the family keys (autoKey or the older family passphrase), kept in memory only. */
+  private wrapSecret?: string;
 
   members: Member[] = [];
   assets: Asset[] = [];
@@ -243,6 +252,9 @@ export class VaultService {
     };
     this.household = h;
     this.key = key;
+    this.keys = new Map([['k1', key]]);
+    this.lockKeys = new Map();
+    this.wrapSecret = passphrase;
     const admin = this.buildMember({ ...input.admin, role: 'admin', email: input.admin.email ?? user.email });
     await this.backend.createHousehold(h, admin as unknown as Row);
     this.members = [admin];
@@ -260,20 +272,34 @@ export class VaultService {
   }
 
   /** Opens a household with the family passphrase (or a cached data key). */
-  async openHousehold(householdId: string, secret: { passphrase?: string; key?: Uint8Array } = {}) {
+  async openHousehold(householdId: string, secret: { passphrase?: string; key?: Uint8Array; ring?: Record<string, Uint8Array> } = {}) {
     const user = this.backend.currentUser();
     if (!user) throw new AccessDenied('Sign in first');
     const hs = await this.backend.myHouseholds();
     const h = hs.find((x) => x.id === householdId);
     if (!h) throw new AccessDenied('This household is not yours');
-    const key = secret.key ?? unwrapKey(h.wrappedKey, secret.passphrase ?? h.autoKey ?? '', h.keySalt);
+    const wrapSecret = secret.passphrase ?? h.autoKey;
+    const k1 = secret.key ?? unwrapKey(h.wrappedKey, wrapSecret ?? '', h.keySalt);
+    const keys = new Map<string, Uint8Array>([['k1', k1]]);
+    for (const r of h.keyRing ?? []) {
+      const saved = secret.ring?.[r.id];
+      if (saved) keys.set(r.id, saved);
+      else if (wrapSecret !== undefined) keys.set(r.id, unwrapKey(r.wrapped, wrapSecret, h.keySalt));
+    }
+    const current = keys.get(h.currentKeyId ?? 'k1');
+    // A saved session from before a key change, on a passphrase vault: the passphrase is needed again.
+    if (!current) throw new Error('Wrong family passphrase');
     this.household = h;
-    this.key = key;
+    this.key = current;
+    this.keys = keys;
+    this.lockKeys = new Map();
+    this.wrapSecret = wrapSecret;
     await this.reload();
     const me = this.members.find((m) => !m.deletedAt && m.email?.toLowerCase() === user.email);
     if (!me) {
       this.household = undefined;
       this.key = undefined;
+      this.keys = new Map();
       throw new AccessDenied('Your email is not a member of this household');
     }
     if (me.role === 'minor') throw new AccessDenied('Minors are managed by their parents and cannot sign in');
@@ -284,9 +310,183 @@ export class VaultService {
     return h;
   }
 
+  /** The first family key ("k1"), for restoring a saved session on this device. */
   exportDataKey(): Uint8Array {
     this.requireOpen();
-    return this.key!.slice();
+    return this.keys.get('k1')!.slice();
+  }
+
+  /** The newer family keys (never the extra-lock keys), for restoring a saved session on this device. */
+  exportKeyRing(): Record<string, Uint8Array> {
+    this.requireOpen();
+    return Object.fromEntries([...this.keys].filter(([id]) => id !== 'k1').map(([id, k]) => [id, k.slice()]));
+  }
+
+  /** The key a document (or its read text) was sealed with. Extra-locked files need the passphrase first. */
+  private keyFor(keyId: string | undefined): Uint8Array {
+    const id = keyId ?? 'k1';
+    if (id.startsWith('x')) {
+      const k = this.lockKeys.get(id);
+      if (!k) throw new LockedError();
+      return k;
+    }
+    const k = this.keys.get(id);
+    if (!k) throw new Error('This document was sealed with a key this device does not have. Sign out and sign in again.');
+    return k;
+  }
+
+  private currentKeyId() {
+    return this.household?.currentKeyId ?? 'k1';
+  }
+
+  /**
+   * The family row to send to the web when uploading from the laptop: the laptop's keys plus any newer family key the
+   * web family made (after a member was removed there), all wrapped with the laptop's secret, so files sealed on
+   * either side still open. The laptop's own family row is updated the same way.
+   */
+  async mergeKeysFrom(web: Household): Promise<Household> {
+    this.requireOpen();
+    const h = this.household!;
+    if (this.wrapSecret === undefined) throw new Error('Sign in again before uploading');
+    const webSecret = web.autoKey ?? (h.autoKey ? undefined : this.wrapSecret);
+    const missing = (web.keyRing ?? []).filter((r) => !this.keys.has(r.id));
+    let next = h;
+    if (missing.length) {
+      if (webSecret === undefined || web.keySalt !== h.keySalt) throw new Error('The web family has a newer family key that this laptop cannot open. Sign in on the web and download its data first.');
+      const keys = new Map(this.keys);
+      for (const r of missing) keys.set(r.id, unwrapKey(r.wrapped, webSecret, web.keySalt));
+      const iterations = h.autoKey ? 1000 : this.kdfIterations;
+      const webCurrent = web.currentKeyId ?? 'k1';
+      // The newer of the two current keys is used for files added from now on (ids carry their order).
+      const order = (id: string) => Number(id.slice(1).split('_')[0]) || 1;
+      const currentKeyId = order(webCurrent) > order(h.currentKeyId ?? 'k1') ? webCurrent : h.currentKeyId;
+      next = { ...h, keyRing: [...keys].filter(([id]) => id !== 'k1').map(([id, k]) => ({ id, wrapped: wrapKey(k, this.wrapSecret!, h.keySalt, iterations) })), currentKeyId };
+      this.keys = keys;
+      this.key = keys.get(currentKeyId ?? 'k1');
+    }
+    // Extra lock: keep the one whose key ring holds the other's keys (a changed passphrase keeps the older keys).
+    const a = h.extraLock, b = web.extraLock;
+    if (a && b && a.salt !== b.salt) {
+      const aHasB = b.ring.every((r) => a.ring.some((x) => x.id === r.id));
+      const bHasA = a.ring.every((r) => b.ring.some((x) => x.id === r.id));
+      if (bHasA && !aHasB) next = { ...next, extraLock: b };
+      else if (!aHasB) throw new Error('The extra lock was set up separately on this laptop and on the web, so the upload stopped and nothing was changed.');
+    } else if (!a && b) next = { ...next, extraLock: b };
+    if (next !== h) {
+      await this.backend.updateHousehold(next);
+      this.household = next;
+      this.changed();
+    }
+    return next;
+  }
+
+  // ======================= Extra lock (passphrase only the family knows) =======================
+
+  /** Whether the family has an extra-lock passphrase, and whether it is unlocked on this device now. */
+  extraLockState() {
+    const x = this.household?.extraLock;
+    return { enabled: !!x, unlocked: !!x && this.lockKeys.has(x.currentId), setBy: x ? this.memberName(x.setBy) : undefined, setAt: x?.setAt };
+  }
+
+  /**
+   * Sets up the extra lock (admins only). Documents marked "extra lock" are then sealed with a key that only this
+   * passphrase unwraps; the passphrase is never stored or sent. Changing it (pass `current`) makes a NEW key for
+   * files added from now on and re-wraps the older lock keys with the new passphrase.
+   */
+  async setExtraLockPassphrase(passphrase: string, current?: string) {
+    const me = this.requireAdmin();
+    if (passphrase.length < 10) throw new Error('Use at least 10 characters for the extra-lock passphrase');
+    const h = this.household!;
+    let older: [string, Uint8Array][] = [];
+    if (h.extraLock) {
+      if (current === undefined) throw new Error('Enter the current extra-lock passphrase to change it');
+      older = h.extraLock.ring.map((r) => [r.id, unwrapKey(r.wrapped, current, h.extraLock!.salt)] as [string, Uint8Array]);
+      if (current === passphrase) throw new Error('Choose a different passphrase');
+    }
+    const salt = newSalt();
+    const id = `x${(h.extraLock?.ring.length ?? 0) + 1}_${uid('k').slice(-6)}`;
+    const fresh = generateDataKey();
+    const all: [string, Uint8Array][] = [...older, [id, fresh]];
+    const extraLock = { salt, ring: all.map(([rid, k]) => ({ id: rid, wrapped: wrapKey(k, passphrase, salt, this.kdfIterations) })), currentId: id, setBy: me.id, setAt: this.nowIso() };
+    this.household = { ...h, extraLock };
+    await this.backend.updateHousehold(this.household);
+    this.lockKeys = new Map(all);
+    await this.log(h.extraLock ? 'update' : 'add', 'settings', h.id, 'Extra-lock passphrase', [], [{ field: 'Extra lock', from: h.extraLock ? 'set' : '', to: h.extraLock ? 'changed (new key for new files)' : 'set' }]);
+    this.changed();
+  }
+
+  /** Unlocks extra-locked documents on this device until sign-out or lockExtra(). */
+  unlockExtra(passphrase: string) {
+    this.requireOpen();
+    const x = this.household?.extraLock;
+    if (!x) throw new Error('The family has no extra-lock passphrase yet');
+    const keys = new Map<string, Uint8Array>();
+    try {
+      for (const r of x.ring) keys.set(r.id, unwrapKey(r.wrapped, passphrase, x.salt));
+    } catch {
+      throw new Error('Wrong extra-lock passphrase');
+    }
+    this.lockKeys = keys;
+    this.changed();
+  }
+
+  lockExtra() {
+    this.lockKeys = new Map();
+    this.textCache.clear();
+    this.changed();
+  }
+
+  /** Puts an existing document behind the extra lock (or takes it out): the file is re-sealed with the other key. */
+  async setDocumentLocked(id: string, locked: boolean) {
+    this.requireOpen();
+    const d = this.documents.find((x) => x.id === id && !x.deletedAt);
+    if (!d) throw new Error('Document not found');
+    if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot change this document');
+    if (!!d.locked === locked) return d;
+    const x = this.household?.extraLock;
+    if (locked && !x) throw new Error('Set up the extra-lock passphrase first (Settings > Security)');
+    const plain = decryptBytes(this.keyFor(d.keyId), d.nonce, await this.backend.downloadSigned(await this.backend.createSignedUrl(d.storagePath, SIGNED_URL_TTL_S)));
+    const text = this.documentText(d);
+    const keyId = locked ? x!.currentId : this.currentKeyId();
+    const { nonce, ciphertext } = encryptBytes(this.keyFor(keyId), plain);
+    await this.backend.uploadFile(d.storagePath, ciphertext);
+    const next: VaultDocument = { ...d, nonce, keyId, locked: locked || undefined, textIndex: text ? this.sealText(text, keyId) : undefined, updatedAt: this.nowIso() };
+    await this.backend.upsert('documents', next as unknown as Row);
+    this.documents = this.documents.map((y) => (y.id === id ? next : y));
+    await this.log('update', 'document', id, `${d.title} (${this.docParentTitle(d.parentType, d.parentId)})`, this.docOwners(d), [{ field: 'Extra lock', from: locked ? 'off' : 'on', to: locked ? 'on' : 'off' }], this.parentAsset(d));
+    this.changed();
+    return next;
+  }
+
+  /**
+   * A new family key, used for every file added from now on; all keys are re-wrapped with a fresh secret, so
+   * someone who learnt the old secret (a removed member) cannot read files added later. Older files keep their key.
+   */
+  async rotateFamilyKey(): Promise<string> {
+    this.requireAdmin();
+    const h = this.household!;
+    if (this.wrapSecret === undefined) throw new Error('Sign in again before changing the family key');
+    // Simple sign-in vaults get a fresh autoKey; older passphrase vaults keep their passphrase (it is not stored).
+    const secret = h.autoKey ? toBase64(randomBytes(32)) : this.wrapSecret;
+    const iterations = h.autoKey ? 1000 : this.kdfIterations;
+    const id = `k${(h.keyRing?.length ?? 0) + 2}_${uid('k').slice(-6)}`;
+    const fresh = generateDataKey();
+    const keys = new Map(this.keys);
+    keys.set(id, fresh);
+    const next: Household = {
+      ...h,
+      ...(h.autoKey ? { autoKey: secret } : {}),
+      wrappedKey: wrapKey(keys.get('k1')!, secret, h.keySalt, iterations),
+      keyRing: [...keys].filter(([kid]) => kid !== 'k1').map(([kid, k]) => ({ id: kid, wrapped: wrapKey(k, secret, h.keySalt, iterations) })),
+      currentKeyId: id,
+    };
+    await this.backend.updateHousehold(next);
+    this.household = next;
+    this.keys = keys;
+    this.key = fresh;
+    this.wrapSecret = secret;
+    this.changed();
+    return id;
   }
 
   async reload() {
@@ -312,7 +512,21 @@ export class VaultService {
     this.approvals = approvals;
     this.customCategories = categories;
     if (this.me) this.me = this.members.find((m) => m.id === this.me!.id) ?? this.me;
+    await this.refreshKeys().catch((e) => console.warn('Family keys not refreshed', e));
     this.changed();
+  }
+
+  /** Picks up a family key or extra lock that an admin changed on another device. */
+  private async refreshKeys() {
+    const h = (await this.backend.myHouseholds()).find((x) => x.id === this.household?.id);
+    if (!h || !this.household) return;
+    const secret = h.autoKey ?? (this.household.autoKey ? undefined : this.wrapSecret);
+    for (const r of h.keyRing ?? []) if (!this.keys.has(r.id) && secret !== undefined) this.keys.set(r.id, unwrapKey(r.wrapped, secret, h.keySalt));
+    this.household = h;
+    this.wrapSecret = secret;
+    this.key = this.keys.get(h.currentKeyId ?? 'k1') ?? this.key;
+    // Unlocked extra-lock keys stay valid (a new passphrase only re-wraps them); a newer key needs the passphrase.
+    if (h.extraLock && this.lockKeys.size && !this.lockKeys.has(h.extraLock.currentId)) this.lockKeys = new Map();
   }
 
   async signOut() {
@@ -320,6 +534,10 @@ export class VaultService {
     await this.backend.signOut();
     this.household = undefined;
     this.key = undefined;
+    this.keys = new Map();
+    this.lockKeys = new Map();
+    this.wrapSecret = undefined;
+    this.textCache.clear();
     this.me = undefined;
     this.members = [];
     this.assets = [];
@@ -629,6 +847,8 @@ export class VaultService {
     if (m.email) await this.backend.revokeAccess(m.householdId, m.email);
     this.members = this.members.map((x) => (x.id === id ? next : x));
     await this.log('delete', 'member', id, m.name, [id], []);
+    // An adult who could sign in may have kept the family key: files added from now on use a new one.
+    if (m.email && m.role !== 'minor') await this.rotateFamilyKey().catch((e) => console.warn('Family key not changed', e));
     this.changed();
   }
 
@@ -1150,7 +1370,9 @@ export class VaultService {
     if (!input.title.trim()) throw new Error('Document title is required');
     const id = uid('doc');
     const storagePath = `${this.household!.id}/${id}`;
-    const { nonce, ciphertext } = encryptBytes(this.key!, input.bytes);
+    if (input.locked && !this.household!.extraLock) throw new Error('Set up the extra-lock passphrase first (Settings > Security)');
+    const keyId = input.locked ? this.household!.extraLock!.currentId : this.currentKeyId();
+    const { nonce, ciphertext } = encryptBytes(this.keyFor(keyId), input.bytes);
     await this.backend.uploadFile(storagePath, ciphertext);
     const d: VaultDocument = {
       id,
@@ -1168,8 +1390,10 @@ export class VaultService {
       size: input.bytes.length,
       storagePath,
       nonce,
+      ...(keyId !== 'k1' ? { keyId } : {}),
+      ...(input.locked ? { locked: true } : {}),
       pages: input.pages,
-      textIndex: input.text?.trim() ? this.sealText(input.text) : undefined,
+      textIndex: input.text?.trim() ? this.sealText(input.text, keyId) : undefined,
       uploadedBy: me.id,
       uploadedAt: this.nowIso(),
       deletedAt: null,
@@ -1182,9 +1406,9 @@ export class VaultService {
     return d;
   }
 
-  private sealText(text: string) {
-    const { nonce, ciphertext } = encryptBytes(this.key!, utf8Encode(text.slice(0, 20000)));
-    return { nonce, data: toBase64(ciphertext) };
+  private sealText(text: string, keyId = this.currentKeyId()) {
+    const { nonce, ciphertext } = encryptBytes(this.keyFor(keyId), utf8Encode(text.slice(0, 20000)));
+    return { nonce, data: toBase64(ciphertext), ...(keyId !== 'k1' ? { keyId } : {}) };
   }
 
   private textCache = new Map<string, string>();
@@ -1194,8 +1418,11 @@ export class VaultService {
     const k = `${d.id}:${d.textIndex.nonce}`;
     let t = this.textCache.get(k);
     if (t == null) {
+      const id = d.textIndex.keyId ?? 'k1';
+      // Text of a locked document stays unreadable (and unsearchable) until the extra lock is opened.
+      if (id.startsWith('x') && !this.lockKeys.has(id)) return '';
       try {
-        t = utf8Decode(decryptBytes(this.key, d.textIndex.nonce, fromBase64(d.textIndex.data)));
+        t = utf8Decode(decryptBytes(this.keyFor(id), d.textIndex.nonce, fromBase64(d.textIndex.data)));
       } catch {
         t = '';
       }
@@ -1209,7 +1436,7 @@ export class VaultService {
     const d = this.documents.find((x) => x.id === id && !x.deletedAt);
     if (!d) throw new Error('Document not found');
     if (!this.canEditDocParent(d.parentType, d.parentId)) throw new AccessDenied('You cannot edit this document');
-    const next = { ...d, textIndex: text.trim() ? this.sealText(text) : undefined, updatedAt: this.nowIso() };
+    const next = { ...d, textIndex: text.trim() ? this.sealText(text, d.keyId ?? 'k1') : undefined, updatedAt: this.nowIso() };
     await this.backend.upsert('documents', next as unknown as Row);
     this.documents = this.documents.map((x) => (x.id === id ? next : x));
     this.changed();
@@ -1240,9 +1467,10 @@ export class VaultService {
     const d = this.documents.find((x) => x.id === id);
     if (!d) throw new Error('Document not found');
     if (!this.canViewDocument(d)) throw new AccessDenied('You do not have access to this document');
+    const key = this.keyFor(d.keyId); // throws LockedError before anything is downloaded
     const url = await this.backend.createSignedUrl(d.storagePath, SIGNED_URL_TTL_S);
     const enc = await this.backend.downloadSigned(url);
-    return { doc: d, bytes: decryptBytes(this.key!, d.nonce, enc) };
+    return { doc: d, bytes: decryptBytes(key, d.nonce, enc) };
   }
 
   async deleteDocument(id: string) {
@@ -1928,11 +2156,14 @@ export class VaultService {
   }
 
   decryptBlob(d: VaultDocument, enc: Uint8Array) {
-    return decryptBytes(this.key!, d.nonce, enc);
+    return decryptBytes(this.keyFor(d.keyId), d.nonce, enc);
   }
 
-  encryptBlob(bytes: Uint8Array) {
-    return encryptBytes(this.key!, bytes);
+  /** Seals a restored file: behind the extra lock when it was locked and the lock is open here, else the family key. */
+  encryptBlob(bytes: Uint8Array, opts: { locked?: boolean } = {}) {
+    const x = this.household?.extraLock;
+    const keyId = opts.locked && x && this.lockKeys.has(x.currentId) ? x.currentId : this.currentKeyId();
+    return { ...encryptBytes(this.keyFor(keyId), bytes), keyId, locked: keyId.startsWith('x') };
   }
 }
 

@@ -4,6 +4,7 @@ import { Image, View } from 'react-native';
 import { MfaEnrollment } from '../core/backend';
 import { formatLocalDateTime } from '../core/util';
 import { deviceId, disableLock, enableLock, lockAvailable, lockEnabled, unlockWithDevice } from '../lib/deviceLock';
+import { trf } from '../lib/i18n';
 import { confirmAsync } from '../lib/platform';
 import { useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
@@ -186,10 +187,100 @@ export function SecuritySettings() {
           />
         ) : null}
       </Card>
+      <ExtraLockCard />
       <Card>
         <H>How your data is protected</H>
         <T sub>Sign-in with a one-time code emailed to you (or your Google account), plus the app code if you turn it on · documents encrypted on the device (AES-256-GCM) · each family's data kept separate by the server · screenshots blocked on Android.</T>
       </Card>
     </>
+  );
+}
+
+/**
+ * Settings > Security: the optional extra-lock passphrase for the most sensitive papers. Files marked "extra lock"
+ * open only after this passphrase is typed on the device; it is never stored or sent anywhere.
+ */
+export function ExtraLockCard() {
+  const { svc, showToast } = useVault();
+  const c = useTheme();
+  const st = svc.extraLockState();
+  const admin = svc.me?.role === 'admin';
+  const [mode, setMode] = useState<'' | 'set' | 'change'>('');
+  const [current, setCurrent] = useState('');
+  const [pass, setPass] = useState('');
+  const [again, setAgain] = useState('');
+  const [unlock, setUnlock] = useState('');
+  const [err, setErr] = useState('');
+  const locked = svc.documents.filter((d) => d.locked && !d.deletedAt).length;
+  const reset = () => {
+    setMode('');
+    setCurrent('');
+    setPass('');
+    setAgain('');
+    setErr('');
+  };
+  const save = async () => {
+    setErr('');
+    if (pass !== again) return setErr('The two passphrases do not match');
+    try {
+      await svc.setExtraLockPassphrase(pass, mode === 'change' ? current : undefined);
+      reset();
+      showToast(mode === 'change' ? 'Extra-lock passphrase changed. Tell your family the new one.' : 'Extra lock is on. Tell your family the passphrase in person.');
+    } catch (e: any) {
+      setErr(e?.message ?? String(e));
+    }
+  };
+  return (
+    <Card testID="security-extra-lock">
+      <H>🔐 Extra lock for sensitive papers</H>
+      <T sub>Optional. A passphrase only your family knows, for papers such as property deeds, passports and wills. Files you mark "Extra lock" open only after it is typed on the device. It is never stored or sent anywhere, so the AssetsVault server cannot open those files. If everyone forgets it, those files cannot be opened.</T>
+      {st.enabled ? (
+        <>
+          <Row wrap>
+            <Badge label={st.unlocked ? 'Unlocked on this device' : 'Locked'} tone={st.unlocked ? 'ok' : 'warn'} />
+            <T sub raw>{trf('{n} file(s) with extra lock', { n: locked })}</T>
+          </Row>
+          {st.unlocked ? (
+            <Btn small kind="ghost" icon="🔒" label="Lock again on this device" testID="extra-lock-close" onPress={() => svc.lockExtra()} />
+          ) : (
+            <Row wrap>
+              <Field label="Extra-lock passphrase" value={unlock} onChange={setUnlock} secure testID="extra-lock-unlock-pass" />
+              <Btn
+                small
+                label="Unlock"
+                testID="extra-lock-unlock"
+                disabled={!unlock}
+                onPress={() => {
+                  try {
+                    svc.unlockExtra(unlock);
+                    setUnlock('');
+                    setErr('');
+                  } catch (e: any) {
+                    setErr(e?.message ?? String(e));
+                  }
+                }}
+              />
+            </Row>
+          )}
+        </>
+      ) : null}
+      {mode ? (
+        <>
+          {mode === 'change' ? <Field label="Current extra-lock passphrase" value={current} onChange={setCurrent} secure testID="extra-lock-current" /> : null}
+          <Field label="New extra-lock passphrase (10+ characters)" value={pass} onChange={setPass} secure testID="extra-lock-pass" />
+          <Field label="Type it again" value={again} onChange={setAgain} secure testID="extra-lock-again" />
+          <T sub>A new key is made for files you lock from now on. Files already locked open with the new passphrase too.</T>
+          <Row wrap>
+            <Btn label="Save passphrase" testID="extra-lock-save" disabled={pass.length < 10 || !again} onPress={save} />
+            <Btn kind="ghost" label="Cancel" onPress={reset} />
+          </Row>
+        </>
+      ) : admin ? (
+        <Btn small kind="secondary" icon="🔐" label={st.enabled ? 'Change extra-lock passphrase' : 'Set up extra lock'} testID="extra-lock-setup" onPress={() => setMode(st.enabled ? 'change' : 'set')} />
+      ) : !st.enabled ? (
+        <T sub>A family admin can set this up.</T>
+      ) : null}
+      {err ? <T color={c.danger} testID="extra-lock-error">{err}</T> : null}
+    </Card>
   );
 }

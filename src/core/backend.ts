@@ -91,6 +91,14 @@ export interface Backend {
   removeFile(path: string): Promise<void>;
 }
 
+/** Thrown when a document is behind the family's extra lock and the passphrase was not entered on this device. */
+export class LockedError extends Error {
+  constructor(message = 'This document has an extra lock. Enter the family extra-lock passphrase to open it.') {
+    super(message);
+    this.name = 'LockedError';
+  }
+}
+
 export class AccessDenied extends Error {
   constructor(msg = 'Access denied') {
     super(msg);
