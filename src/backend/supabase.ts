@@ -17,6 +17,7 @@ const SNAKE: Record<Table, string> = {
   reports: 'reports',
   approvals: 'approvals',
   categories: 'categories',
+  inbound: 'inbound_statements',
 };
 
 /**

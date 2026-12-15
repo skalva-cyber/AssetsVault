@@ -11,10 +11,13 @@ import { connectGmail, disconnectGmail, gmailConfigured, gmailConnection, gmailS
 import { pickDocuments } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
 import { useLocalSearchParams } from 'expo-router';
+import { ForwardingCard } from '../components/ForwardingCard';
+import { importInbound } from '../core/inbound';
 
 const STATUS: Record<StatementProposal['status'], { label: string; tone: 'ok' | 'warn' | 'danger' | 'neutral' }> = {
   applied: { label: 'Updated', tone: 'ok' },
   review: { label: 'Needs your OK', tone: 'warn' },
+  pending_review: { label: 'Forwarded, needs your OK', tone: 'warn' },
   unmatched: { label: 'Pick the account', tone: 'warn' },
   unreadable: { label: 'Enter the balance', tone: 'danger' },
   unchanged: { label: 'Already up to date', tone: 'neutral' },
@@ -58,8 +61,18 @@ export default function Statements() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gmail?.email]);
 
-  const open = st.proposals.filter((p) => ['review', 'unmatched', 'unreadable'].includes(p.status));
-  const done = st.proposals.filter((p) => !['review', 'unmatched', 'unreadable'].includes(p.status));
+  // Statements the family forwarded by email wait here for an admin (never applied on their own).
+  useEffect(() => {
+    if (!isAdmin) return;
+    importInbound(svc)
+      .then((rows) => { if (rows.length) showToast(`${rows.length} forwarded statement${rows.length === 1 ? '' : 's'} need${rows.length === 1 ? 's' : ''} you`); })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const OPEN = ['review', 'pending_review', 'unmatched', 'unreadable'];
+  const open = st.proposals.filter((p) => OPEN.includes(p.status));
+  const done = st.proposals.filter((p) => !OPEN.includes(p.status));
 
   return (
     <Screen title={t('statementAgent')}>
@@ -107,6 +120,8 @@ export default function Statements() {
         )}
         <T sub testID="agent-last-run">{st.lastRunAt ? `Last checked ${formatLocalDateTime(st.lastRunAt)} · ${st.lastSource}` : 'Not checked yet'}</T>
       </Card>
+
+      <ForwardingCard />
 
       {isAdmin ? (
         <Card>
@@ -168,18 +183,18 @@ function ProposalCard({ p, canAct }: { p: StatementProposal; canAct: boolean }) 
       <T sub>{p.note}</T>
       {canAct ? (
         <>
-          {p.status === 'unmatched' || p.status === 'unreadable' ? (
+          {p.status === 'unmatched' || p.status === 'unreadable' || (p.status === 'pending_review' && !p.assetId) ? (
             accounts.length ? <Chips label="Which account is this?" options={accounts.map((a) => ({ id: a.id, label: a.title }))} value={assetId} onChange={setAssetId} /> : <T sub>No {kind === 'bank' ? 'bank' : 'demat'} accounts in the vault yet. Add the account first.</T>
           ) : null}
-          {p.status === 'unreadable' ? <Field label={`Closing balance from the statement (${currencySymbol()})`} value={amount} onChange={setAmount} keyboard="numeric" testID={`stm-amount-${p.id}`} /> : null}
+          {p.status === 'unreadable' || (p.status === 'pending_review' && p.balance == null) ? <Field label={`Closing balance from the statement (${currencySymbol()})`} value={amount} onChange={setAmount} keyboard="numeric" testID={`stm-amount-${p.id}`} /> : null}
           <Row wrap>
             <Btn
               small
               icon="✅"
               label={asset ? `Update ${asset.title}` : 'Update balance'}
-              disabled={!asset || (p.status === 'unreadable' && !amount.trim())}
+              disabled={!asset || ((p.status === 'unreadable' || p.balance == null) && !amount.trim())}
               testID={`stm-apply-${p.id}`}
-              onPress={() => act(() => applyProposal(svc, p.id, assetId, p.status === 'unreadable' ? Number(amount.replace(/[^\d.-]/g, '')) : undefined), 'Balance updated. The family will be emailed.')}
+              onPress={() => act(() => applyProposal(svc, p.id, assetId, p.status === 'unreadable' || p.balance == null ? Number(amount.replace(/[^\d.-]/g, '')) : undefined), 'Balance updated. The family will be emailed.')}
             />
             <Btn small kind="ghost" label="Ignore" testID={`stm-ignore-${p.id}`} onPress={() => act(() => ignoreProposal(svc, p.id), 'Ignored')} />
           </Row>

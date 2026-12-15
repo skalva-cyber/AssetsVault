@@ -206,6 +206,7 @@ export const PHRASES: Row[] = [
   ["Current", "चालू", "కరెంట్", "நடப்பு", "ಚಾಲ್ತಿ", "Corriente", "Courant", "Girokonto", "Corrente", "活期"],
   ["Salary", "वेतन", "జీతం", "சம்பளம்", "ಸಂಬಳ", "Nómina", "Salaire", "Gehaltskonto", "Salário", "工资"],
   ["Account no. (last 4 digits only)", "खाता संख्या (केवल अंतिम 4 अंक)", "ఖాతా నం. (చివరి 4 అంకెలు మాత్రమే)", "கணக்கு எண் (கடைசி 4 இலக்கம் மட்டும்)", "ಖಾತೆ ಸಂಖ್ಯೆ (ಕೊನೆಯ 4 ಅಂಕಿ ಮಾತ್ರ)", "N.º de cuenta (solo los 4 últimos)", "N° de compte (4 derniers chiffres)", "Kontonr. (nur letzte 4 Ziffern)", "N.º da conta (só os 4 últimos)", "账号（仅后 4 位）"],
+  ["CD maturity date", "सीडी परिपक्वता तिथि", "సీడీ మెచ్యూరిటీ తేదీ", "சிடி முதிர்வு தேதி", "ಸಿಡಿ ಪಕ್ವತೆ ದಿನಾಂಕ", "Fecha de vencimiento del CD", "Date d'échéance du CD", "Fälligkeitsdatum des CD", "Data de vencimento do CD", "定期存单到期日"],
   ["Net banking link", "नेट बैंकिंग लिंक", "నెట్ బ్యాంకింగ్ లింక్", "இணைய வங்கி இணைப்பு", "ನೆಟ್ ಬ್ಯಾಂಕಿಂಗ್ ಲಿಂಕ್", "Enlace de banca online", "Lien banque en ligne", "Online-Banking-Link", "Link do internet banking", "网银链接"],
   ["Borrower name", "उधार लेने वाले का नाम", "అప్పు తీసుకున్నవారి పేరు", "கடன் வாங்கியவர் பெயர்", "ಸಾಲಗಾರರ ಹೆಸರು", "Nombre del prestatario", "Nom de l'emprunteur", "Name des Schuldners", "Nome do devedor", "借款人姓名"],
   ["Address", "पता", "చిరునామా", "முகவரி", "ವಿಳಾಸ", "Dirección", "Adresse", "Adresse", "Endereço", "地址"],

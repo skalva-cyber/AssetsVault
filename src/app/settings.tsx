@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Btn, Card, Chips, Field, H, Row, Screen, T, Toggle, useGo } from '../components/ui';
+import { ForwardingCard } from '../components/ForwardingCard';
 import { CURRENCIES, currencySymbol, formatDate, formatLocalDateTime, formatMoney } from '../core/util';
 import { currentProfile, REGION_CODES, REGIONS, RegionCode, regionOverride } from '../core/region';
 import { saveRegionOverride } from '../lib/region';
@@ -158,6 +159,7 @@ export default function Settings() {
           />
         </Card>
       ) : null}
+      {isAdmin && tab === 'household' ? <ForwardingCard /> : null}
       {isAdmin && tab === 'household' ? (
         <Card testID="metal-rates">
           <H>Gold, silver and diamond rates</H>

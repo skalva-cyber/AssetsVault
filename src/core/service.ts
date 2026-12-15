@@ -171,6 +171,9 @@ export function regionSettings(base: HouseholdSettings, region: RegionCode, sour
   return out;
 }
 
+/** Kinds of items whose balance drifts and should be refreshed every month (same list as engagement.ts). */
+const REFRESH_CATEGORY_IDS = ['bank', 'cash', 'liability', 'loan_individual', 'loan_company'];
+
 export class VaultService {
   readonly backend: Backend;
   readonly mail: EmailTransport;
@@ -1831,12 +1834,18 @@ export class VaultService {
       const entries = this.activity.filter((e) => (last ? e.at > since : e.at >= since) && e.action !== 'purge' && (e.memberIds.length === 0 || e.memberIds.some((id) => vis.has(id)))).reverse();
       if (!entries.length) continue;
       const lines = entries.map((e) => `• ${formatDateTime(e.at)} ${this.memberName(e.actorId)} ${verb(e.action)} ${entityLabel(e.entityType)} "${e.entityTitle}"` + e.changes.map((c) => `\n   ${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join(''));
+      // Their own bank, cash and loan balances that are over a month old, each with a one-tap update link.
+      const stale = this.liveAssets()
+        .filter((a) => REFRESH_CATEGORY_IDS.includes(a.categoryId) && a.owners.some((o) => o.memberId === m.id) && this.valueAsOf(a).days > 30)
+        .slice(0, 10);
+      const staleText = stale.length ? `\n\nBalances to update (over a month old):\n${stale.map((a) => `• ${a.title}: ${this.refreshLink(a.id)}`).join('\n')}` : '';
+      const staleHtml = stale.length ? `<p><b>Balances to update</b> (over a month old):</p><ul>${stale.map((a) => `<li><a href="${escapeHtml(this.refreshLink(a.id))}">${escapeHtml(a.title)}</a></li>`).join('')}</ul>` : '';
       await this.queueEmail({
         kind: 'digest',
         to: [m.email!],
         subject: `${this.household!.name}: daily summary – ${entries.length} change${entries.length === 1 ? '' : 's'}`,
-        text: `Changes in ${this.household!.name} since ${formatDateTime(since)}:\n\n${lines.join('\n')}\n\nYou chose one email a day in your member settings.\n${this.appUrl}activity\n${tag}`,
-        html: `<div style="font-family:Arial,sans-serif;font-size:15px"><h2 style="color:#0f5132">${escapeHtml(this.household!.name)} – daily summary</h2><ul>${entries.map((e) => `<li>${escapeHtml(formatDateTime(e.at))} <b>${escapeHtml(this.memberName(e.actorId))}</b> ${verb(e.action)} ${entityLabel(e.entityType)} “${escapeHtml(e.entityTitle)}”${e.changes.length ? `<br><small>${e.changes.map((c) => `${escapeHtml(c.field)}: ${escapeHtml(c.from || '—')} → ${escapeHtml(c.to || '—')}`).join('; ')}</small>` : ''}</li>`).join('')}</ul><p><a href="${this.appUrl}activity">Open the activity log</a></p><span style="display:none">${tag}</span></div>`,
+        text: `Changes in ${this.household!.name} since ${formatDateTime(since)}:\n\n${lines.join('\n')}${staleText}\n\nYou chose one email a day in your member settings.\n${this.appUrl}activity\n${tag}`,
+        html: `<div style="font-family:Arial,sans-serif;font-size:15px"><h2 style="color:#0f5132">${escapeHtml(this.household!.name)} – daily summary</h2><ul>${entries.map((e) => `<li>${escapeHtml(formatDateTime(e.at))} <b>${escapeHtml(this.memberName(e.actorId))}</b> ${verb(e.action)} ${entityLabel(e.entityType)} “${escapeHtml(e.entityTitle)}”${e.changes.length ? `<br><small>${e.changes.map((c) => `${escapeHtml(c.field)}: ${escapeHtml(c.from || '—')} → ${escapeHtml(c.to || '—')}`).join('; ')}</small>` : ''}</li>`).join('')}</ul>${staleHtml}<p><a href="${this.appUrl}activity">Open the activity log</a></p><span style="display:none">${tag}</span></div>`,
       });
       sent++;
     }
@@ -1918,6 +1927,11 @@ export class VaultService {
     const text = `${actor} made ${b.entries.length} change(s) in ${this.household!.name}:\n\n${lines.join('\n\n')}\n\nFor your security this email never contains full account numbers, ID numbers or document images.`;
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px"><h2 style="color:#0f5132">${escapeHtml(this.household!.name)} – AssetsVault</h2><p><b>${escapeHtml(actor)}</b> made ${b.entries.length} change(s):</p><table style="border-collapse:collapse;width:100%">${rows.join('')}</table><p style="color:#666;font-size:12px">For your security this email never contains full account numbers, ID numbers or document images.</p></div>`;
     await this.queueEmail({ kind: 'instant', to, subject, text, html, activityIds: b.entries.map((e) => e.id) });
+  }
+
+  /** Opens the asset with a focused "new balance" card (plan section 12d). */
+  refreshLink(assetId: string) {
+    return `${this.appUrl}asset/${assetId}?refresh=1`;
   }
 
   deepLink(e: Pick<ActivityEntry, 'entityType' | 'entityId'>) {
@@ -2018,7 +2032,17 @@ export class VaultService {
     };
     for (const a of this.visibleAssets()) {
       const cat = this.category(a.categoryId);
-      for (const f of cat?.fields ?? []) if (f.reminder) push(a.fields[f.key] as string, f.reminder, a.title, ownerIds(a), 'asset', a.id);
+      for (const f of cat?.fields ?? []) {
+        // A policy whose maturity was already recorded (renewed / moved / closed) needs no reminder.
+        if (f.key === 'maturityDate' && a.fields.maturityAction) continue;
+        if (f.reminder) push(a.fields[f.key] as string, f.reminder, a.title, ownerIds(a), 'asset', a.id);
+      }
+      // Fixed / recurring deposits on a bank account: one reminder each on its maturity date (plan section 12e).
+      for (const s of a.subItems ?? []) {
+        if (!s.maturityDate) continue;
+        const days = daysBetween(today, s.maturityDate);
+        if (days <= horizonDays && days >= -30) out.push({ id: `${a.id}:${s.id}:maturity`, date: s.maturityDate, daysLeft: days, label: `${s.kind === 'RD' ? 'RD' : 'FD'} maturity`, title: `${a.title} – ${s.label}`, memberIds: ownerIds(a), entityType: 'asset', entityId: a.id });
+      }
     }
     const vis = new Set(this.visibleMembers().map((m) => m.id));
     for (const i of this.identities.filter((x) => !x.deletedAt && vis.has(x.memberId)))

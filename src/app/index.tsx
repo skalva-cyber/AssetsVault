@@ -13,6 +13,7 @@ import { t, tr, trf } from '../lib/i18n';
 import { FONT, useTheme } from '../lib/theme';
 import { useVault } from '../lib/VaultContext';
 import { cloudConfigured } from '../lib/runtime';
+import { LastUpdatedLine, MetalSpikeBanner, QuickActions, ReadinessRing, RefreshOffer } from '../components/Nudges';
 
 export default function Home() {
   const { svc, touch, rt } = useVault();
@@ -162,7 +163,11 @@ function FamilyTab({ wide }: { wide: boolean }) {
         <T sub>
           {cons.assetCount} assets · joint assets counted once, split by ownership % · insurance cover {money(cons.insuranceCover)} (not counted)
         </T>
+        <LastUpdatedLine />
       </Card>
+      <QuickActions />
+      <MetalSpikeBanner />
+      <RefreshOffer />
       {svc.hasMixedCountries() ? <CountryCard /> : null}
       {approvals.length ? (
         <Card onPress={() => go('/settings')}>
@@ -175,6 +180,7 @@ function FamilyTab({ wide }: { wide: boolean }) {
         </Card>
       ) : null}
       <EasyStart />
+      {cons.assetCount > 0 ? <ReadinessRing /> : null}
       <Btn icon="➕" label={t('addAsset', lang)} onPress={() => go('/asset/new')} testID="add-asset" />
       {simple ? (
         <>

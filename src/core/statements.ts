@@ -554,7 +554,8 @@ export function matchStatement(svc: VaultService, s: ParsedStatement): { asset?:
 
 // ---------------------------------------------------------------- the agent
 
-export type ProposalStatus = 'applied' | 'review' | 'unmatched' | 'unchanged' | 'ignored' | 'older' | 'unreadable';
+/** pending_review: a statement a family member forwarded by email. It always waits for an admin's OK. */
+export type ProposalStatus = 'applied' | 'review' | 'pending_review' | 'unmatched' | 'unchanged' | 'ignored' | 'older' | 'unreadable';
 
 export interface StatementProposal {
   id: ID;
@@ -576,6 +577,9 @@ export interface StatementProposal {
   createdAt: string;
   decidedAt?: string;
   decidedBy?: ID;
+  /** Set on forwarded statements (always false: never applied without an admin). */
+  autoApplied?: false;
+  forwardedBy?: string;
 }
 
 export interface StatementAgentState {
@@ -603,7 +607,7 @@ export function agentState(svc: VaultService): StatementAgentState {
   return { autoApply: s?.autoApply ?? true, lastRunAt: s?.lastRunAt, lastSource: s?.lastSource, processed: s?.processed ?? [], proposals: s?.proposals ?? [], lastAsOf: s?.lastAsOf ?? {} };
 }
 
-async function saveState(svc: VaultService, state: StatementAgentState) {
+export async function saveState(svc: VaultService, state: StatementAgentState) {
   state.processed = state.processed.slice(-MAX_PROCESSED);
   state.proposals = state.proposals.slice(0, MAX_PROPOSALS);
   svc.household!.settings = { ...svc.household!.settings, statementAgent: state };

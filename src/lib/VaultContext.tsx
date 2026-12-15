@@ -1,3 +1,4 @@
+import { runMaturityEmails } from '../core/reminders';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { VaultService } from '../core/service';
@@ -67,6 +68,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     const svc = rt.svc;
     void svc.purgeBin().catch(() => {});
     void svc.runExpiryReminders().catch(() => {});
+    // Deposits, CDs and policies that mature today: one email each with a link to the Maturity action card.
+    void runMaturityEmails(svc).catch(() => {});
     const i = setInterval(() => void svc.tick().catch((e) => console.warn('tick', e)), 5000);
     return () => clearInterval(i);
   }, [rt, stage]);
