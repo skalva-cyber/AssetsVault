@@ -739,7 +739,7 @@ await check('US region: SSN accepts only the last 4 digits (a full SSN is refuse
   assert(!/123-?45-?6789/.test(all), 'a full SSN reached storage');
 });
 
-await check('US family with India assets: "By country" totals in $ and ₹, and a country filter', async () => {
+await check('US family with India assets: "US Assets ($)" and "India Assets (₹)" tabs, "By country" totals and a country filter', async () => {
   await nav('/asset/new');
   await id('cat-cash').click();
   await id('asset-title').fill('NRE savings in India');
@@ -754,6 +754,14 @@ await check('US family with India assets: "By country" totals in $ and ₹, and 
   const inr = await id('country-total-IN').innerText();
   assert(us.includes('$') && money(us) === MILLER_TOTAL, `US total ${us}`);
   assert(inr === '₹500,000', `India total ${inr}`);
+  await id('tab-country-IN').click();
+  assert((await id('country-tab-total').innerText()) === '₹500,000', 'India Assets tab total');
+  await page.getByText('NRE savings in India').first().waitFor();
+  await id('tab-country-US').click();
+  assert(money(await id('country-tab-total').innerText()) === MILLER_TOTAL, 'US Assets tab total');
+  await page.getByText('Chase Total Checking').first().waitFor();
+  assert((await page.getByText('NRE savings in India').count()) === 0, 'India asset on the US tab');
+  await home();
   await id('country-IN').click();
   await page.getByText('NRE savings in India').first().waitFor();
   assert((await page.getByText('Chase Total Checking').count()) === 0, 'US asset shown under India filter');
@@ -808,11 +816,18 @@ await check('Region switch: admin moves the family to India (₹, DD-MM-YYYY); a
   assert((await id('region-sample').innerText()).includes('31-12-2026'), 'override not cleared');
 });
 
-await check('New vault: region suggested from the device and changeable before creating', async () => {
+await check('New vault: region pill on sign-in (suggested from the device), carried to the create form and changeable', async () => {
   const p2 = await browser.newPage({ timezoneId: 'America/New_York', locale: 'en-US' });
   page = p2;
   await page.goto(BASE + '/');
   await id('landing-signin').click();
+  await id('region-pill').waitFor();
+  assert((await id('region-pill').innerText()).includes('United States: USD, MM-DD-YYYY'), 'sign-in region pill not US');
+  await id('region-pill').click();
+  await id('signin-region-IN').click();
+  assert((await id('region-pill').innerText()).includes('India: INR, DD-MM-YYYY'), 'region pill did not change');
+  await id('region-pill').click();
+  await id('signin-region-US').click();
   await id('email-input').fill('newus@example.com');
   await id('send-code').click();
   const code = (await id('dev-code').innerText()).replace(/\D/g, '');
@@ -820,7 +835,7 @@ await check('New vault: region suggested from the device and changeable before c
   await id('verify-code').click();
   await id('your-name').fill('Pat Lee');
   await id('new-region-hint').waitFor();
-  assert((await id('new-region-hint').innerText()).includes('Suggested from this device: USD amounts, dates as MM-DD-YYYY'), 'US not suggested');
+  assert((await id('new-region-hint').innerText()).startsWith('USD amounts, dates as MM-DD-YYYY'), 'sign-in pill choice not carried to the create form');
   await id('new-region-GLOBAL').click();
   assert((await id('new-region-hint').innerText()).startsWith('USD amounts, dates as YYYY-MM-DD'), 'manual change not shown');
   await id('new-region-US').click();

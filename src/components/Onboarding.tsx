@@ -11,7 +11,7 @@ import { FONT, SERIF, useTheme } from '../lib/theme';
 import { cloudConfigured, isDesktop, switchStorage } from '../lib/runtime';
 import { useVault } from '../lib/VaultContext';
 import { Btn, Card, Chips, Field, H, Row, T, TrText } from './ui';
-import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage, trf } from '../lib/i18n';
+import { Lang, LANGUAGES, currentLanguage, setDeviceLanguage, tr, trf } from '../lib/i18n';
 import { kv } from '../lib/platform';
 import * as IMG from './landingImages';
 import { isInstalled, isIos, useInstallPrompt } from '../lib/install';
@@ -48,6 +48,7 @@ const isGmail = (e: string) => /@(gmail|googlemail)\.com$/i.test(e.trim());
  */
 export function SignIn() {
   const { rt, svc, onOpened, showToast } = useVault();
+  const c = useTheme();
   const [step, setStep] = useState<'landing' | 'start' | 'code' | 'mfa' | 'choose' | 'create'>('landing');
   const [factorId, setFactorId] = useState('');
   const [via, setVia] = useState<'email' | 'gmail'>('email');
@@ -60,13 +61,14 @@ export function SignIn() {
   // Region of the new vault: suggested from this device (time zone, language) or the site's server, and changeable.
   const [region, setRegion] = useState<{ code: RegionCode; source: 'timezone' | 'language' | 'country' | 'default' | 'manual' } | null>(null);
   useEffect(() => {
-    if (step !== 'create' || region) return;
+    if ((step !== 'create' && step !== 'start') || region) return;
     let live = true;
     void detectRegionNow().then((d) => live && setRegion((r) => r ?? { code: d.region, source: d.source }));
     return () => {
       live = false;
     };
   }, [step]);
+  const [regionOpen, setRegionOpen] = useState(false);
   const local = rt?.mode === 'local';
   // Show "Continue with Google" only when Google is switched on in Supabase; otherwise the Gmail code path.
   const [googleOn, setGoogleOn] = useState(false);
@@ -156,6 +158,23 @@ export function SignIn() {
             <T sub>Enter your email. We'll send a 6-digit code to it to confirm it's you. No password or PIN needed.</T>
             <Field label="Email address" value={email} onChange={setEmail} keyboard="email-address" testID="email-input" placeholder="you@example.com" />
             <Btn testID="send-code" label="Email me a code" onPress={() => sendCode('email')} />
+            {region ? (
+              <Pressable onPress={() => setRegionOpen((o) => !o)} testID="region-pill" accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: c.border }}>
+                <T raw>{`${REGIONS[region.code].flag} ${trf('{region}: {currency}, {format}', { region: tr(REGIONS[region.code].label), currency: REGIONS[region.code].currency, format: REGIONS[region.code].dateFormat })} · ${tr('Change')}`}</T>
+              </Pressable>
+            ) : null}
+            {regionOpen ? (
+              <Chips
+                label="Where does your family live?"
+                options={REGION_CODES.map((r) => ({ id: r, label: `${REGIONS[r].flag} ${REGIONS[r].label}` }))}
+                value={region?.code}
+                onChange={(v) => {
+                  setRegion({ code: v as RegionCode, source: 'manual' });
+                  setRegionOpen(false);
+                }}
+                testID="signin-region"
+              />
+            ) : null}
           </Card>
           {isDesktop() && cloudConfigured() ? (
             <Card testID="storage-choice">

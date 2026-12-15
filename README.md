@@ -104,7 +104,7 @@ Besides the app source, this repository holds everything produced for the Hackth
 - **Miller family sample** for US vaults (home and mortgage, checking, high-yield savings, 401(k), Roth IRA, 529, term life), every item tagged "Sample data".
 - **Statement agent, US**: Chase, Bank of America, Wells Fargo, Citibank, Capital One, Fidelity, Vanguard and Charles Schwab, each tested on sample statements in common layouts (`tests/us-statements.test.ts`), not yet on real ones.
 - **US fields by asset country**: a US house asks for Parcel ID / APN, county, ZIP code, HOA and whether it is in a revocable living trust; bank accounts take an ABA routing number (checksum checked) and a POD beneficiary; "Brokerage & Retirement Accounts" covers 401(k), IRA, 529 and HSA with beneficiaries and TOD; cars take a VIN (check digit checked) and a registration renewal reminder; US loans add mortgage, HELOC, auto and student loans; US papers (deed, title insurance, 1099s, vehicle title). An India asset in the same family keeps survey number, IFSC, RC and PUC.
-- **By country**: families with US and India assets see each country's total in its own currency and can filter Search by country.
+- **US Assets ($) and India Assets (₹) tabs** next to Family when a family has both, plus a **By country** card and a country filter in Search. The sign-in screen shows the suggested region with a Change button.
 - **U.S. privacy wording** is a draft for legal review (`docs/us-privacy-draft.md`) and is not on the live privacy page.
 
 ## Statement agent
