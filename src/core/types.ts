@@ -159,6 +159,12 @@ export interface FieldDef {
   placeholder?: string;
   /** Field whose date drives a reminder */
   reminder?: string;
+  /** Shown only for assets in this country (US or India); other countries' fields still show when they hold a value. */
+  region?: 'US' | 'IN';
+  /** Wording for US assets (e.g. "ZIP code" for "PIN code"). */
+  labelUS?: string;
+  /** Validation for US identifiers: ABA routing number checksum, VIN check digit. */
+  check?: 'aba' | 'vin';
 }
 
 export interface CategoryDef {
@@ -170,6 +176,10 @@ export interface CategoryDef {
   docTypes: string[];
   /** Doc types that should be present; drives the "missing documents" indicator. */
   recommendedDocs: string[];
+  /** Documents to look for on US assets (default: recommendedDocs without India-only papers). */
+  recommendedDocsUS?: string[];
+  /** Name of the category for US families (e.g. "Brokerage & Retirement Accounts"). */
+  labelUS?: string;
   /** A debt (loan taken): its value is subtracted from net worth. */
   isLiabilityLike?: boolean;
   custom?: boolean;

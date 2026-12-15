@@ -1,4 +1,4 @@
-import { NO_ACQUISITION, NO_NOMINEE } from '../core/categories';
+import { fieldProblem, NO_ACQUISITION, NO_NOMINEE } from '../core/categories';
 import { SmartFill } from '../core/smartfill';
 import { tr, trf } from '../lib/i18n';
 import { PickedFile } from '../lib/platform';
@@ -39,7 +39,7 @@ export function FieldInput({ f, value, onChange }: { f: FieldDef; value: any; on
     case 'file':
       return <T sub>{f.label}: attach files in the Documents section after saving.</T>;
     default:
-      return <Field label={f.label + (f.required ? ' *' : '')} value={value ?? ''} onChange={onChange} testID={tid} placeholder={f.placeholder} />;
+      return <Field label={f.label + (f.required ? ' *' : '')} value={value ?? ''} onChange={onChange} testID={tid} placeholder={f.placeholder} hint={fieldProblem(f, value)} />;
   }
 }
 
@@ -95,6 +95,8 @@ export function AssetForm({ category, initial: editing, defaultOwner, prefill, s
   const [fields, setFields] = useState<Record<string, any>>({ ...(initial?.fields ?? prefillFields(category, prefill)) });
   const [subItems, setSubItems] = useState(initial?.subItems ?? []);
   const [linked, setLinked] = useState<string[]>(initial?.linkedAssetIds ?? []);
+  // Fields follow the asset's country: US assets get ZIP code, APN, routing number, VIN, 401(k)/IRA types; India keeps survey no., IFSC, PUC.
+  const shown = svc.categoryFor({ categoryId: category.id, currency, fields }) ?? category;
   const isLoan = category.id.startsWith('loan_');
   const isDebt = !!category.isLiabilityLike;
   const noAcquisition = NO_ACQUISITION.includes(category.id);
@@ -157,7 +159,7 @@ export function AssetForm({ category, initial: editing, defaultOwner, prefill, s
       ) : null}
       <Card>
         <H>
-          {category.icon} {category.label}
+          {shown.icon} {shown.label}
         </H>
         <Field label="Title *" value={title} onChange={setTitle} testID="asset-title" placeholder="A name you will recognise" />
         {isLoan ? <T sub>Outstanding is calculated automatically: amount lent minus repayments.</T> : <Field label={isDebt ? 'Amount still owed' : 'Current value (estimate)'} value={value} onChange={(v) => setValue(v.replace(/[^0-9.]/g, ''))} keyboard="numeric" testID="asset-value" hint={isDebt ? 'This is subtracted from net worth.' : undefined} />}
@@ -203,7 +205,7 @@ export function AssetForm({ category, initial: editing, defaultOwner, prefill, s
       </Card>
       <Card>
         <H>Details</H>
-        {category.fields.map((f) => (
+        {shown.fields.map((f) => (
           <FieldInput key={f.key} f={f} value={fields[f.key]} onChange={(v) => setFields((x) => ({ ...x, [f.key]: v }))} />
         ))}
       </Card>

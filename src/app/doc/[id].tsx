@@ -80,7 +80,7 @@ export default function DocViewer() {
   const isText = doc.mimeType.startsWith('text/');
   const parent = doc.parentType === 'asset' ? svc.asset(doc.parentId) : undefined;
   const canEdit = !doc.deletedAt && (svc.me?.role === 'admin' || (parent ? svc.canEditAsset(parent) : true));
-  const docTypes = (parent && svc.category(parent.categoryId)?.docTypes) || [doc.docType, 'Other'];
+  const docTypes = ((parent && svc.categoryFor(parent)?.docTypes) || [doc.docType, 'Other']).concat((parent && svc.categoryFor(parent)?.docTypes.includes(doc.docType)) || !parent ? [] : [doc.docType]);
 
   return (
     <Screen title={doc.title} testID="doc-viewer">

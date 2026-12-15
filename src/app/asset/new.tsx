@@ -38,7 +38,7 @@ export default function NewAsset() {
             </Card>
           ) : null}
           <T sub>Or pick what you would like to record:</T>
-          <CategoryGrid categories={svc.categories} onPick={setCat} />
+          <CategoryGrid categories={svc.localCategories} onPick={setCat} />
           {svc.me?.role === 'admin' ? <Btn kind="ghost" icon="🧩" label="Create a custom category" onPress={() => go('/categories')} /> : null}
         </>
       )}

@@ -2,40 +2,47 @@ import { CategoryDef, FieldDef } from './types';
 
 // Configuration-driven categories: adding a category or field needs no code changes elsewhere.
 
+// Fields with region: 'IN' or 'US' show only for assets in that country (or when they already hold a value);
+// labelUS is the wording for US assets. See localizeCategory below.
 const address: FieldDef[] = [
-  { key: 'doorNo', label: 'Door / Plot No', type: 'text' },
+  { key: 'doorNo', label: 'Door / Plot No', type: 'text', labelUS: 'House / unit number' },
   { key: 'street', label: 'Street', type: 'text' },
-  { key: 'village', label: 'Village / Town', type: 'text' },
-  { key: 'taluk', label: 'Taluk / Mandal', type: 'text' },
-  { key: 'district', label: 'District', type: 'text' },
+  { key: 'village', label: 'Village / Town', type: 'text', labelUS: 'City / town' },
+  { key: 'taluk', label: 'Taluk / Mandal', type: 'text', region: 'IN' },
+  { key: 'district', label: 'District', type: 'text', region: 'IN' },
+  { key: 'county', label: 'County', type: 'text', region: 'US' },
   { key: 'state', label: 'State', type: 'text' },
-  { key: 'pin', label: 'PIN code', type: 'text' },
+  { key: 'pin', label: 'PIN code', type: 'text', labelUS: 'ZIP code' },
 ];
 
 const propertyFields: FieldDef[] = [
   ...address,
-  { key: 'surveyNo', label: 'Survey / Plot / Flat number', type: 'text' },
+  { key: 'surveyNo', label: 'Survey / Plot / Flat number', type: 'text', region: 'IN' },
+  { key: 'apn', label: 'Parcel ID / APN', type: 'text', region: 'US' },
   { key: 'area', label: 'Area', type: 'number' },
   { key: 'areaUnit', label: 'Area unit', type: 'dropdown', options: ['acres', 'guntas', 'cents', 'sq ft', 'sq yd', 'hectares'] },
-  { key: 'boundaries', label: 'Boundaries (N/S/E/W)', type: 'multiline' },
+  { key: 'boundaries', label: 'Boundaries (N/S/E/W)', type: 'multiline', region: 'IN' },
   { key: 'mapLink', label: 'Map pin / link', type: 'link' },
-  { key: 'regNo', label: 'Registration number', type: 'text' },
-  { key: 'regDate', label: 'Registration date', type: 'date' },
-  { key: 'sro', label: 'Sub-registrar office', type: 'text' },
-  { key: 'taxId', label: 'Property tax ID', type: 'text' },
+  { key: 'regNo', label: 'Registration number', type: 'text', labelUS: 'Deed recording number' },
+  { key: 'regDate', label: 'Registration date', type: 'date', labelUS: 'Deed recording date' },
+  { key: 'sro', label: 'Sub-registrar office', type: 'text', region: 'IN' },
+  { key: 'taxId', label: 'Property tax ID', type: 'text', labelUS: 'Property tax account number' },
+  { key: 'titledIn', label: 'Titled in', type: 'dropdown', options: ['Individual name(s)', 'Joint with right of survivorship', 'Revocable living trust', 'LLC'], region: 'US' },
+  { key: 'trustName', label: 'Trust name (if held in a trust)', type: 'text', region: 'US' },
+  { key: 'hoa', label: 'HOA details (name, dues, contact)', type: 'multiline', region: 'US' },
 ];
 
 const landDocs = [
-  'Sale deed', 'Title deed', 'Patta / Khata', 'Chitta / Adangal / 7-12 extract (RTC)', 'Encumbrance certificate',
+  'Sale deed', 'Title deed', 'Deed', 'Title insurance policy', 'Property tax bill', 'Patta / Khata', 'Chitta / Adangal / 7-12 extract (RTC)', 'Encumbrance certificate',
   'Mutation record', 'Land tax receipt', 'Survey sketch / FMB', 'Conversion order', 'Partition / Settlement / Gift deed',
   'Will', 'Power of attorney', 'Photo', 'Other',
 ];
 const homeDocs = [
   'Sale deed', 'Sale agreement', 'Allotment letter', 'Occupancy / Completion certificate', 'Approved building plan',
   'Property tax receipt', 'Society share certificate', 'Electricity / Water connection', 'Home loan closure / NOC',
-  'Encumbrance certificate', 'Photo', 'Other',
+  'Encumbrance certificate', 'Deed', 'Title insurance policy', 'Property tax bill', 'Homeowners insurance', 'HOA documents', 'Mortgage statement', 'Photo', 'Other',
 ];
-const accountDocs = ['Passbook / Statement', 'Cheque leaf', 'Account opening form', 'CML / Holding statement', 'Nomination form', 'Other'];
+const accountDocs = ['Passbook / Statement', 'Cheque leaf', 'Account opening form', 'CML / Holding statement', 'Nomination form', 'Beneficiary designation form', 'Form 1099-B', 'Form 1099-DIV', 'Form 1099-INT', 'Form 5498', 'Other'];
 const loanDocs = ['Promissory note', 'Loan agreement', 'Cheque / Post-dated cheque', 'Acknowledgement', 'Repayment receipt', 'Other'];
 const valuableDocs = ['Bill / Invoice', 'Hallmark certificate', 'Valuation certificate', 'Warranty card', 'Inheritance document', 'Photo', 'Other'];
 const insuranceDocs = ['Policy document', 'Premium receipt', 'Nominee form', 'Other'];
@@ -53,16 +60,19 @@ const insuranceFields: FieldDef[] = [
 ];
 
 export const BUILTIN_CATEGORIES: CategoryDef[] = [
-  { id: 'land', label: 'Lands', icon: '🗺️', group: 'property', fields: propertyFields, docTypes: landDocs, recommendedDocs: ['Sale deed', 'Encumbrance certificate', 'Patta / Khata'] },
-  { id: 'apartment', label: 'Apartments', icon: '🏢', group: 'property', fields: propertyFields, docTypes: homeDocs, recommendedDocs: ['Sale deed', 'Property tax receipt'] },
-  { id: 'house', label: 'Houses', icon: '🏠', group: 'property', fields: propertyFields, docTypes: homeDocs, recommendedDocs: ['Sale deed', 'Property tax receipt'] },
-  { id: 'agri_land', label: 'Agricultural Lands', icon: '🌾', group: 'property', fields: propertyFields, docTypes: landDocs, recommendedDocs: ['Sale deed', 'Patta / Khata', 'Chitta / Adangal / 7-12 extract (RTC)'] },
+  { id: 'land', label: 'Lands', icon: '🗺️', group: 'property', fields: propertyFields, docTypes: landDocs, recommendedDocs: ['Sale deed', 'Encumbrance certificate', 'Patta / Khata'], recommendedDocsUS: ['Deed', 'Title insurance policy'] },
+  { id: 'apartment', label: 'Apartments', icon: '🏢', group: 'property', fields: propertyFields, docTypes: homeDocs, recommendedDocs: ['Sale deed', 'Property tax receipt'], recommendedDocsUS: ['Deed', 'Property tax bill', 'Homeowners insurance'] },
+  { id: 'house', label: 'Houses', icon: '🏠', group: 'property', fields: propertyFields, docTypes: homeDocs, recommendedDocs: ['Sale deed', 'Property tax receipt'], recommendedDocsUS: ['Deed', 'Property tax bill', 'Homeowners insurance'] },
+  { id: 'agri_land', label: 'Agricultural Lands', icon: '🌾', group: 'property', fields: propertyFields, docTypes: landDocs, recommendedDocs: ['Sale deed', 'Patta / Khata', 'Chitta / Adangal / 7-12 extract (RTC)'], recommendedDocsUS: ['Deed', 'Property tax bill'] },
   {
-    id: 'demat', label: 'Stock / Demat Accounts', icon: '📈', group: 'financial', docTypes: accountDocs, recommendedDocs: ['CML / Holding statement'],
+    id: 'demat', label: 'Stock / Demat Accounts', labelUS: 'Brokerage & Retirement Accounts', icon: '📈', group: 'financial', docTypes: accountDocs, recommendedDocs: ['CML / Holding statement'], recommendedDocsUS: [],
     fields: [
-      { key: 'broker', label: 'Broker', type: 'text', required: true },
-      { key: 'clientId', label: 'Client ID', type: 'text', sensitive: true },
-      { key: 'dpId', label: 'DP ID', type: 'text', sensitive: true },
+      { key: 'broker', label: 'Broker', type: 'text', required: true, labelUS: 'Custodian / broker' },
+      { key: 'accountKind', label: 'Account type', type: 'dropdown', options: ['Individual brokerage', 'Joint brokerage', 'Traditional 401(k)', 'Roth 401(k)', 'Traditional IRA', 'Roth IRA', 'Rollover IRA', '529 education plan', 'HSA'], region: 'US' },
+      { key: 'clientId', label: 'Client ID', type: 'text', sensitive: true, labelUS: 'Account number' },
+      { key: 'dpId', label: 'DP ID', type: 'text', sensitive: true, region: 'IN' },
+      { key: 'beneficiaries', label: 'Primary / contingent beneficiaries', type: 'multiline', region: 'US' },
+      { key: 'tod', label: 'Transfer-on-death (TOD) registration', type: 'boolean', region: 'US' },
       { key: 'loginLink', label: 'Broker login link', type: 'link' },
     ],
   },
@@ -71,10 +81,12 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
     fields: [
       { key: 'bank', label: 'Bank', type: 'text', required: true },
       { key: 'branch', label: 'Branch', type: 'text' },
-      { key: 'accountType', label: 'Account type', type: 'dropdown', options: ['Savings', 'Current', 'Checking', 'NRE', 'NRO', 'Salary', 'Joint'] },
+      { key: 'accountType', label: 'Account type', type: 'dropdown', options: ['Savings', 'Current', 'Checking', 'High-yield savings', 'CD', 'Money market', 'NRE', 'NRO', 'Salary', 'Joint'] },
       { key: 'last4', label: 'Account no. (last 4 digits only)', type: 'last4' },
-      { key: 'ifsc', label: 'IFSC', type: 'text' },
-      { key: 'netBankingLink', label: 'Net banking link', type: 'link' },
+      { key: 'ifsc', label: 'IFSC', type: 'text', region: 'IN' },
+      { key: 'routing', label: 'ABA routing number (9 digits)', type: 'text', region: 'US', check: 'aba' },
+      { key: 'pod', label: 'Payable-on-death (POD) beneficiary', type: 'text', region: 'US' },
+      { key: 'netBankingLink', label: 'Net banking link', type: 'link', labelUS: 'Online banking link' },
     ],
   },
   {
@@ -175,13 +187,15 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
     ],
   },
   {
-    id: 'vehicle', label: 'Vehicles', icon: '🚗', group: 'other', docTypes: ['RC', 'Insurance policy', 'PUC', 'Invoice', 'Loan NOC', 'Permit', 'Photo', 'Other'], recommendedDocs: ['RC', 'Insurance policy'],
+    id: 'vehicle', label: 'Vehicles', icon: '🚗', group: 'other', docTypes: ['RC', 'Vehicle title', 'Registration card', 'Insurance policy', 'Auto insurance card', 'PUC', 'Invoice', 'Loan NOC', 'Permit', 'Photo', 'Other'], recommendedDocs: ['RC', 'Insurance policy'], recommendedDocsUS: ['Vehicle title', 'Auto insurance card'],
     fields: [
       { key: 'vehicleType', label: 'Type', type: 'dropdown', options: ['Car', 'Two-wheeler', 'Tractor', 'Truck', 'Other'] },
       { key: 'makeModel', label: 'Make / Model', type: 'text', required: true },
-      { key: 'regNo', label: 'Registration number', type: 'text' },
+      { key: 'regNo', label: 'Registration number', type: 'text', labelUS: 'License plate' },
+      { key: 'vin', label: 'VIN (17 characters)', type: 'text', region: 'US', check: 'vin' },
       { key: 'insuranceExpiry', label: 'Insurance expiry', type: 'date', reminder: 'Vehicle insurance expiry' },
-      { key: 'pucExpiry', label: 'PUC expiry', type: 'date', reminder: 'PUC expiry' },
+      { key: 'pucExpiry', label: 'PUC expiry', type: 'date', reminder: 'PUC expiry', region: 'IN' },
+      { key: 'registrationRenewal', label: 'Registration renewal date', type: 'date', reminder: 'Registration renewal', region: 'US' },
     ],
   },
   { id: 'term_insurance', label: 'Term Insurance', icon: '🛡️', group: 'insurance', fields: insuranceFields, docTypes: insuranceDocs, recommendedDocs: ['Policy document'] },
@@ -194,13 +208,13 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
     docTypes: ['Loan sanction letter', 'Loan agreement', 'Repayment schedule', 'Loan statement', 'Loan closure / NOC', 'Other'],
     recommendedDocs: ['Loan sanction letter'],
     fields: [
-      { key: 'loanType', label: 'Loan type', type: 'dropdown', options: ['Home loan', 'Vehicle loan', 'Gold loan', 'Personal loan', 'Education loan', 'Loan against property', 'Credit card', 'Other'] },
+      { key: 'loanType', label: 'Loan type', type: 'dropdown', options: ['Home loan', 'Mortgage', 'HELOC', 'Vehicle loan', 'Auto loan', 'Gold loan', 'Personal loan', 'Education loan', 'Federal student loan', 'Private student loan', 'Loan against property', 'Credit card', 'Other'] },
       { key: 'lender', label: 'Lender (bank / person)', type: 'text', required: true },
       { key: 'last4', label: 'Loan account no. (last 4 digits only)', type: 'last4' },
       { key: 'sanctioned', label: 'Amount borrowed', type: 'currency' },
       { key: 'interestRate', label: 'Interest rate (% per year)', type: 'percent' },
-      { key: 'emi', label: 'EMI (monthly instalment)', type: 'currency' },
-      { key: 'emiDate', label: 'Next EMI date', type: 'date', reminder: 'EMI due' },
+      { key: 'emi', label: 'EMI (monthly instalment)', type: 'currency', labelUS: 'Monthly payment' },
+      { key: 'emiDate', label: 'Next EMI date', type: 'date', reminder: 'EMI due', labelUS: 'Next payment date' },
       { key: 'endDate', label: 'Loan end date', type: 'date', reminder: 'Loan ends' },
     ],
   },
@@ -327,3 +341,76 @@ export const CATEGORY_TEMPLATES: CategoryTemplate[] = [
 
 /** Statuses that count as "still to sell". */
 export const OPEN_STATUSES = ['Unsold', 'In stock'];
+
+// ---------------------------------------------------------------- regions
+
+/** Papers, options and wording that belong to one country. */
+const IN_ONLY = new Set([
+  'Patta / Khata', 'Chitta / Adangal / 7-12 extract (RTC)', 'Encumbrance certificate', 'Mutation record', 'Survey sketch / FMB', 'Conversion order',
+  'Society share certificate', 'Cheque leaf', 'CML / Holding statement', 'RC', 'PUC', 'Permit',
+  'Current', 'NRE', 'NRO', 'Salary', 'guntas', 'cents', 'Gold loan', 'Loan against property', 'Home loan', 'Vehicle loan', 'Education loan',
+]);
+const US_ONLY = new Set([
+  'Deed', 'Title insurance policy', 'Property tax bill', 'Homeowners insurance', 'HOA documents', 'Mortgage statement', 'Beneficiary designation form',
+  'Form 1099-B', 'Form 1099-DIV', 'Form 1099-INT', 'Form 5498', 'Vehicle title', 'Registration card', 'Auto insurance card',
+  'Checking', 'High-yield savings', 'CD', 'Money market', 'Mortgage', 'HELOC', 'Auto loan', 'Federal student loan', 'Private student loan',
+]);
+
+const US_TAX_FORMS = new Set(['Form 1099-B', 'Form 1099-DIV', 'Form 1099-INT', 'Form 5498']);
+
+/**
+ * A category as a family in that country sees it: US assets get Parcel ID / APN, ZIP code, ABA routing number, VIN,
+ * 401(k) / IRA account types, US papers (deed, title insurance, 1099s, vehicle title) and US wording; India keeps
+ * survey numbers, IFSC, RC and PUC. Global families see the fields they saw before regions, and every option and paper except US tax forms.
+ * Fields that already hold a value always stay, so nothing typed is ever hidden.
+ */
+export function localizeCategory(cat: CategoryDef, region: 'US' | 'IN' | 'GLOBAL', values: Record<string, unknown> = {}): CategoryDef {
+  if (cat.custom) return cat;
+  const us = region === 'US';
+  // Global families keep every option and paper except US tax forms (checking, CDs and mortgages exist everywhere).
+  const keepItem = (x: string) => (us ? !IN_ONLY.has(x) : region === 'IN' ? !US_ONLY.has(x) : !US_TAX_FORMS.has(x));
+  const has = (k: string) => values[k] !== undefined && values[k] !== '' && values[k] !== null;
+  const fields = cat.fields
+    .filter((f) => !f.region || (us ? f.region === 'US' : f.region === 'IN') || has(f.key))
+    .map((f) => ({
+      ...f,
+      label: us && f.labelUS ? f.labelUS : f.label,
+      ...(f.options ? { options: f.options.filter((o) => keepItem(o) || values[f.key] === o) } : {}),
+    }));
+  return {
+    ...cat,
+    label: us && cat.labelUS ? cat.labelUS : cat.label,
+    fields,
+    docTypes: cat.docTypes.filter(keepItem),
+    recommendedDocs: us ? (cat.recommendedDocsUS ?? cat.recommendedDocs.filter(keepItem)) : cat.recommendedDocs,
+  };
+}
+
+/** ABA routing number: 9 digits with the standard 3-7-1 checksum. */
+export function isValidAba(v: string): boolean {
+  const d = String(v).replace(/\s/g, '');
+  if (!/^\d{9}$/.test(d)) return false;
+  const n = d.split('').map(Number);
+  const sum = 3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8]);
+  return sum % 10 === 0 && sum > 0;
+}
+
+/** Vehicle identification number (ISO 3779, North American check digit in position 9). */
+export function isValidVin(v: string): boolean {
+  const s = String(v).toUpperCase().replace(/\s/g, '');
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(s)) return false;
+  const map: Record<string, number> = { A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, J: 1, K: 2, L: 3, M: 4, N: 5, P: 7, R: 9, S: 2, T: 3, U: 4, V: 5, W: 6, X: 7, Y: 8, Z: 9 };
+  const w = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) sum += (/\d/.test(s[i]) ? Number(s[i]) : map[s[i]]) * w[i];
+  const c = sum % 11;
+  return s[8] === (c === 10 ? 'X' : String(c));
+}
+
+/** Message for a US identifier that fails its check, or undefined when it is fine (or empty). */
+export function fieldProblem(f: FieldDef, v: unknown): string | undefined {
+  if (v === undefined || v === null || v === '' || !f.check) return undefined;
+  if (f.check === 'aba' && !isValidAba(String(v))) return 'This routing number is not valid (9 digits, bank checksum)';
+  if (f.check === 'vin' && !isValidVin(String(v))) return 'This VIN is not valid (17 characters, check digit)';
+  return undefined;
+}
