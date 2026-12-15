@@ -2,6 +2,7 @@
 // rules can be checked without an email provider.
 import React, { useState } from 'react';
 import { Badge, Btn, Card, Empty, Row, Screen, T } from '../components/ui';
+import { firstPages, PAGE_SIZE } from '../core/memo';
 import { formatLocalDateTime, fromBase64 } from '../core/util';
 import { saveOrShare } from '../lib/platform';
 import { useVault } from '../lib/VaultContext';
@@ -9,7 +10,9 @@ import { useVault } from '../lib/VaultContext';
 export default function Mailbox() {
   const { svc, rt } = useVault();
   const [open, setOpen] = useState<string | null>(null);
-  const msgs = [...(rt?.mailbox?.messages ?? [])].reverse();
+  const [pages, setPages] = useState(1);
+  const all = [...(rt?.mailbox?.messages ?? [])].reverse();
+  const { shown: msgs, more } = firstPages(all, pages);
   return (
     <Screen title="Sample emails">
       <T sub>These are the emails the app would send. In offline mode they are delivered here instead of real inboxes. {svc.pendingNotificationCount ? `${svc.pendingNotificationCount} change(s) waiting to be grouped into the next email (sent after 45 seconds without edits).` : ''}</T>
@@ -33,6 +36,7 @@ export default function Mailbox() {
           ) : null}
         </Card>
       ))}
+      {more ? <Btn kind="secondary" label={`Show ${Math.min(more, PAGE_SIZE)} more (${more} older)`} onPress={() => setPages(pages + 1)} testID="mail-more" /> : null}
       {svc.emails.filter((e) => e.status !== 'sent').map((e) => (
         <Card key={e.id}>
           <T bold>{e.status === 'failed' ? '❌' : '⏳'} {e.subject}</T>

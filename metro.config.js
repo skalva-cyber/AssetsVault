@@ -9,4 +9,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === 'tslib') return { type: 'sourceFile', filePath: path.join(__dirname, 'node_modules/tslib/tslib.es6.js') };
   return (defaultResolve ?? context.resolveRequest)(context, moduleName, platform);
 };
+// Production builds: drop console.log / info / debug calls (plan section 2b). Warnings and errors stay, so real
+// problems still show in the browser console. Metro only minifies production bundles, so development is unchanged.
+const minifier = config.transformer.minifierConfig ?? {};
+config.transformer.minifierConfig = {
+  ...minifier,
+  compress: { ...(minifier.compress ?? {}), pure_funcs: ['console.log', 'console.info', 'console.debug'] },
+};
 module.exports = config;

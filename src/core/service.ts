@@ -3,6 +3,8 @@ import { AccessDenied, Backend, LockedError, Row, Table } from './backend';
 import { ALLOCATION_GROUPS, BILL_DOCS, BUILTIN_CATEGORIES, CATEGORY_TEMPLATES, fieldProblem, findCategory, IDENTITY_RECOMMENDED, localizeCategory, INSURANCE_GROUP, NO_NOMINEE, OPEN_STATUSES } from './categories';
 import { decryptBytes, encryptBytes, generateDataKey, KDF_ITERATIONS, newSalt, unwrapKey, wrapKey } from './crypto';
 import { EmailTransport } from './email';
+import { decryptBytesAsync, encryptBytesAsync, unwrapKeyAsync } from './fastcrypto';
+import { fxFingerprint, Memo } from './memo';
 import {
   Action,
   ActivityEntry,
@@ -201,6 +203,8 @@ export class VaultService {
   private pending = new Map<string, PendingBatch>();
   private retryAt = new Map<string, number>();
   private version = 0;
+  /** Cached totals (net-worth series, country totals, consolidated view), keyed by data version + rates + currency. */
+  readonly memo = new Memo();
 
   constructor(cfg: VaultConfig) {
     this.backend = cfg.backend;
@@ -241,8 +245,18 @@ export class VaultService {
     await this.updateSettings({ region: code, regionSource: 'manual' });
   }
 
+  /** Cache stamp: data version, exchange rates, family currency, signed-in member and today's date. */
+  private memoStamp() {
+    const s = this.household?.settings;
+    return `${this.version}:${fxFingerprint(s?.fxRates)}:${s?.baseCurrency ?? ''}:${this.me?.id ?? ''}:${this.now().toISOString().slice(0, 10)}`;
+  }
+
   /** Assets per country (from each asset's currency), each total in that country's own currency. */
   countryTotals(memberIds?: string[]): { country: AssetCountry; count: number; total: number; currency: string }[] {
+    return this.memo.get(this.memoStamp(), `country:${memberIds?.join(',') ?? '*'}`, () => this.countryTotalsNow(memberIds));
+  }
+
+  private countryTotalsNow(memberIds?: string[]): { country: AssetCountry; count: number; total: number; currency: string }[] {
     const list = this.liveAssets().filter((a) => this.canViewAsset(a) && (!memberIds || a.owners.some((o) => memberIds.includes(o.memberId))));
     const base = this.household?.settings.baseCurrency ?? 'INR';
     const rates = { ...(this.household?.settings.fxRates ?? {}), [base]: 1 };
@@ -337,12 +351,13 @@ export class VaultService {
     const h = hs.find((x) => x.id === householdId);
     if (!h) throw new AccessDenied('This household is not yours');
     const wrapSecret = secret.passphrase ?? h.autoKey;
-    const k1 = secret.key ?? unwrapKey(h.wrappedKey, wrapSecret ?? '', h.keySalt);
+    // Native Web Crypto where available, so the 100,000-round key derivation does not freeze the screen.
+    const k1 = secret.key ?? (await unwrapKeyAsync(h.wrappedKey, wrapSecret ?? '', h.keySalt));
     const keys = new Map<string, Uint8Array>([['k1', k1]]);
     for (const r of h.keyRing ?? []) {
       const saved = secret.ring?.[r.id];
       if (saved) keys.set(r.id, saved);
-      else if (wrapSecret !== undefined) keys.set(r.id, unwrapKey(r.wrapped, wrapSecret, h.keySalt));
+      else if (wrapSecret !== undefined) keys.set(r.id, await unwrapKeyAsync(r.wrapped, wrapSecret, h.keySalt));
     }
     const current = keys.get(h.currentKeyId ?? 'k1');
     // A saved session from before a key change, on a passphrase vault: the passphrase is needed again.
@@ -579,7 +594,7 @@ export class VaultService {
     const h = (await this.backend.myHouseholds()).find((x) => x.id === this.household?.id);
     if (!h || !this.household) return;
     const secret = h.autoKey ?? (this.household.autoKey ? undefined : this.wrapSecret);
-    for (const r of h.keyRing ?? []) if (!this.keys.has(r.id) && secret !== undefined) this.keys.set(r.id, unwrapKey(r.wrapped, secret, h.keySalt));
+    for (const r of h.keyRing ?? []) if (!this.keys.has(r.id) && secret !== undefined) this.keys.set(r.id, await unwrapKeyAsync(r.wrapped, secret, h.keySalt));
     this.household = h;
     this.wrapSecret = secret;
     this.key = this.keys.get(h.currentKeyId ?? 'k1') ?? this.key;
@@ -1271,6 +1286,10 @@ export class VaultService {
    * change, and when it was deleted), so the chart works from the first day without stored snapshots.
    */
   netWorthSeries(months = 12, memberIds?: string[]): { date: string; value: number; gross: number; debts: number }[] {
+    return this.memo.get(this.memoStamp(), `series:${months}:${memberIds?.join(',') ?? '*'}`, () => this.netWorthSeriesNow(months, memberIds));
+  }
+
+  private netWorthSeriesNow(months: number, memberIds?: string[]): { date: string; value: number; gross: number; debts: number }[] {
     const now = this.now();
     const ids = memberIds ?? this.visibleMembers().map((m) => m.id);
     const out: { date: string; value: number; gross: number; debts: number }[] = [];
@@ -1389,6 +1408,10 @@ export class VaultService {
 
   /** Consolidated view for the current user: joint assets counted once, split by %. */
   consolidated() {
+    return this.memo.get(this.memoStamp(), 'consolidated', () => this.consolidatedNow());
+  }
+
+  private consolidatedNow() {
     const visible = this.visibleMembers();
     const ids = visible.map((m) => m.id);
     const byMember = visible.map((m) => ({ member: m, value: this.netWorth([m.id]) }));
@@ -1463,7 +1486,7 @@ export class VaultService {
     const storagePath = `${this.household!.id}/${id}`;
     if (input.locked && !this.household!.extraLock) throw new Error('Set up the extra-lock passphrase first (Settings > Security)');
     const keyId = input.locked ? this.household!.extraLock!.currentId : this.currentKeyId();
-    const { nonce, ciphertext } = encryptBytes(this.keyFor(keyId), input.bytes);
+    const { nonce, ciphertext } = await encryptBytesAsync(this.keyFor(keyId), input.bytes);
     await this.backend.uploadFile(storagePath, ciphertext);
     const d: VaultDocument = {
       id,
@@ -1561,7 +1584,7 @@ export class VaultService {
     const key = this.keyFor(d.keyId); // throws LockedError before anything is downloaded
     const url = await this.backend.createSignedUrl(d.storagePath, SIGNED_URL_TTL_S);
     const enc = await this.backend.downloadSigned(url);
-    return { doc: d, bytes: decryptBytes(key, d.nonce, enc) };
+    return { doc: d, bytes: await decryptBytesAsync(key, d.nonce, enc) };
   }
 
   async deleteDocument(id: string) {
