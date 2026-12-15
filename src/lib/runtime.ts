@@ -176,12 +176,14 @@ interface SavedSession {
   user: AuthUser;
   householdId: string;
   key: string;
+  /** Newer family keys (after a member was removed). Extra-lock keys are never saved. */
+  ring?: Record<string, string>;
 }
 
 export async function saveSession(rt: Runtime) {
   const user = rt.backend.currentUser();
   if (!user || !rt.svc.household) return;
-  const s: SavedSession = { user, householdId: rt.svc.household.id, key: toBase64(rt.svc.exportDataKey()) };
+  const s: SavedSession = { user, householdId: rt.svc.household.id, key: toBase64(rt.svc.exportDataKey()), ring: Object.fromEntries(Object.entries(rt.svc.exportKeyRing()).map(([id, k]) => [id, toBase64(k)])) };
   await secure.set(SESSION_KEY, JSON.stringify(s));
 }
 
@@ -192,7 +194,7 @@ export async function restoreSession(rt: Runtime): Promise<boolean> {
     const s = JSON.parse(raw) as SavedSession;
     if (rt.backend instanceof MemoryBackend) rt.backend.resumeSession(s.user);
     if (!rt.backend.currentUser()) return false;
-    await rt.svc.openHousehold(s.householdId, { key: fromBase64(s.key) });
+    await rt.svc.openHousehold(s.householdId, { key: fromBase64(s.key), ring: Object.fromEntries(Object.entries(s.ring ?? {}).map(([id, k]) => [id, fromBase64(k)])) });
     return true;
   } catch (e) {
     console.warn('Session restore failed', e);

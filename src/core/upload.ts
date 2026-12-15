@@ -170,7 +170,9 @@ export async function uploadToWeb(
       // Same id and same wrapped key: the web family opens with the same sign-in (and passphrase, if any).
       await cloud.createHousehold(JSON.parse(JSON.stringify(h)), { ...admin, householdId: h.id } as unknown as Row);
     } else {
-      await cloud.updateHousehold(JSON.parse(JSON.stringify(h)));
+      // Keep any newer family key or extra lock made on the web, so its files still open after the upload.
+      const merged = await local.mergeKeysFrom(target.household!);
+      await cloud.updateHousehold(JSON.parse(JSON.stringify(merged)));
     }
     for (const t of TABLES) {
       say(`Uploading ${t}…`);

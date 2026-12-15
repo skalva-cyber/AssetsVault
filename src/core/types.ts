@@ -16,6 +16,18 @@ export interface Household {
   /** Set when the family chose simple sign-in (email code only, no family passphrase): the app keeps
    *  the secret that unlocks the document key with the household, protected by Row Level Security. */
   autoKey?: string;
+  /**
+   * Newer document keys, wrapped with the same secret as wrappedKey (autoKey or family passphrase). The key in
+   * wrappedKey is "k1". A new key is made whenever an adult member is removed, and new files use `currentKeyId`,
+   * so a removed member cannot read files added after they left. Older files keep the key they were sealed with.
+   */
+  keyRing?: { id: string; wrapped: string }[];
+  currentKeyId?: string;
+  /**
+   * Extra lock: documents sealed with a key that only the extra-lock passphrase unwraps. The passphrase is never
+   * stored or sent anywhere; the server only holds these wrapped keys. Changing the passphrase adds a new key.
+   */
+  extraLock?: { salt: string; ring: { id: string; wrapped: string }[]; currentId: string; setBy: ID; setAt: ISODate };
   settings: HouseholdSettings;
 }
 
@@ -230,9 +242,13 @@ export interface VaultDocument {
   nonce: string; // base64 AES-GCM nonce
   pages?: number;
   /** Text read from the document (OCR), encrypted with the household key, so it can be searched. */
-  textIndex?: { nonce: string; data: string };
+  textIndex?: { nonce: string; data: string; keyId?: string };
   uploadedBy: ID;
   uploadedAt: ISODate;
+  /** Key the file was sealed with: absent = "k1" (the first family key); "x…" = an extra-lock key. */
+  keyId?: string;
+  /** Set when the file is behind the extra-lock passphrase. */
+  locked?: boolean;
   /** Last change to the record (details, read text, delete or restore); used when laptop and web copies are merged. */
   updatedAt?: ISODate;
   deletedAt?: ISODate | null;

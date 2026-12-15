@@ -205,7 +205,7 @@ export default function MemberScreen() {
           onPress={async () => {
             if (!(await confirmAsync('Remove member?', `${m.name} will lose access. Their assets must be reassigned first.`, 'Remove'))) return;
             const r = await svc.deleteMember(m.id);
-            showToast(r.pendingApproval ? 'Waiting for a second admin to approve' : 'Member removed');
+            showToast(r.pendingApproval ? 'Waiting for a second admin to approve' : svc.household?.extraLock && m.email ? 'Member removed. New files now use a new family key. Also change the extra-lock passphrase (Settings → Security).' : 'Member removed');
             if (!r.pendingApproval) router.back();
           }}
         />

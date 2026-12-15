@@ -2,7 +2,7 @@
 // encrypted), and a ZIP of all documents organised as Member/Category/Asset. Plus imports.
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
-import { Row } from './backend';
+import { LockedError, Row } from './backend';
 import { decryptWithPassphrase, encryptWithPassphrase } from './crypto';
 import { PdfWriter } from './pdf';
 import { kindLabel, loanOutstanding, ownerIds, VaultService } from './service';
@@ -363,10 +363,14 @@ export async function importJsonBackup(svc: VaultService, payload: string, passp
   for (const d of docs) {
     const file = b.files?.[d.id];
     if (file) {
-      const { nonce, ciphertext } = svc.encryptBlob(fromBase64(file));
+      // A file that was behind the extra lock stays behind it: the lock must be open here to restore it.
+      if (d.locked && !svc.household!.extraLock) throw new LockedError('This backup has extra-locked documents. Set up the extra lock in this family (Settings > Security) first, then restore.');
+      if (d.locked && !svc.extraLockState().unlocked) throw new LockedError('This backup has extra-locked documents. Open the extra lock (Settings > Security) first, then restore.');
+      const { nonce, ciphertext, keyId, locked } = svc.encryptBlob(fromBase64(file), { locked: !!d.locked });
       const storagePath = `${svc.household!.id}/${d.id}`;
       await svc.backend.uploadFile(storagePath, ciphertext);
-      docRows.push({ ...d, nonce, storagePath, householdId: svc.household!.id });
+      const sameKeys = d.householdId === svc.household!.id;
+      docRows.push({ ...d, nonce, storagePath, householdId: svc.household!.id, keyId: keyId === 'k1' ? undefined : keyId, locked: locked || undefined, ...(sameKeys ? {} : { textIndex: undefined }) });
     } else if (d.householdId === svc.household!.id) docRows.push(d);
   }
   for (const t of ['members', 'assets', 'identities', 'categories', 'activity'] as const) {

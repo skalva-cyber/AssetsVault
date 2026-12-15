@@ -691,6 +691,42 @@ await check('Full translations: home page, Family tab, forms and settings in Hin
   await page.getByText('Simple mode', { exact: false }).first().waitFor();
 });
 
+await check('Extra lock: a locked document opens only after the family passphrase is typed (not kept after reload)', async () => {
+  const vis = (loc) => loc.filter({ visible: true }).first();
+  await nav('/settings');
+  await vis(page.getByTestId('settings-tab-security')).click();
+  await id('extra-lock-setup').click();
+  await id('extra-lock-pass').fill('our family only 2026');
+  await id('extra-lock-again').fill('our family only 2026');
+  await id('extra-lock-save').click();
+  await page.getByText('Unlocked on this device').first().waitFor();
+  await nav('/search');
+  await id('search-input').fill('Paddy field');
+  await id('search-asset-Paddy field, Tenali').click();
+  await id('add-doc-asset').click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id('pick-files').click()]);
+  await chooser.setFiles({ name: 'will.txt', mimeType: 'text/plain', buffer: Buffer.from('LAST WILL locked copy') });
+  await id('picked-file').waitFor();
+  await id('doc-title').fill('will');
+  await id('doc-extra-lock').click();
+  await id('doc-extra-lock-pass').fill('our family only 2026'); // the page was reloaded, so the lock is closed again
+  await id('save-doc').click();
+  await id('doc-will').waitFor({ timeout: 15000 });
+  // A fresh page load forgets the unlocked key: the passphrase is asked again.
+  await nav('/search');
+  await id('search-input').fill('Paddy field');
+  await id('search-asset-Paddy field, Tenali').click();
+  await id('doc-will').click();
+  await id('doc-locked').waitFor({ timeout: 15000 });
+  await id('doc-unlock-pass').fill('a wrong passphrase');
+  await id('doc-unlock').click();
+  await id('doc-unlock-error').waitFor();
+  await id('doc-unlock-pass').fill('our family only 2026');
+  await id('doc-unlock').click();
+  const txt = await id('doc-text').innerText({ timeout: 15000 });
+  assert(txt.includes('LAST WILL locked copy'), 'locked document text mismatch');
+  await id('doc-locked-badge').waitFor();
+});
 
 // ---------------------------------------------------------------- United States region (a second phone, in Chicago)
 const usCtx = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: 'America/Chicago', locale: 'en-US' });
