@@ -141,7 +141,7 @@ export function AssetForm({ category, initial: editing, defaultOwner, prefill, s
         showToast('Asset added with its document. Family members will be emailed.');
       } else showToast(another ? 'Saved. Now the next one.' : 'Asset added. Now attach its documents.');
       if (another) router.replace({ pathname: '/asset/new', params: { categoryId: category.id, copyFrom: a.id } });
-      else router.replace({ pathname: '/asset/[id]', params: { id: a.id } });
+      else router.replace({ pathname: '/asset/[id]', params: { id: a.id, saved: '1' } });
     }
   };
 

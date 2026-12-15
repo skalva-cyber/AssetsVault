@@ -16,9 +16,11 @@ export type Table =
   | 'emails'
   | 'reports'
   | 'approvals'
-  | 'categories';
+  | 'categories'
+  /** Statements forwarded by email (12e). Written only by the webhook; the app reads and clears them. */
+  | 'inbound';
 
-export const TABLES: Table[] = ['members', 'assets', 'documents', 'identities', 'activity', 'emails', 'reports', 'approvals', 'categories'];
+export const TABLES: Table[] = ['members', 'assets', 'documents', 'identities', 'activity', 'emails', 'reports', 'approvals', 'categories', 'inbound'];
 
 export interface AuthUser {
   userId: string;

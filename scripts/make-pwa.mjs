@@ -49,16 +49,28 @@ writeFileSync(
   join(dist, 'sw.js'),
   `// AssetsVault offline cache (${version}). App files only; your data lives in this device's browser storage.
 const CACHE = 'assetsvault-${version}';
+// The on-device AI model and the OCR language data are big (about 25 MB and 10 MB) and never change for a given
+// address, so they live in their own cache that survives app updates (plan section 2b).
+const MODELS = 'assetsvault-models-v1';
+const MODEL_FILE = /(\\.onnx|\\.traineddata(\\.gz)?|tokenizer(_config)?\\.json|config\\.json|\\.wasm)(\\?.*)?$/i;
+const MODEL_HOST = /(^|\\.)(huggingface\\.co|hf\\.co|cdn\\.jsdelivr\\.net|tessdata\\.projectnaptha\\.com)$/i;
 const PRECACHE = ${JSON.stringify(precache)};
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MODELS).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
+  if (req.method === 'GET' && url.origin !== location.origin && MODEL_HOST.test(url.hostname) && MODEL_FILE.test(url.pathname)) {
+    e.respondWith(caches.open(MODELS).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) c.put(req, res.clone());
+      return res;
+    }))));
+    return;
+  }
   // Only the app's own files are cached; the AI server's answers (/api/...) always come fresh.
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('${base}/api/')) return;
   if (req.mode === 'navigate') {

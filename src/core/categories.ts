@@ -86,6 +86,7 @@ export const BUILTIN_CATEGORIES: CategoryDef[] = [
       { key: 'ifsc', label: 'IFSC', type: 'text', region: 'IN' },
       { key: 'routing', label: 'ABA routing number (9 digits)', type: 'text', region: 'US', check: 'aba' },
       { key: 'pod', label: 'Payable-on-death (POD) beneficiary', type: 'text', region: 'US' },
+      { key: 'maturityDate', label: 'CD maturity date', type: 'date', reminder: 'CD maturity', region: 'US' },
       { key: 'netBankingLink', label: 'Net banking link', type: 'link', labelUS: 'Online banking link' },
     ],
   },

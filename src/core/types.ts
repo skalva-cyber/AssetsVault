@@ -65,6 +65,10 @@ export interface HouseholdSettings {
   reminderState?: Record<string, { doneAt?: string; snoozeUntil?: string }>;
   /** Secure share links made for one asset or document (only the encrypted copy is uploaded). */
   shares?: ShareLink[];
+  /** Nudges the family dismissed, e.g. "Gold:7135" for a gold-rate spike banner (see core/rates.ts). */
+  nudges?: { dismissed?: string[] };
+  /** Local part of the family's statement-forwarding address, e.g. "kumar-7k2q" (see core/inbound.ts). */
+  inboundAlias?: string;
 }
 
 export interface MetalRates {

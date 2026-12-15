@@ -4,6 +4,7 @@ import { Linking, View } from 'react-native';
 import { DocumentList } from '../../components/DocumentList';
 import { Badge, Btn, Card, Chips, DateField, Empty, Field, H, Money, Row, Screen, Spark, T, useGo, useMoney } from '../../components/ui';
 import { ShareCard } from '../../components/ShareCard';
+import { AddDocHint, FollowUpChips, MaturityActionCard, RefreshValueCard } from '../../components/AssetNudges';
 import { NO_NOMINEE } from '../../core/categories';
 import { tr } from '../../lib/i18n';
 import { loanInterestAccrued } from '../../core/service';
@@ -13,7 +14,7 @@ import { useVault } from '../../lib/VaultContext';
 
 export default function AssetDetail() {
   const { svc, showToast } = useVault();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, refresh, action, item, saved, addDoc } = useLocalSearchParams<{ id: string; refresh?: string; action?: string; item?: string; saved?: string; addDoc?: string }>();
   const go = useGo();
   const router = useRouter();
   const a = svc.asset(id);
@@ -74,6 +75,10 @@ export default function AssetDetail() {
           {NO_NOMINEE.includes(a.categoryId) ? null : a.nominee ? <Badge label={`Nominee: ${a.nominee}`} tone="ok" /> : <Badge label="No nominee" tone="warn" />}
         </Row>
       </Card>
+      {canEdit && refresh === '1' ? <RefreshValueCard a={a} /> : null}
+      {canEdit && action === 'maturity' ? <MaturityActionCard a={a} itemId={item} /> : null}
+      {canEdit && saved === '1' ? <FollowUpChips a={a} /> : null}
+      {canEdit && addDoc ? <AddDocHint docType={String(addDoc)} /> : null}
 
       {est && Math.abs(est.value - svc.valueInBase(a)) >= 1 ? (
         <Card testID="estimate-card">

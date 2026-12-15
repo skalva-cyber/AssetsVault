@@ -1,0 +1,61 @@
+# Builds the macOS app as one Universal .dmg (Apple Silicon + Intel) on a GitHub Mac runner.
+# The app is NOT signed with a Developer ID and NOT notarized (no Apple Developer membership yet): it is only
+# ad-hoc signed, so macOS shows "Apple could not verify AssetsVault…" the first time. See docs/mac-release-notes.md.
+#
+# Runs on pull requests that change the desktop app, and on demand (Actions > Mac app (.dmg) > Run workflow).
+# The .dmg is attached to the run as an artifact; to publish it, add it to a GitHub Release by hand.
+#
+# Uses the same public web settings as the website: secret SUPABASE_ANON_KEY (the publishable key, already set for
+# the keep-alive job) and optional variable SUPABASE_URL. No Apple secrets are used.
+name: Mac app (.dmg)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/mac-dmg.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    # macos-latest (Apple Silicon) jobs were never picked up for lack of capacity (Dec 2026); the Intel image
+    # builds the same Universal .dmg (both Apple Silicon and Intel code are packed in).
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install app dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build the web app
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://wajgowyatryljzosdgts.supabase.co' }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: npm run build:web
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Build the Universal .dmg (ad-hoc signed, not notarized)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:mac
+      - name: Check the app inside
+        working-directory: desktop
+        run: |
+          ls -lh release/*.dmg
+          APP=$(ls -d release/mac-universal/*.app)
+          lipo -archs "$APP/Contents/MacOS/AssetsVault"
+          codesign -dv --entitlements - "$APP" 2>&1 | tee /tmp/cs.txt
+          grep -q 'allow-jit' /tmp/cs.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AssetsVault-mac-universal
+          path: desktop/release/*.dmg
+          retention-days: 30

@@ -147,6 +147,8 @@ Rules for the AI (`src/core/aiFill.ts`, `src/lib/ai.ts`):
 
 **Email sign-in codes to the real inbox**: without a cloud account the 6-digit code is shown on screen. To email it instead, add Gmail in Vercel (Project > Settings > Environment Variables, Production): `GMAIL_USER` (the Gmail address that sends) and `GMAIL_APP_PASSWORD` (a Google app password: Google Account > Security > 2-Step Verification on > App passwords; never the normal password). Redeploy. The sign-in page then says "Email sign-in" and the code is no longer shown. If Google says app passwords are not available, use Brevo instead (free, 300 emails a day, no domain needed): `BREVO_API_KEY` + `BREVO_FROM` (a sender address verified in Brevo; the spelling `BRAVO_` is accepted too). Resend also works (`RESEND_API_KEY` + `RESEND_FROM`, with a verified sending domain). The function `api/send-code.ts` sends only a fixed message with a 6-digit code, only from this site, at most 5 codes per address per 10 minutes. The demo family (`@example.com`) still shows its code on screen.
 
+**Forward statements by email (optional)**: each family can get its own address, `<family>-<4 letters>@<your mail domain>`. Point your mail provider's inbound webhook (Postmark, Brevo or Resend) for that domain at `https://<your site>/api/inbound-email`, and add in Vercel: `INBOUND_EMAIL_SECRET` (long random text; the webhook sends it as the `x-inbound-secret` header, a Bearer token, the Basic auth password or `?secret=`), `INBOUND_EMAIL_DOMAIN` and `EXPO_PUBLIC_INBOUND_DOMAIN` (the mail domain, e.g. `vault.getassetsvault.com`) and `SUPABASE_SERVICE_ROLE_KEY` (server only, never in the app). Run migration `20261215000000_inbound_statements.sql`. Only adult members of the family may forward; each statement is read, account numbers are cut to the last 4 digits, and it waits under "Needs you" on the Statement Agent screen until an admin says OK. Without these settings the app shows "Connect mail domain to enable forwarding".
+
 ## Run it
 
 ```bash
@@ -191,6 +193,7 @@ Download the latest **AssetsVault-Setup-&lt;version&gt;.exe** from **[Releases >
 - Build it with the live site's public `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` in a git-ignored `.env.local`, so Upload to web can reach the web portal.
 - **Open web app** (menu bar) opens the website in your normal browser.
 - Installs for the current Windows user only: no admin rights, nothing changed for other users.
+- **Mac (unsigned):** a Universal `.dmg` (Apple Silicon + Intel) is built by GitHub Actions (`.github/workflows/mac-dmg.yml`, on a `macos-15-intel` runner; download it from the run's artifacts or a Release). It is ad-hoc signed but not notarized, so macOS warns the first time: open it from **System Settings > Privacy & Security > Open Anyway** ([steps](docs/mac-release-notes.md)).
 - Build it yourself on Windows, macOS or Linux (needs Node and NSIS's `makensis`): `cd desktop && npm install && ./build-installer.sh`. A Mac `.dmg` or Linux AppImage: `npm run dist:mac` / `npm run dist:linux`.
 
 ## Publish on the web (GitHub + Vercel)
