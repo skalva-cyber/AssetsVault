@@ -20,7 +20,7 @@ export default function AssetDetail() {
   const [moveTo, setMoveTo] = useState<string | undefined>();
   const [rep, setRep] = useState({ amount: '', date: istDateString(svc.now()) as string | undefined });
   if (!a || !svc.canViewAsset(a)) return <Screen title="Asset"><Empty text="This asset is not available." /></Screen>;
-  const cat = svc.category(a.categoryId)!;
+  const cat = svc.categoryFor(a)!;
   const canEdit = svc.canEditAsset(a) && !a.deletedAt;
   const isLoan = a.categoryId.startsWith('loan_');
   const money = useMoney();

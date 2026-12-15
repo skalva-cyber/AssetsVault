@@ -27,12 +27,16 @@ describe('Translations', () => {
     const words = new Set<string>();
     for (const c of BUILTIN_CATEGORIES) {
       words.add(c.label);
+      if (c.labelUS) words.add(c.labelUS);
       for (const f of c.fields) {
         words.add(f.label);
+        if (f.labelUS) words.add(f.labelUS);
         for (const o of f.options ?? []) words.add(o);
       }
       for (const d of c.docTypes) words.add(d);
     }
+    words.add('This routing number is not valid (9 digits, bank checksum)');
+    words.add('This VIN is not valid (17 characters, check digit)');
     MISSING.clear();
     for (const l of LANGS) for (const w of words) if (!SKIP.test(w)) tr(w, l);
     expect([...MISSING]).toEqual([]);

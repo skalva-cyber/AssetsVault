@@ -5,7 +5,7 @@ import { Linking, PanResponder, Pressable, ScrollView, Text, useWindowDimensions
 import { AllocationBar, Badge, Bars, Btn, Card, H, HomeBar, Money, onGoHome, plural, Progress, Row, T, TrendChart, useGo, useMoney } from '../components/ui';
 import { seedDemo, seedMillerDemo } from '../core/seed';
 import { kindLabel } from '../core/service';
-import { maskSsn } from '../core/region';
+import { assetCountry, maskSsn } from '../core/region';
 import { confirmAsync } from '../lib/platform';
 import { Member } from '../core/types';
 import { daysBetween, formatDate, formatMoney, istDateString, mask } from '../core/util';
@@ -21,7 +21,10 @@ export default function Home() {
   const lang = svc.household?.settings.language ?? 'en';
   const members = svc.visibleMembers();
   const isAdmin = svc.me?.role === 'admin';
-  const tabs = useMemo(() => [{ id: 'family', label: `👪 ${t('family', lang)}` }, ...members.map((m) => ({ id: m.id, label: m.name }))], [members.map((m) => m.id + m.name).join(), lang]);
+  // Families with assets in both countries get "US Assets ($)" and "India Assets (₹)" tabs next to Family.
+  const mixed = svc.hasMixedCountries();
+  const countryTabs = mixed ? [{ id: 'country-US', label: `🇺🇸 ${tr('US Assets ($)')}` }, { id: 'country-IN', label: `🇮🇳 ${tr('India Assets (₹)')}` }] : [];
+  const tabs = useMemo(() => [{ id: 'family', label: `👪 ${t('family', lang)}` }, ...countryTabs, ...members.map((m) => ({ id: m.id, label: m.name }))], [members.map((m) => m.id + m.name).join(), lang, mixed]);
   const [tab, setTab] = useState(isAdmin || members.length > 1 ? 'family' : svc.me!.id);
   useEffect(() => onGoHome(() => setTab(isAdmin || members.length > 1 ? 'family' : svc.me!.id)), [isAdmin, members.length]);
   const idx = Math.max(0, tabs.findIndex((x) => x.id === tab));
@@ -66,7 +69,7 @@ export default function Home() {
           {tabs.map((x) => {
             const active = x.id === tab;
             return (
-              <Pressable key={x.id} testID={`tab-${x.label.replace(/[^A-Za-z]/g, '')}`} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => setTab(x.id)} style={{ paddingHorizontal: 18, minHeight: 46, justifyContent: 'center', borderRadius: 23, backgroundColor: active ? c.chipActive : c.chip }}>
+              <Pressable key={x.id} testID={x.id.startsWith('country-') ? `tab-${x.id}` : `tab-${x.label.replace(/[^A-Za-z]/g, '')}`} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => setTab(x.id)} style={{ paddingHorizontal: 18, minHeight: 46, justifyContent: 'center', borderRadius: 23, backgroundColor: active ? c.chipActive : c.chip }}>
                 <Text style={{ fontSize: FONT.body, fontWeight: '700', color: active ? c.primaryText : c.text }}>{tr(x.label)}</Text>
               </Pressable>
             );
@@ -80,7 +83,7 @@ export default function Home() {
       </View>
       <ScrollView {...pan.panHandlers} keyboardShouldPersistTaps="handled">
         <View style={{ padding: 16, gap: 14, paddingBottom: 60, maxWidth: wide ? 1280 : 900, width: '100%', alignSelf: 'center' }}>
-          {member ? <MemberTab member={member} /> : <FamilyTab wide={wide} />}
+          {member ? <MemberTab member={member} /> : tab.startsWith('country-') && mixed ? <CountryTab country={tab.slice(8) as 'US' | 'IN'} /> : <FamilyTab wide={wide} />}
         </View>
       </ScrollView>
     </View>
@@ -468,6 +471,40 @@ function MemberTab({ member }: { member: Member }) {
 }
 
 /** Families with assets in both the US and India: each country's total in its own currency, tap to see that country's assets. */
+/** One country's assets in its own currency (US in $, India in ₹), by category. */
+function CountryTab({ country }: { country: 'US' | 'IN' }) {
+  const { svc } = useVault();
+  const go = useGo();
+  const row = svc.countryTotals().find((r) => r.country === country);
+  const list = svc.liveAssets().filter((a) => svc.canViewAsset(a) && assetCountry(a) === country);
+  const cats = [...new Set(list.map((a) => a.categoryId))];
+  return (
+    <>
+      <Card testID="country-tab">
+        <T sub bold>{country === 'US' ? tr('US Assets ($)') : tr('India Assets (₹)')}</T>
+        <T bold raw style={{ fontSize: FONT.big }} testID="country-tab-total">{svc.hideValues ? '••••' : formatMoney(row?.total ?? 0, country === 'US' ? 'USD' : 'INR')}</T>
+        <T sub>{trf('{n} assets, in their own currency. The Family tab adds everything up in the family currency.', { n: String(list.length) })}</T>
+      </Card>
+      {cats.map((id) => {
+        const cat = svc.categoryFor({ categoryId: id, currency: country === 'US' ? 'USD' : 'INR' });
+        return (
+          <Card key={id}>
+            <H>{`${cat?.icon ?? ''} ${tr(cat?.label ?? id)}`}</H>
+            {list.filter((a) => a.categoryId === id).map((a) => (
+              <Pressable key={a.id} onPress={() => go(`/asset/${a.id}`)} testID={`country-asset-${a.id}`} accessibilityRole="button">
+                <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+                  <T raw style={{ flex: 1 }}>{a.title}</T>
+                  <T bold raw color={svc.isLiability(a) ? '#B3261E' : undefined}>{svc.hideValues ? '••••' : (svc.isLiability(a) ? '−' : '') + formatMoney(a.currentValue, a.currency)}</T>
+                </Row>
+              </Pressable>
+            ))}
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
 function CountryCard() {
   const { svc } = useVault();
   const go = useGo();
