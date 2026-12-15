@@ -2,7 +2,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Image, View } from 'react-native';
-import { Btn, Card, Chips, DateField, Field, H, Row, Screen, T } from '../../components/ui';
+import { Btn, Card, Chips, DateField, Field, H, Row, Screen, T, Toggle } from '../../components/ui';
 import { IDENTITY_DOC_TYPES } from '../../core/categories';
 import { imagesToPdf } from '../../core/pdf';
 import { MAX_FILE_BYTES } from '../../core/service';
@@ -23,6 +23,8 @@ export default function AddDocument() {
   const [scanPages, setScanPages] = useState<PickedFile[]>([]);
   const [text, setText] = useState('');
   const [reading, setReading] = useState('');
+  const [locked, setLocked] = useState(false);
+  const [lockPass, setLockPass] = useState('');
   const [meta, setMeta] = useState({ docType: '', title: '', docNumber: '', issueDate: undefined as string | undefined, expiryDate: undefined as string | undefined, notes: '' });
 
   let docTypes: string[] = ['Other'];
@@ -47,6 +49,7 @@ export default function AddDocument() {
   const save = async () => {
     if (!files.length) throw new Error('Choose a file, photo or scan first');
     const docType = meta.docType || docTypes[0];
+    if (locked && !svc.extraLockState().unlocked) svc.unlockExtra(lockPass);
     for (const [i, f] of files.entries()) {
       await svc.addDocument({
         parentType: p.parentType,
@@ -61,6 +64,7 @@ export default function AddDocument() {
         fileName: f.name,
         mimeType: f.mimeType,
         bytes: f.bytes,
+        locked: locked || undefined,
       });
     }
     showToast(`${files.length} document(s) encrypted and saved`);
@@ -148,6 +152,12 @@ export default function AddDocument() {
         <DateField label="Issue date" value={meta.issueDate} onChange={(v) => setMeta({ ...meta, issueDate: v })} />
         <DateField label="Expiry date (optional)" value={meta.expiryDate} onChange={(v) => setMeta({ ...meta, expiryDate: v })} />
         <Field label="Notes" value={meta.notes} onChange={(v) => setMeta({ ...meta, notes: v })} multiline />
+        {svc.household?.extraLock ? (
+          <>
+            <Toggle label="🔐 Extra lock (needs the family's extra-lock passphrase to open)" value={locked} onChange={setLocked} testID="doc-extra-lock" />
+            {locked && !svc.extraLockState().unlocked ? <Field label="Extra-lock passphrase" value={lockPass} onChange={setLockPass} secure testID="doc-extra-lock-pass" /> : null}
+          </>
+        ) : null}
       </Card>
       <T sub>🔐 Files are encrypted on this device before upload; the server only stores unreadable ciphertext. Max 25 MB per file.</T>
       <Btn label="Save document(s)" onPress={save} testID="save-doc" disabled={!files.length} />

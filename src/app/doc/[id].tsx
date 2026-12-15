@@ -23,6 +23,9 @@ export default function DocViewer() {
   const [meta, setMeta] = useState<any>({});
   const [url, setUrl] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const [needPass, setNeedPass] = useState(false);
+  const [pass, setPass] = useState('');
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let u: string | null = null;
@@ -36,12 +39,39 @@ export default function DocViewer() {
           setUrl(u);
         }
       })
-      .catch((e) => setErr(e.message));
+      .catch((e) => (e?.name === 'LockedError' ? setNeedPass(true) : setErr(e.message)));
     return () => {
       if (u) URL.revokeObjectURL(u);
     };
-  }, [id]);
+  }, [id, tries]);
 
+  if (needPass)
+    return (
+      <Screen title="Document">
+        <Card testID="doc-locked">
+          <H>🔐 This document has an extra lock</H>
+          <T sub>Type the family's extra-lock passphrase to open it on this device. It stays open until you sign out or lock it again.</T>
+          <Field label="Extra-lock passphrase" value={pass} onChange={setPass} secure testID="doc-unlock-pass" autoFocus />
+          {err ? <T sub testID="doc-unlock-error">{err}</T> : null}
+          <Btn
+            label="Unlock"
+            testID="doc-unlock"
+            disabled={!pass}
+            onPress={() => {
+              try {
+                svc.unlockExtra(pass);
+                setPass('');
+                setErr('');
+                setNeedPass(false);
+                setTries((n) => n + 1);
+              } catch (e: any) {
+                setErr(e?.message ?? String(e));
+              }
+            }}
+          />
+        </Card>
+      </Screen>
+    );
   if (err) return <Screen title="Document"><Empty text={err} /></Screen>;
   if (!state) return <Screen title="Document"><ActivityIndicator size="large" /></Screen>;
   const { doc, bytes } = state;
@@ -66,6 +96,7 @@ export default function DocViewer() {
           {doc.fileName} · {Math.max(1, Math.round(doc.size / 1024))} KB · uploaded by {svc.memberName(doc.uploadedBy)} on {formatDate(doc.uploadedAt)}
         </T>
         {doc.notes ? <T>📝 {doc.notes}</T> : null}
+        {doc.locked ? <T sub testID="doc-locked-badge">🔐 Extra lock</T> : null}
       </Card>
       {isImage ? (
         <Card>
@@ -144,6 +175,25 @@ export default function DocViewer() {
                       showToast(Object.keys(patch).length ? 'Searchable now. Filled in the dates found, please check.' : 'Searchable now');
                     } finally {
                       setReading(false);
+                    }
+                  }}
+                />
+              </View>
+            ) : null}
+            {svc.household?.extraLock ? (
+              <View style={{ flexGrow: 1 }}>
+                <Btn
+                  kind="secondary"
+                  icon={doc.locked ? '🔓' : '🔐'}
+                  label={doc.locked ? 'Remove extra lock' : 'Add extra lock'}
+                  testID="doc-toggle-lock"
+                  onPress={async () => {
+                    try {
+                      const d = await svc.setDocumentLocked(doc.id, !doc.locked);
+                      setState({ doc: d, bytes });
+                      showToast(d.locked ? 'Extra lock added' : 'Extra lock removed');
+                    } catch (e: any) {
+                      showToast(e?.message ?? String(e));
                     }
                   }}
                 />
